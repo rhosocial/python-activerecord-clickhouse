@@ -364,6 +364,21 @@ INTROSPECTION_FAMILIES = {
             "supports_trigger_introspection",
             "supports_extensions",
         ],
+        # Core's one-check validators (``(self, expr) -> True`` or raise) are
+        # classified by the probe they guard. They are kept apart from the
+        # probes because callers must pass a node, not because they answer
+        # a different question.
+        "answered_validators": [
+            "validate_database_info_support",
+            "validate_table_introspection_support",
+            "validate_column_introspection_support",
+            "validate_index_introspection_support",
+            "validate_view_introspection_support",
+        ],
+        "refused_validators": [
+            "validate_foreign_key_introspection_support",
+            "validate_trigger_introspection_support",
+        ],
         "answered_formatters": [
             "format_database_info_query_statement",
             "format_table_list_query_statement",
@@ -517,8 +532,16 @@ class TestIntrospectionFamilyClassification:
         """Positive and refused sets partition the protocol's members exactly."""
         protocol = getattr(dialect_protocols, family)
         disposition = INTROSPECTION_FAMILIES[family]
-        answered = set(disposition["answered_probes"]) | set(disposition["answered_formatters"])
-        refused = set(disposition["refused_probes"]) | set(disposition["refused_formatters"])
+        answered = (
+            set(disposition["answered_probes"])
+            | set(disposition["answered_formatters"])
+            | set(disposition.get("answered_validators", []))
+        )
+        refused = (
+            set(disposition["refused_probes"])
+            | set(disposition["refused_formatters"])
+            | set(disposition.get("refused_validators", []))
+        )
 
         assert answered.isdisjoint(refused), (
             f"{family} classifies the same member both ways: {sorted(answered & refused)}"
@@ -544,6 +567,17 @@ class TestIntrospectionFamilyClassification:
     def test_refused_probes_answer_false(self, dialect, family):
         for name in INTROSPECTION_FAMILIES[family]["refused_probes"]:
             assert getattr(dialect, name)() is False, f"{family}.{name} should answer False"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_answered_validators_answer_true(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family].get("answered_validators", []):
+            assert getattr(dialect, name)(None) is True, f"{family}.{name} should accept"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_refused_validators_raise(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family].get("refused_validators", []):
+            with pytest.raises(UnsupportedFeatureError):
+                getattr(dialect, name)(None)
 
     @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
     def test_answered_formatters_are_rendered_here(self, dialect, family):
