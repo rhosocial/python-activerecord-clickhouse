@@ -45,6 +45,16 @@ class ClickHouseDatabaseMixin:
         """ClickHouse supports ALTER DATABASE (MODIFY COMMENT only)."""
         return True
 
+    def validate_alter_database_supported(self, expr: "AlterDatabaseStatement") -> bool:
+        """One check: ALTER DATABASE is supported. Returns True or raises."""
+        if not self.supports_alter_database():
+            raise UnsupportedFeatureError(
+                self.name,
+                "ALTER DATABASE",
+                f"{self.name} does not support ALTER DATABASE.",
+            )
+        return True
+
     def supports_database_if_not_exists(self) -> bool:
         """True: ``CREATE DATABASE [IF NOT EXISTS] db_name ...``.
 
