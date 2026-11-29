@@ -1,0 +1,1 @@
+{"kind":"clickhouse_row_count_query","params":{"table":"x","where":null,"schema_name":null}}

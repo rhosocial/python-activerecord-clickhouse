@@ -1,0 +1,1 @@
+{"kind":"clickhouse_table_partitions_query","params":{"database":"x","table":"x","include_stats":true}}

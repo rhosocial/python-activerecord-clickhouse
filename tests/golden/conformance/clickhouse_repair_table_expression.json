@@ -1,0 +1,1 @@
+{"kind":"clickhouse_repair_table_expression","params":{"tables":[{"kind":"table","params":{"name":"x","catalog_name":null,"schema_name":null,"catalog_need_quote":true,"schema_need_quote":true,"name_need_quote":true}}],"no_write_to_binlog":"NO_WRITE_TO_BINLOG","options":[]}}

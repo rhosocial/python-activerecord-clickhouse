@@ -1,0 +1,1 @@
+{"kind":"clickhouse_create_spatial_index_statement","params":{"index_name":"x","table_name":"x","column_name":"x"}}

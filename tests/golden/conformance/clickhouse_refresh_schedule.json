@@ -1,0 +1,1 @@
+{"kind":"clickhouse_refresh_schedule","params":{"every":null,"after":null,"offset":null,"randomize_for":null,"depends_on":[],"settings":null,"append":false,"incremental":false}}

@@ -84,7 +84,7 @@ __all__ = [
 ]
 
 
-class _ClickHousePartitionIdExpression(BaseExpression):
+class ClickHousePartitionIdExpression(BaseExpression):
     """Shared shape for the ``ALTER TABLE ... <verb> PARTITION ID`` clauses.
 
     ClickHouse addresses a partition by **id**, not by a name declared in the
@@ -164,7 +164,7 @@ class _ClickHousePartitionIdExpression(BaseExpression):
         )
 
 
-class ClickHouseDropPartitionStatement(_ClickHousePartitionIdExpression):
+class ClickHouseDropPartitionStatement(ClickHousePartitionIdExpression):
     """``ALTER TABLE ... DROP PARTITION ID`` — deletes a partition's data.
 
     The partition's parts are tagged inactive and deleted in the background
@@ -178,7 +178,7 @@ class ClickHouseDropPartitionStatement(_ClickHousePartitionIdExpression):
         return "format_drop_partition_statement"
 
 
-class ClickHouseDetachPartitionStatement(_ClickHousePartitionIdExpression):
+class ClickHouseDetachPartitionStatement(ClickHousePartitionIdExpression):
     """``ALTER TABLE ... DETACH PARTITION ID`` — moves a partition aside.
 
     Unlike ``DROP``, the data survives in the table's ``detached/`` directory,
@@ -194,7 +194,7 @@ class ClickHouseDetachPartitionStatement(_ClickHousePartitionIdExpression):
         return "format_detach_partition_statement"
 
 
-class ClickHouseAttachPartitionStatement(_ClickHousePartitionIdExpression):
+class ClickHouseAttachPartitionStatement(ClickHousePartitionIdExpression):
     """``ALTER TABLE ... ATTACH PARTITION ID`` — re-adds a detached partition.
 
     Reads the partition back from the ``detached/`` directory and returns its

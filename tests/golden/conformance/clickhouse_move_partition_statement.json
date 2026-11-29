@@ -1,0 +1,1 @@
+{"kind":"clickhouse_move_partition_statement","params":{"table":"x","partition_id":"x","destination":"x","target":"x","schema":null,"target_schema":null}}

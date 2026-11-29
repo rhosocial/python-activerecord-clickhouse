@@ -1,0 +1,1 @@
+{"kind":"clickhouse_partition_id_expression","params":{"table":"x","partition_id":"x","schema":null}}

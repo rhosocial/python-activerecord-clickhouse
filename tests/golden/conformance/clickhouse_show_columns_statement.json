@@ -1,0 +1,1 @@
+{"kind":"clickhouse_show_columns_statement","params":{"table":"x","full":false,"like_pattern":null,"schema":null}}

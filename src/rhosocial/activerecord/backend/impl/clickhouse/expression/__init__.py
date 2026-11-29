@@ -65,7 +65,7 @@ from .functions.json import (
     ClickHouseJSONSearchExpression,
 )
 from .query_parts.partition import (
-    _ClickHousePartitionIdExpression,
+    ClickHousePartitionIdExpression,
     ClickHouseAttachPartitionStatement,
     ClickHouseClearInPartitionStatement,
     ClickHouseDetachPartitionStatement,
@@ -177,6 +177,7 @@ __all__ = [
     "ClickHouseSTWithinExpression",
     "ClickHouseSpatialLiteralExpression",
     # Partition
+    "ClickHousePartitionIdExpression",
     "ClickHouseDropPartitionStatement",
     "ClickHouseDetachPartitionStatement",
     "ClickHouseAttachPartitionStatement",
@@ -255,22 +256,17 @@ __all__ = [
 #
 # The loop walks this package's own modules rather than the ``__all__`` list
 # above: the package is the declaration of ownership, so a node defined but not
-# re-exported here -- the SHOW family, the private
-# ``_ClickHousePartitionIdExpression`` -- is still this backend's node. Ownership
+# re-exported here -- the SHOW family -- is still this backend's node. Ownership
 # and kind are assigned by class identity, never by asking a class name whether
 # it spells a token: a rename cannot move a node out of its namespace or split
-# its identifier. The one node whose declared name carries a leading underscore
-# is listed explicitly, because ``BaseExpression.kind()`` keeps that underscore
-# inside the reserved token.
+# its identifier. Every node in this package carries the one backend token.
 import importlib as _importlib
 import pkgutil as _pkgutil
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression as _BaseExpression
 
-# Declared once: the wire kind token this backend owns, and the explicit token
-# for the private node whose name begins with an underscore.
+# Declared once: the wire kind token this backend owns.
 _CLICKHOUSE_KIND_RESERVED = ("ClickHouse",)
-_PRIVATE_KIND_RESERVED = {_ClickHousePartitionIdExpression: ("_ClickHouse",)}
 
 for _module_info in _pkgutil.walk_packages(__path__, prefix=__name__ + ".", onerror=lambda _error: None):
     _module = _importlib.import_module(_module_info.name)
@@ -280,7 +276,7 @@ for _module_info in _pkgutil.walk_packages(__path__, prefix=__name__ + ".", oner
             and issubclass(_value, _BaseExpression)
             and _value.__module__ == _module_info.name
         ):
-            _value.KIND_RESERVED = _PRIVATE_KIND_RESERVED.get(_value, _CLICKHOUSE_KIND_RESERVED)
+            _value.KIND_RESERVED = _CLICKHOUSE_KIND_RESERVED
 del (
     _module_info,
     _module,
@@ -289,5 +285,4 @@ del (
     _pkgutil,
     _BaseExpression,
     _CLICKHOUSE_KIND_RESERVED,
-    _PRIVATE_KIND_RESERVED,
 )

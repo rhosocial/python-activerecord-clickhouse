@@ -37,7 +37,7 @@ _EXPORTS = {
     'TYPE_CHECKING': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.create_table_options',
     'Tuple': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.storage_option',
     'Union': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.storage_option',
-    '_ClickHousePartitionIdExpression': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.partition',
+    'ClickHousePartitionIdExpression': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.partition',
     'annotations': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.create_table_options',
     'dataclass': 'rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.optimizer_hint',
 }
