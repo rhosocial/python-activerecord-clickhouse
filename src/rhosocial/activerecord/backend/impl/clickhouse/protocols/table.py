@@ -129,6 +129,10 @@ class ClickHouseTableSupport(
         """Format one ``name = value`` pair of a ``SETTINGS`` clause."""
         ...
 
+    def format_clickhouse_ttl_expression(self, expr: Any) -> Tuple[str, tuple]:
+        """Format a typed TTL expression (``ts + INTERVAL 90 DAY DELETE``)."""
+        ...
+
     def format_clickhouse_table_storage_option(self, expr: Any) -> Tuple[str, tuple]:
         """Format one ClickHouse table storage clause (``ENGINE``, ``ORDER BY``, …)."""
         ...

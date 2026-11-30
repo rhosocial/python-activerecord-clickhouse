@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts import (
         ClickHouseEngineSpec,
         ClickHouseSetting,
+        ClickHouseTTLExpression,
         ClickHouseTableStorageOption,
     )
 
@@ -107,6 +108,24 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
             value_sql, params = value.to_sql()
             return f"{expr.name} = {value_sql}", params
         return f"{expr.name} = {self.format_literal(value)}", ()
+
+    def format_clickhouse_ttl_expression(
+        self, expr: "ClickHouseTTLExpression"
+    ) -> Tuple[str, tuple]:
+        """Render ``column + INTERVAL n UNIT [DELETE]`` with an inline count.
+
+        The interval count is written into the clause rather than bound: a
+        bind parameter there would change the DDL's meaning. Only a validated
+        non-negative integer reaches this formatter, so no caller text is
+        pasted into the statement.
+        """
+        if not self.supports_ttl_clause():
+            raise UnsupportedFeatureError(self.name, "TTL clause")
+        column_sql, column_params = expr.column.to_sql()
+        sql = f"{column_sql} + INTERVAL {expr.interval} {expr.unit}"
+        if expr.action:
+            sql = f"{sql} {expr.action}"
+        return sql, column_params
 
     def format_clickhouse_table_storage_option(
         self, expr: "ClickHouseTableStorageOption"

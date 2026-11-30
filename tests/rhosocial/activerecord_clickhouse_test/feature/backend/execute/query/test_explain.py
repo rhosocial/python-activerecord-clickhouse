@@ -9,12 +9,49 @@ The tests create a temporary table, run EXPLAIN, and verify the typed result obj
 import pytest
 
 from rhosocial.activerecord.backend.explain import SyncExplainBackendProtocol
-from rhosocial.activerecord.backend.expression import RawSQL
+from rhosocial.activerecord.backend.expression import (
+    AllColumnsWildcard,
+    BaseExpression,
+    QueryStatement,
+)
+from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.sources import NamedRelationRef
 from rhosocial.activerecord.backend.expression.statements import ExplainOptions
+from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.explain import (
     ClickHouseExplainResult,
     ClickHouseExplainRow,
 )
+
+
+def _explain_query(dialect) -> QueryStatement:
+    """A typed SELECT over the fixture table, built only from expression nodes."""
+    return QueryStatement(
+        dialect,
+        select=[AllColumnsWildcard(dialect)],
+        from_=NamedRelationRef(dialect, Table(dialect, "explain_orders")),
+    )
+
+
+def _has_unregistered_node(node, seen=None) -> bool:
+    """Whether the tree holds a node excluded from the artifact registry.
+
+    Escape-hatch nodes that embed caller-vouched SQL text opt out of the
+    registry; a typed query must not contain any of them.
+    """
+    if seen is None:
+        seen = set()
+    if id(node) in seen:
+        return False
+    seen.add(id(node))
+    if not type(node).REGISTER_BY_DEFAULT:
+        return True
+    for value in vars(node).values():
+        children = value if isinstance(value, (list, tuple)) else (value,)
+        for child in children:
+            if isinstance(child, BaseExpression) and _has_unregistered_node(child, seen):
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -69,6 +106,23 @@ class TestExplainProtocol:
 
 
 # ---------------------------------------------------------------------------
+# Offline rendering (no ClickHouse server required)
+# ---------------------------------------------------------------------------
+
+
+class TestExplainQueryNode:
+    def test_typed_query_renders_without_escape_hatch(self):
+        dialect = ClickHouseDialect()
+        expr = _explain_query(dialect)
+
+        sql, params = expr.to_sql()
+
+        assert sql == "SELECT * FROM `explain_orders`"
+        assert params == ()
+        assert not _has_unregistered_node(expr)
+
+
+# ---------------------------------------------------------------------------
 # Sync explain – basic structure
 # ---------------------------------------------------------------------------
 
@@ -76,39 +130,39 @@ class TestExplainProtocol:
 class TestSyncExplainBasic:
     def test_explain_returns_clickhouse_explain_result(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         assert isinstance(result, ClickHouseExplainResult)
 
     def test_result_has_rows(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         assert len(result.rows) > 0
 
     def test_result_row_type(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         for row in result.rows:
             assert isinstance(row, ClickHouseExplainRow)
 
     def test_result_has_sql(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         assert "explain_orders" in result.sql.lower()
         assert result.sql.upper().startswith("EXPLAIN")
 
     def test_result_has_duration(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         assert result.duration >= 0.0
 
     def test_result_has_raw_rows(self, indexed_backend):
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         assert isinstance(result.raw_rows, list)
         assert len(result.raw_rows) == len(result.rows)
@@ -116,7 +170,7 @@ class TestSyncExplainBasic:
     def test_row_fields_present(self, indexed_backend):
         """Verify ClickHouseExplainRow has expected attribute names."""
         dialect = indexed_backend.dialect
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
         row = result.rows[0]
         # All expected fields must exist (may be None for some)
@@ -140,7 +194,7 @@ class TestExplainVariants:
         dialect = indexed_backend.dialect
         if not dialect.supports_explain_analyze():
             pytest.skip("ClickHouse version does not support EXPLAIN ANALYZE")
-        expr = RawSQL(dialect, "SELECT * FROM explain_orders")
+        expr = _explain_query(dialect)
         result = indexed_backend.explain(expr, ExplainOptions(analyze=True))
         assert isinstance(result, ClickHouseExplainResult)
         assert result.sql.upper().startswith("EXPLAIN ANALYZE")

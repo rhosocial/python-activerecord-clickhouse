@@ -321,14 +321,15 @@ registered, verbatim, through `_engine_function()`:
 sql = self._engine_function("groupUniqArray", self._engine_function("toTypeName", column))
 ```
 
-`_engine_function()` hands the optional operator text to SQL as a `RawSQL`
-node rather than a `FunctionCall`, precisely so no companion code path
-re-applies the case rule to it. The operands are still their own nodes: a
-column is quoted and catalog-qualified by the dialect's identifier renderer,
-and a literal binds where `Parameter` says it binds. Only the name is raw, never
-the whole call. The same helper carries `currentUser` and `version`, the two
-status reads whose casing is not the shared renderer's to decide — and the
-second is the read the backend's version detection rests on.
+`_engine_function()` builds a typed engine-function node
+(`ClickHouseEngineFunctionExpression`, a `FunctionCall`-shaped node); the casing is
+settled by the ClickHouse dialect formatter, so no companion code path re-applies
+a case rule to it. The operands stay typed nodes: a column is quoted and
+catalog-qualified by the dialect's identifier renderer, and a literal binds where
+`Parameter` says it binds. Only the name is kept verbatim — the call is never handed
+over as text. The same helper carries `currentUser` and `version`, the two status
+reads whose casing is not the shared renderer's to decide — and the second is the
+read the backend's version detection rests on.
 
 One trap sat behind the other: the engine answers only the first unresolved
 name in a query, so fixing `MINORNULL` exposed the next one. The first form of

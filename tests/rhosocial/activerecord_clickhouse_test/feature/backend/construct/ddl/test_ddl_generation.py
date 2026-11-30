@@ -8,6 +8,7 @@ ClickHouseTypeSupportMixin type formatting.
 
 import pytest
 
+from rhosocial.activerecord.backend.expression import Identifier
 from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -32,6 +33,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseSetting,
     ClickHouseStorageOptionKind,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 
@@ -158,8 +160,6 @@ class TestDDLGeneration:
 
 class TestTableEngineClauses:
     def test_table_engine_clauses_formatting(self, dialect):
-        from rhosocial.activerecord.backend.expression.operators import RawSQL
-
         clauses = _storage(
             dialect,
             "MergeTree",
@@ -167,13 +167,17 @@ class TestTableEngineClauses:
             partition_by=FunctionCall(dialect, "toYYYYMM", Column(dialect, "ts")),
             settings=[("index_granularity", 8192)],
         )
-        clauses.append(
-            ClickHouseTableStorageOption(
-                dialect,
-                ClickHouseStorageOptionKind.TTL,
-                value=RawSQL(dialect, "ts + INTERVAL 30 DAY"),
-            )
+        ttl = ClickHouseTableStorageOption(
+            dialect,
+            ClickHouseStorageOptionKind.TTL,
+            value=ClickHouseTTLExpression(
+                dialect, Identifier(dialect, "ts", name_need_quote=False), interval=30, unit="DAY"
+            ),
         )
+        ttl_sql, ttl_params = ttl.to_sql()
+        assert ttl_sql == "TTL ts + INTERVAL 30 DAY"
+        assert ttl_params == ()
+        clauses.append(ttl)
         rendered = []
         for clause in sorted(clauses, key=lambda item: item.option.rank):
             clause_sql, _ = clause.to_sql()

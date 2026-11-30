@@ -15,10 +15,10 @@ engine back through introspection, then drops it.
 import os
 import sys
 
+from rhosocial.activerecord.backend.expression import Identifier
 from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.operators import RawSQL
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
     CreateTableStatement,
@@ -35,6 +35,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseStorageOptionKind,
     ClickHouseStringType,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 TABLE_NAME = "example_events"
@@ -68,7 +69,13 @@ def build_storage_clauses(dialect):
         ClickHouseTableStorageOption(
             dialect,
             kind.TTL,
-            value=RawSQL(dialect, "ts + INTERVAL 90 DAY DELETE"),
+            value=ClickHouseTTLExpression(
+                dialect,
+                Identifier(dialect, "ts", name_need_quote=False),
+                interval=90,
+                unit="DAY",
+                action="DELETE",
+            ),
         ),
         ClickHouseTableStorageOption(
             dialect,

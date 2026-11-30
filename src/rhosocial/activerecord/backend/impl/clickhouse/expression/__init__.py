@@ -94,6 +94,7 @@ from .query_parts.storage_option import (
     ClickHouseSetting,
     ClickHouseStorageOptionKind,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 # DataType subclasses for DDL
@@ -151,6 +152,7 @@ __all__ = [
     "ClickHouseTableStorageOption",
     "ClickHouseEngineSpec",
     "ClickHouseSetting",
+    "ClickHouseTTLExpression",
     # Database / DML expressions
     "ClickHouseCreateDatabaseExpression",
     "ClickHouseDropDatabaseExpression",

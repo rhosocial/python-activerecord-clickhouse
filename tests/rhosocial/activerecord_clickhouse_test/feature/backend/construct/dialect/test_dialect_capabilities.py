@@ -163,13 +163,14 @@ class TestSQLGeneration:
 
     def test_table_engine_clauses(self, dialect):
         """ClickHouse table-engine-specific clause formatting."""
+        from rhosocial.activerecord.backend.expression import Identifier
         from rhosocial.activerecord.backend.expression.column_types.column import Column
-        from rhosocial.activerecord.backend.expression.operators import RawSQL
         from rhosocial.activerecord.backend.impl.clickhouse.expression import (
             ClickHouseEngineSpec,
             ClickHouseSetting,
             ClickHouseStorageOptionKind,
             ClickHouseTableStorageOption,
+            ClickHouseTTLExpression,
         )
 
         kind = ClickHouseStorageOptionKind
@@ -185,7 +186,12 @@ class TestSQLGeneration:
             ClickHouseTableStorageOption(
                 dialect,
                 kind.TTL,
-                value=RawSQL(dialect, "created_at + INTERVAL 30 DAY"),
+                value=ClickHouseTTLExpression(
+                    dialect,
+                    Identifier(dialect, "created_at", name_need_quote=False),
+                    interval=30,
+                    unit="DAY",
+                ),
             ),
             ClickHouseTableStorageOption(
                 dialect,
@@ -193,6 +199,11 @@ class TestSQLGeneration:
                 value=[ClickHouseSetting(dialect, "index_granularity", 8192)],
             ),
         ]
+        ttl_clause = next(clause for clause in clauses if clause.option is kind.TTL)
+        ttl_sql, ttl_params = ttl_clause.to_sql()
+        assert ttl_sql == "TTL created_at + INTERVAL 30 DAY"
+        assert ttl_params == ()
+
         rendered = []
         for clause in sorted(clauses, key=lambda item: item.option.rank):
             clause_sql, _ = clause.to_sql()

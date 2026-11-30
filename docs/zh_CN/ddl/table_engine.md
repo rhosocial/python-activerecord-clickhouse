@@ -48,10 +48,10 @@ SETTINGS enable_block_number_column = 1, enable_block_offset_column = 1;
 ### DDL 表达式（等价）
 
 ```python
+from rhosocial.activerecord.backend.expression import Identifier
 from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.operators import RawSQL
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
     CreateTableStatement,
@@ -65,6 +65,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseStorageOptionKind,
     ClickHouseStringType,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 kind = ClickHouseStorageOptionKind
@@ -82,7 +83,15 @@ storage = [
         dialect, kind.ORDER_BY, value=[Column(dialect, "ts"), Column(dialect, "id")]
     ),
     ClickHouseTableStorageOption(
-        dialect, kind.TTL, value=RawSQL(dialect, "ts + INTERVAL 90 DAY DELETE")
+        dialect,
+        kind.TTL,
+        value=ClickHouseTTLExpression(
+            dialect,
+            Identifier(dialect, "ts", name_need_quote=False),
+            interval=90,
+            unit="DAY",
+            action="DELETE",
+        ),
     ),
     ClickHouseTableStorageOption(
         dialect,
@@ -129,7 +138,7 @@ SETTINGS enable_block_number_column = 1, enable_block_offset_column = 1
 | `PARTITION BY` | 表达式节点列表 | `PARTITION BY toYYYYMM(ts)` |
 | `ORDER BY` | 表达式节点列表 | `ORDER BY (ts, id)` |
 | `SAMPLE BY` | 单个表达式节点 | `SAMPLE BY cityHash64(user_id)` |
-| `TTL` | 单个表达式节点 | `TTL ts + INTERVAL 90 DAY DELETE` |
+| `TTL` | `ClickHouseTTLExpression` | `TTL ts + INTERVAL 90 DAY DELETE` |
 | `SETTINGS` | `ClickHouseSetting` 列表 | `SETTINGS index_granularity = 8192` |
 
 渲染器强制三条规则：

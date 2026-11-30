@@ -16,6 +16,8 @@ own spellings. This module gives each clause its own node:
   value of ``ENGINE`` (``ReplacingMergeTree(version)``).
 * :class:`ClickHouseSetting` -- one ``name = value`` pair, an item of
   ``SETTINGS``.
+* :class:`ClickHouseTTLExpression` -- the typed payload of ``TTL``, with the
+  interval count rendered inline because TTL does not take bind parameters.
 
 Every node declares its own formatting entry (``format_clickhouse_*``) and
 therefore its own kind, so none of them collides with a core kind the way
@@ -26,7 +28,7 @@ word in the package ``__init__``, so the derived kinds keep it whole.
 from __future__ import annotations
 
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Sequence, Tuple, Union
+from typing import TYPE_CHECKING, Any, Optional, Sequence, Tuple, Union
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 
@@ -40,6 +42,7 @@ __all__ = [
     "ClickHouseSetting",
     "ClickHouseStorageOptionKind",
     "ClickHouseTableStorageOption",
+    "ClickHouseTTLExpression",
 ]
 
 
@@ -140,6 +143,70 @@ class ClickHouseSetting(BaseExpression):
         return "format_clickhouse_setting"
 
 
+class ClickHouseTTLExpression(BaseExpression):
+    """A ClickHouse table TTL value: ``column + INTERVAL n UNIT [DELETE]``.
+
+    ClickHouse's TTL grammar does not accept a bind parameter for the interval
+    count, so the count is rendered inline. Only a non-negative ``int`` is
+    accepted here, which keeps caller text out of the clause. The column is a
+    real expression node, rendered by its own formatter, and the optional TTL
+    action comes from a closed vocabulary.
+    """
+
+    #: A typed node is reconstructible from an artifact by default.
+    REGISTER_BY_DEFAULT = True
+
+    #: Interval qualifiers ClickHouse accepts in a TTL clause.
+    UNITS = frozenset(
+        {
+            "NANOSECOND",
+            "MICROSECOND",
+            "MILLISECOND",
+            "SECOND",
+            "MINUTE",
+            "HOUR",
+            "DAY",
+            "WEEK",
+            "MONTH",
+            "QUARTER",
+            "YEAR",
+        }
+    )
+
+    #: The TTL actions this node is allowed to spell.
+    ACTIONS = frozenset({"DELETE"})
+
+    def __init__(
+        self,
+        dialect: "SQLDialectBase",
+        column: BaseExpression,
+        *,
+        interval: int,
+        unit: str,
+        action: Optional[str] = None,
+    ):
+        super().__init__(dialect)
+        if not isinstance(column, BaseExpression):
+            raise TypeError(f"column must be an expression node, got {type(column).__name__}")
+        if isinstance(interval, bool) or not isinstance(interval, int) or interval < 0:
+            raise ValueError(f"interval must be a non-negative int, got {interval!r}")
+        normalized_unit = unit.upper() if isinstance(unit, str) else ""
+        if normalized_unit not in self.UNITS:
+            raise ValueError(f"unsupported TTL interval unit: {unit!r}")
+        normalized_action = action.upper() if isinstance(action, str) else None
+        if normalized_action is not None and normalized_action not in self.ACTIONS:
+            raise ValueError(f"unsupported TTL action: {action!r}")
+        self.column = column
+        self.interval = interval
+        self.unit = normalized_unit
+        self.action = normalized_action
+
+    @property
+    def format_method(self) -> str:
+        """The dialect formatting method that renders this expression."""
+        return "format_clickhouse_ttl_expression"
+
+
 class ClickHouseTableStorageOption(BaseExpression):
     """One storage clause of a ClickHouse ``CREATE TABLE``.
 
@@ -162,6 +229,9 @@ class ClickHouseTableStorageOption(BaseExpression):
     ``TTL``             expression node
     ``SETTINGS``        sequence of :class:`ClickHouseSetting`
     ==================  =============================================
+
+    Use :class:`ClickHouseTTLExpression` for ``TTL``: it renders the interval
+    inline, which the clause requires, instead of binding a parameter.
     """
 
     #: Members whose payload is a list of expressions.
