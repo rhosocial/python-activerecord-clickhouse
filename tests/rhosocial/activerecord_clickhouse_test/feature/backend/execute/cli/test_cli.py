@@ -13,10 +13,13 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import pytest
 from support.clickhouse import get_scenario_raw
+from support.rich_env import no_rich
 
 from rhosocial.activerecord.backend.impl.clickhouse.__main__ import main
 from rhosocial.activerecord.backend.impl.clickhouse.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.clickhouse.cli.introspect import INTROSPECT_TYPES
+
+pytestmark = no_rich
 
 COMMANDS = [
     "info",
@@ -87,9 +90,9 @@ class TestQuery:
 
 class TestInfoStatus:
     def test_info(self):
-        out, _, exc = run_cli(["info"])
+        out, _, exc = run_cli(["info", "-o", "json"])
         assert exc is None
-        assert "ClickHouse" in out or "clickhouse" in out
+        assert json.loads(out)["database"]["type"] == "clickhouse"
 
     def test_status(self, conn_args):
         out, _, exc = run_cli(["status"] + conn_args + ["-o", "json"])

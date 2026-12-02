@@ -29,6 +29,9 @@ from rhosocial.activerecord.backend.impl.clickhouse.introspection.types import (
     ClickHouseRoleInfo,
     ClickHouseUserInfo,
 )
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 #: The six families this change wires, and the switch that gates each.
 CATALOG_FAMILIES = {

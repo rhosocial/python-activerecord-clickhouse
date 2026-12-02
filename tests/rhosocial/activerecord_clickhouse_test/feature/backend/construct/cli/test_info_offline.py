@@ -14,6 +14,9 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from rhosocial.activerecord.backend.impl.clickhouse.cli import info as mod
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 
 def _make_parser():

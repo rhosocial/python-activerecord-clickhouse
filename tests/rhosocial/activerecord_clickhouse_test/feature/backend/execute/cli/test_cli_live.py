@@ -18,6 +18,9 @@ import json
 import pytest
 
 from rhosocial.activerecord.backend.impl.clickhouse.__main__ import main
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 
 @pytest.fixture
