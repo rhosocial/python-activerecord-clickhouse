@@ -54,6 +54,7 @@
 ## Command Line
 
 * [CLI usage](cli/README.md)
+* [Inspecting Dialect Support](cli.md)
 
 ## Testing
 
