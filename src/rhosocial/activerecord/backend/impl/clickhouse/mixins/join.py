@@ -1,4 +1,15 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/join.py
+"""ClickHouse join support: the two spellings its grammar demands."""
+from typing import TYPE_CHECKING, List, Tuple
+
+from rhosocial.activerecord.backend.expression.query_parts import JoinClause
+from rhosocial.activerecord.backend.expression.sources.subquery import Subquery
+
+if TYPE_CHECKING:  # pragma: no cover
+    from rhosocial.activerecord.backend.expression import bases
+    from rhosocial.activerecord.backend.expression.statements import QueryStatement
+
+__all__ = ["ClickHouseJoinMixin"]
 
 
 class ClickHouseJoinMixin:
@@ -19,3 +30,150 @@ class ClickHouseJoinMixin:
     def supports_wildcard(self) -> bool:
         """Wildcard (*) is supported."""
         return True
+
+    # ------------------------------------------------------------------
+    # Two renderings the shared formatter cannot give this engine
+    # ------------------------------------------------------------------
+
+    def format_join_clause(self, expr: "JoinClause") -> Tuple[str, tuple]:
+        """Render a JOIN as ClickHouse's grammar requires it.
+
+        Two things differ from the shared rendering, both measured on
+        26.7.38.18 and both unavoidable without them:
+
+        1. **A chain renders flat.** The shared formatter nests a chain --
+           ``(a JOIN b ON ...) JOIN c ON ...`` -- and in that shape the outer
+           ``ON`` cannot see the aliases inside the parentheses:
+           ``(a AS x JOIN b ON ...) JOIN c ON x.id = c.id`` fails with
+           ``Code: 47 UNKNOWN_IDENTIFIER``. ClickHouse accepts the same join
+           written with every ``ON`` at one level -- ``a JOIN b ON ... JOIN c
+           ON ...`` -- where the names stay visible. So the chain is
+           flattened here.
+        2. **A subquery side is named.** ClickHouse refuses a subquery in a
+           JOIN without an alias (``Code: 206 ... no alias for subquery or
+           table function``), and the shared renderer wraps a query side in
+           parentheses without ever writing ``AS``. Each subquery side is
+           therefore wrapped in the existing ``Subquery`` node, which renders
+           ``(query) AS alias``.
+
+        Both are applied to a **copy** of the clause, so the node the caller
+        holds is never mutated and rendering stays idempotent. Alias names are
+        positional and deterministic (``_ch_join_sub_1``, ``_ch_join_sub_2``
+        ... in walk order), so one tree renders one SQL.
+
+        Everything else -- the join phrase, ``ON`` versus ``USING``,
+        ``NATURAL``, and the alias for the joined relation as a whole --
+        follows the shared formatter's rules, reproduced here because the
+        chain has to be walked to be flattened.
+
+        Args:
+            expr: The join clause node.
+
+        Returns:
+            A ``(sql, params)`` tuple.
+        """
+        from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
+        joined = _ChainedJoin(expr)
+        params: List = []
+        for source in joined.sources:
+            sql, source_params = source.to_sql()
+            params.extend(source_params)
+
+        self.validate_join_has_condition(expr)
+        if expr.natural and not self.supports_natural_join():
+            raise UnsupportedFeatureError(self.name, "NATURAL JOIN")
+
+        parts = [joined.left_sql]
+        for step in joined.steps:
+            parts.append(step.join_type.phrase)
+            parts.append(step.right_sql)
+            if not expr.natural:
+                if step.condition is not None:
+                    cond_sql, cond_params = step.condition.to_sql()
+                    params.extend(cond_params)
+                    parts.append(f"ON {cond_sql}")
+                elif step.using:
+                    cols = ", ".join(self.format_identifier(c) for c in step.using)
+                    parts.append(f"USING ({cols})")
+
+        sql = " ".join(parts)
+        if expr.alias:
+            sql = f"({sql}){self.source_alias_separator()}{self.format_identifier(expr.alias)}"
+        return sql, tuple(params)
+
+
+class _JoinStep:
+    """One join in a chain: the right side, its type and its condition."""
+
+    __slots__ = ("join_type", "right_sql", "condition", "using")
+
+    def __init__(self, join_type, right_sql, condition, using):
+        self.join_type = join_type
+        self.right_sql = right_sql
+        self.condition = condition
+        self.using = using
+
+
+class _ChainedJoin:
+    """A join chain walked into its leftmost source and its ordered steps.
+
+    The leftmost source is the one that owns the names every ``ON`` in the
+    chain refers to, so keeping it unnested is what makes the flat rendering
+    possible.
+    """
+
+    def __init__(self, clause: JoinClause):
+        self.aliases = _JoinSideAliaser(clause.dialect)
+        self.sources = []
+        self.steps = []
+        self._collect(clause)
+
+    def _collect(self, clause: JoinClause) -> None:
+        if isinstance(clause.left_table, JoinClause):
+            self._collect(clause.left_table)
+        else:
+            self.sources.append(self.aliases.fix(clause.left_table))
+            self.left_sql = self._render(self.sources[0])
+        self.steps.append(
+            _JoinStep(
+                join_type=clause.join_type,
+                right_sql=self._render(clause.right_table),
+                condition=clause.condition,
+                using=clause.using,
+            )
+        )
+
+    def _render(self, source) -> str:
+        fixed = self.aliases.fix(source)
+        if fixed is not source:
+            self.sources.append(fixed)
+        sql, _ = fixed.to_sql()
+        return sql
+
+
+class _JoinSideAliaser:
+    """Names the subquery sources of a join, in walk order.
+
+    Instanced per render call so the counter is render-local: no state is
+    kept on the dialect, and two renders of two trees cannot see each
+    other's numbers.
+    """
+
+    def __init__(self, dialect):
+        self._dialect = dialect
+        self._count = 0
+
+    def _next_alias(self) -> str:
+        self._count += 1
+        return f"_ch_join_sub_{self._count}"
+
+    def fix(self, side):
+        """The same source, named if it is an unnamed subquery."""
+        from rhosocial.activerecord.backend.expression.statements import QueryStatement
+
+        if isinstance(side, QueryStatement):
+            return Subquery(self._dialect, side, alias=self._next_alias())
+        if isinstance(side, Subquery) and not side.alias:
+            return Subquery(self._dialect, side, alias=self._next_alias())
+        return side

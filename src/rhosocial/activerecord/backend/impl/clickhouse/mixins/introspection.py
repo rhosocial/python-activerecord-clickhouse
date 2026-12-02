@@ -41,8 +41,10 @@ if TYPE_CHECKING:
 class ClickHouseIntrospectionMixin:
     """ClickHouse introspection capability declaration and query formatting.
 
-    Introspection is four families in core, each with its own protocol and
-    async twin (:mod:`rhosocial.activerecord.backend.dialect.protocols.introspect`).
+    Introspection is four families in core, each with its own protocol
+    (:mod:`rhosocial.activerecord.backend.dialect.protocols.introspect`); the
+    async twins those protocols used to be shipped beside are gone, because a
+    second copy of the same members divided nothing.
     This mixin answers the two that read this engine's catalogue and its rows:
 
     * :class:`~...protocols.introspect.structure.StructureIntrospectionSupport`

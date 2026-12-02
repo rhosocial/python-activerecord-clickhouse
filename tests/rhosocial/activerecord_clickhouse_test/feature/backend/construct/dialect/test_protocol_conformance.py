@@ -130,15 +130,15 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.TypeObjectSupport,
     dialect_protocols.SynonymObjectSupport,
     dialect_protocols.ConstraintSupport,
-    # Introspection is four families now, each with an async twin, replacing
-    # the single ``IntrospectionSupport``. ClickHouse answers two of them --
-    # structure and data profile -- so those are claimed here; the two it is
-    # genuinely absent from (operational statistics and DDL extraction) are
-    # recorded in CLICKHOUSE_INTROSPECTION_REFUSED below rather than claimed.
+    # Introspection is four families now, replacing the single
+    # ``IntrospectionSupport``; the async twins that used to sit beside each
+    # family are gone, because a second copy of the same members divided
+    # nothing. ClickHouse answers two of them -- structure and data profile --
+    # so those are claimed here; the two it is genuinely absent from
+    # (operational statistics and DDL extraction) are recorded in
+    # CLICKHOUSE_INTROSPECTION_REFUSED below rather than claimed.
     dialect_protocols.StructureIntrospectionSupport,
-    dialect_protocols.AsyncStructureIntrospectionSupport,
     dialect_protocols.DataProfileIntrospectionSupport,
-    dialect_protocols.AsyncDataProfileIntrospectionSupport,
     dialect_protocols.TransactionControlSupport,
     # Generic protocols ClickHouse also satisfies (previously omitted from this list).
     dialect_protocols.AlterTableModifierSupport,
@@ -334,9 +334,7 @@ CLICKHOUSE_NOT_IMPLEMENTED = [
 # exists and refuses" distinguishable from "the dialect declares the family".
 CLICKHOUSE_INTROSPECTION_REFUSED = [
     dialect_protocols.OperationalStatsIntrospectionSupport,
-    dialect_protocols.AsyncOperationalStatsIntrospectionSupport,
     dialect_protocols.DdlExtractionIntrospectionSupport,
-    dialect_protocols.AsyncDdlExtractionIntrospectionSupport,
 ]
 
 
@@ -552,11 +550,15 @@ class TestIntrospectionFamilyClassification:
         )
 
     @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
-    def test_async_twin_mirrors_the_family(self, family):
-        """The async twin declares the same members, so it is classified the same."""
-        sync_protocol = getattr(dialect_protocols, family)
-        async_protocol = getattr(dialect_protocols, "Async" + family)
-        assert get_all_protocol_methods(async_protocol) == get_all_protocol_methods(sync_protocol)
+    def test_the_async_twins_are_gone(self, family):
+        """Core deleted the async twin of every introspection family.
+
+        A twin restated the same members under an ``Async`` prefix, so it
+        divided nothing: it could not answer a different question, and it made
+        the family's member set look twice as large as it is. The name must
+        not come back.
+        """
+        assert not hasattr(dialect_protocols, "Async" + family)
 
     @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
     def test_answered_probes_answer_true(self, dialect, family):
@@ -629,14 +631,13 @@ class TestIntrospectionProtocolSplit:
             module = importlib.import_module(
                 "rhosocial.activerecord.backend.dialect.protocols.introspect." + stem
             )
-            for name in (family, "Async" + family):
-                protocol = getattr(dialect_protocols, name)
-                assert getattr(module, name) is protocol, (
-                    f"{name} is not the class exported by introspect.{stem}"
-                )
-                assert protocol.__module__ == module.__name__, (
-                    f"{name} reports module {protocol.__module__}, expected {module.__name__}"
-                )
+            protocol = getattr(dialect_protocols, family)
+            assert getattr(module, family) is protocol, (
+                f"{family} is not the class exported by introspect.{stem}"
+            )
+            assert protocol.__module__ == module.__name__, (
+                f"{family} reports module {protocol.__module__}, expected {module.__name__}"
+            )
 
     def test_supports_partition_info_is_absent(self, dialect):
         """Core deleted the probe, and this backend never overrode it."""
@@ -729,12 +730,8 @@ class TestProtocolNonOverlap:
             ("DropTriggerSupport", "ClickHouseTriggerSupport"),
             ("FulltextIndexSupport", "ClickHouseFullTextSearchSupport"),
             # Family protocols added by the core refactor deliberately restate
-            # members of the specialised ClickHouse protocols above. The async
-            # twin of each answered introspection family mirrors its sync
-            # sibling member for member; see
+            # members of the specialised ClickHouse protocols above; see
             # test_introspection_protocol_split.py in core for the contract.
-            ("StructureIntrospectionSupport", "AsyncStructureIntrospectionSupport"),
-            ("DataProfileIntrospectionSupport", "AsyncDataProfileIntrospectionSupport"),
             ("ClickHouseDMLOperationSupport", "DMLSupport"),
             ("ClickHouseTableSupport", "DDLColumnSupport"),
             ("ClickHouseModifyColumnSupport", "DDLColumnSupport"),

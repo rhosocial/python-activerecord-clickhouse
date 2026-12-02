@@ -117,6 +117,7 @@ from .mixins import (
     ClickHouseNamespaceMixin,
     ClickHouseOptimizerHintMixin,
     ClickHousePartitionMixin,
+    ClickHouseQualifyClauseMixin,
     ClickHouseQueryClauseMixin,
     ClickHouseRenameTableMixin,
     ClickHouseReturningMixin,
@@ -128,7 +129,6 @@ from .mixins import (
     ClickHouseTableEngineMixin,
     ClickHouseTableMixin,
     ClickHouseTableStatementMixin,
-    ClickHouseTemporalMixin,
     ClickHouseTransactionMixin,
     ClickHouseTriggerMixin,
     ClickHouseTrimMixin,
@@ -157,6 +157,15 @@ from .suggestion import (
     ClickHouseStringConcatenationSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPNullCardinalitySuggestionMixin,
+    ClickHouseOLAPSettingsSuggestionMixin,
+    ClickHouseOLAPBatchInsertSuggestionMixin,
+    ClickHouseOLAPFinalConsistencySuggestionMixin,
+    ClickHouseOLAPFailFastSuggestionMixin,
+    ClickHouseOLAPMaterializedViewSuggestionMixin,
+
 )
 
 
@@ -265,7 +274,10 @@ class ClickHouseDialect(
     GraphMixin,
     ClickHouseLockingMixin,
     MergeMixin,
-    ClickHouseTemporalMixin,
+    # QUALIFY is its own domain in core (``QualifyClauseMixin``), split out of
+    # ``TemporalTableMixin`` when the two stopped answering the same question.
+    # The backend mixin is listed beside the generic pair it answers for.
+    ClickHouseQualifyClauseMixin,
     TemporalTableMixin,
     ClickHouseFullTextSearchMixin,
     ClickHouseTriggerMixin,
@@ -310,10 +322,17 @@ class ClickHouseDialect(
     ClickHouseRenameTableMixin,
     ClickHouseCommentMixin,
     ClickHouseModifyConstraintMixin,
-    # Before TableMixin: this answers False where the core answers True, and it
-    # sat in the backend block below, so DROP TABLE was rendered with CASCADE
-    # and RESTRICT that ClickHouse does not accept.
+    # Before TableMixin, and the position is load-bearing rather than tidy:
+    # core's TableMixin answers supports_add_column_if_not_exists,
+    # supports_drop_column_if_exists and supports_drop_constraint_if_exists
+    # False, while ClickHouse parses all three (see ClickHouseDDLColumnMixin,
+    # which quotes the reference for each). C3 linearisation gives the earlier
+    # name in this list priority, so a backend mixin placed after the core one
+    # never wins -- which is how this one came to be listed below and those
+    # three probes resolved to core's defaults, reporting an engine that refuses
+    # clauses it accepts.
     ClickHouseConstraintMixin,
+    ClickHouseDDLColumnMixin,
     TableMixin,
     ClickHouseTruncateMixin,
     TruncateMixin,
@@ -328,6 +347,14 @@ class ClickHouseDialect(
     # mixin that supplies the DataType defaults, so this dialect's answers win
     # the C3 lookup instead of core's NotImplementedError.
     ClickHouseDataTypeSuggestionsMixin,
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPNullCardinalitySuggestionMixin,
+    ClickHouseOLAPSettingsSuggestionMixin,
+    ClickHouseOLAPBatchInsertSuggestionMixin,
+    ClickHouseOLAPFinalConsistencySuggestionMixin,
+    ClickHouseOLAPFailFastSuggestionMixin,
+    ClickHouseOLAPMaterializedViewSuggestionMixin,
     ClickHouseTypeSupportMixin,
     UserDefinedTypeMixin,
     DomainMixin,
@@ -357,7 +384,8 @@ class ClickHouseDialect(
     DateTimeMixin,
     ClickHouseDQLMixin,
     DQLMixin,
-    ClickHouseDDLColumnMixin,
+    # ClickHouseDDLColumnMixin is not repeated here: it is listed further up,
+    # ahead of TableMixin, because the probes it overrides are TableMixin's.
     DDLColumnMixin,
     ColumnAttributeMixin,
     # ClickHouse's DML grammar has no RETURNING clause, and three of the core

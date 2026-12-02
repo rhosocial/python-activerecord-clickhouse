@@ -15,7 +15,7 @@ from .returning import ClickHouseReturningMixin
 from .fulltext import ClickHouseFullTextSearchMixin
 from .locking import ClickHouseLockingMixin
 from .column import ClickHouseModifyColumnMixin
-from .concurrency import ClickHouseConcurrencyMixin, AsyncClickHouseConcurrencyMixin
+from .concurrency import ClickHouseConcurrencyMixin
 from .json_duality_view import ClickHouseJsonDualityViewMixin
 from .optimizer_hint import ClickHouseOptimizerHintMixin
 from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
@@ -43,7 +43,7 @@ from .window import ClickHouseWindowMixin
 from .grouping import ClickHouseGroupingMixin
 from .array import ClickHouseArrayMixin
 from .explain import ClickHouseExplainMixin
-from .temporal import ClickHouseTemporalMixin
+from .qualify_clause import ClickHouseQualifyClauseMixin
 from .upsert import ClickHouseUpsertMixin
 from .join import ClickHouseJoinMixin
 from .set_operation import ClickHouseSetOperationMixin
@@ -80,7 +80,6 @@ __all__ = [
     "ClickHouseLockingMixin",
     "ClickHouseModifyColumnMixin",
     "ClickHouseConcurrencyMixin",
-    "AsyncClickHouseConcurrencyMixin",
     "ClickHouseJsonDualityViewMixin",
     "ClickHouseOptimizerHintMixin",
     "ClickHouseDataTypeSuggestionsMixin",
@@ -106,7 +105,7 @@ __all__ = [
     "ClickHouseGroupingMixin",
     "ClickHouseArrayMixin",
     "ClickHouseExplainMixin",
-    "ClickHouseTemporalMixin",
+    "ClickHouseQualifyClauseMixin",
     "ClickHouseUpsertMixin",
     "ClickHouseJoinMixin",
     "ClickHouseSetOperationMixin",

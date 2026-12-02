@@ -353,11 +353,18 @@ class ClickHouseBackend(
           default; the ``rowcount`` is meaningless and subsequent reads may
           not observe the change. This makes each statement block until the
           mutation is applied.
-        - ``joined_subquery_requires_alias=0``: ClickHouse requires JOINed
-          subqueries to have aliases, which the generic query builder does
-          not emit (e.g. when a join chain is wrapped as a subquery).
+
+        The companion setting that used to ride along --
+        ``joined_subquery_requires_alias=0`` -- is gone. ClickHouse does
+        require a subquery in a JOIN to be named and does not expose the
+        aliases inside a parenthesised join tree, and the generic renderer
+        answers neither. Rather than relaxing the server for every statement,
+        the ClickHouse join formatter now renders the engine's own spelling:
+        a chain flattened so each ``ON`` sits at one level, and every subquery
+        side named. Measured on 26.7.38.18: the rendered SQL is accepted with
+        no session settings at all.
         """
-        settings = {"mutations_sync": 1, "joined_subquery_requires_alias": 0}
+        settings = {"mutations_sync": 1}
         if params:
             cursor.execute(self._escape_literal_percent(sql), params, settings=settings)
         else:

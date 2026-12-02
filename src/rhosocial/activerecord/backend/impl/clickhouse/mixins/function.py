@@ -1,8 +1,6 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/function.py
 from typing import TYPE_CHECKING, List, Optional, Tuple
 
-from rhosocial.activerecord.backend.suggestion.definitions import FunctionSuggestion
-
 from rhosocial.activerecord.backend.impl.clickhouse.expression.functions import (
     ClickHouseEngineFunctionExpression,
 )
@@ -10,8 +8,10 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression.functions import 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
+from ..suggestion.function_suggestion import ClickHouseFunctionSuggestionMixin
 
-class ClickHouseFunctionMixin:
+
+class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
     """ClickHouse function version support."""
 
     def _engine_function(
@@ -80,62 +80,6 @@ class ClickHouseFunctionMixin:
         "min_": (None, None),
         "avg": (None, None),
     }
-
-    def suggest_functions(self) -> "FunctionSuggestion":
-        """Return the SQL function catalogue this dialect renders.
-
-        The answer is a suggestion value, not a capability switch: it carries
-        a ``function_name -> bool`` mapping, which is a catalogue rather than
-        a parameterless yes/no.
-        """
-        from rhosocial.activerecord.backend.expression.functions import __all__ as core_functions
-
-        expression_constructors = {
-            "xmlagg",
-            "xmlattributes",
-            "xmlcomment",
-            "xmlconcat",
-            "xmlelement",
-            "xmlexists",
-            "xmlforest",
-            "xmlparse",
-            "xmlpi",
-            "xmlquery",
-            "xmlroot",
-            "xmlserialize",
-            "xmltable",
-        }
-        result = {}
-        for func_name in core_functions:
-            if func_name not in expression_constructors:
-                result[func_name] = self._is_clickhouse_function_supported(func_name)
-        return FunctionSuggestion(result)
-
-    def _is_clickhouse_function_supported(self, func_name: str) -> bool:
-        """Check if a ClickHouse-specific function is supported based on version.
-
-        Both bounds are answered through :meth:`version_at_least`, which never
-        raises: a capability check is a question, not a formatter, so an
-        unadapted dialect reports "not confirmed" rather than failing.
-        """
-        version_range = self._CLICKHOUSE_FUNCTION_VERSIONS.get(func_name)
-        if version_range is None:
-            return True
-
-        min_version, max_version = version_range
-
-        if min_version is not None and not self.version_at_least(min_version):
-            return False
-
-        if max_version is not None:
-            # "at most max_version" is the complement of "at least the first
-            # version after it"; version components are integers, so no
-            # version falls strictly between the two tuples.
-            first_after = (max_version[0], max_version[1], max_version[2] + 1)
-            if self.version_at_least(first_after):
-                return False
-
-        return True
 
     def format_char_length_function(self, expr: "BaseExpression") -> Tuple[str, tuple]:
         """Render ``lengthUTF8(operand)`` -- the character count.
