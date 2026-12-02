@@ -1,4 +1,4 @@
-# tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/cli/test_rich_render_style.py
+# tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/cli/test_cli_rich_smoke.py
 """Style-only smoke tests for the rich renderers of the CLI commands.
 
 This module is the small with-rich run. Every test here asserts only that a
