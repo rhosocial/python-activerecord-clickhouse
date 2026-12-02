@@ -11,27 +11,32 @@
 
 ## Installation
 
+* [Installation](installation/README.md)
 * [Installation guide](installation/installation.md)
 * [Connection configuration](installation/configuration.md)
 
 ## Getting Started
 
+* [Getting Started](getting_started/README.md)
 * [Quick start](getting_started/quick_start.md)
 * [First CRUD application](getting_started/first_crud.md)
 
 ## Modeling
 
+* [Modeling](modeling/README.md)
 * [Field type mapping](modeling/field_types.md)
 * [Nullable & optional fields](modeling/nullable.md)
 
 ## Querying
 
+* [Querying](querying/README.md)
 * [JSON queries](querying/json.md)
 * [Arrays, Maps, Tuples](querying/arrays_maps.md)
 * [Signed seconds between two instants](querying/seconds_between.md)
 
 ## DDL
 
+* [DDL](ddl/README.md)
 * [Table engines & sorting key](ddl/table_engine.md)
 * [Partition maintenance](ddl/partition_maintenance.md)
 * [Skip indexes](ddl/skip_indexes.md)
@@ -43,6 +48,7 @@
 
 ## Capabilities
 
+* [Capabilities](capabilities/README.md)
 * [Client-side snowflake IDs](capabilities/snowflake_ids.md)
 * [Mutations (UPDATE/DELETE)](capabilities/mutations.md)
 * [Unsupported features](capabilities/unsupported.md)
