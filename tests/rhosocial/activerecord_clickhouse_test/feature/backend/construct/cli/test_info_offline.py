@@ -363,6 +363,94 @@ class TestDisplayInfoRich:
 
 
 # ---------------------------------------------------------------------------
+# capability surface (group-level report)
+# ---------------------------------------------------------------------------
+
+
+def _surface():
+    return {
+        "target": "clickhouse",
+        "dialect_class": "ClickHouseDialect",
+        "groups": {
+            "generic:cte": {
+                "layer": "generic",
+                "members": 1,
+                "reuse": 0,
+                "override": 1,
+                "proprietary": 0,
+                "absent": 0,
+                "switches": {"yes": 0, "no": 0, "unresolved": 0},
+            }
+        },
+        "generic_groups": ["generic:cte"],
+        "specific_groups": [],
+        "differences": {"generic:cte": ["supports_cte"]},
+        "totals": {
+            "groups": 1,
+            "generic_groups": 1,
+            "specific_groups": 0,
+            "members": 1,
+            "reuse": 0,
+            "override": 1,
+            "proprietary": 0,
+            "differences": 1,
+        },
+    }
+
+
+class TestCapabilitySurface:
+    def test_json_carries_the_surface(self, capsys):
+        p_provider, p_support, p_dialect = _patch_common()
+        with p_provider, p_support, p_dialect as dialect_cls:
+            dialect_cls.return_value.version = (25, 8, 0)
+            mod.handle(_args())
+
+        payload = json.loads(capsys.readouterr().out)
+        surface = payload["capability_surface"]
+        assert set(surface) >= {"target", "groups", "generic_groups", "differences", "totals"}
+        assert isinstance(surface["totals"]["groups"], int)
+
+    def test_table_output_passes_the_surface_to_display(self):
+        p_provider, p_support, p_dialect = _patch_common()
+        with (
+            p_provider as provider,
+            p_support,
+            p_dialect as dialect_cls,
+            patch.object(mod, "RICH_AVAILABLE", True),
+            patch.object(mod, "_display_info_rich") as display,
+        ):
+            dialect_cls.return_value.version = (25, 8, 0)
+            mod.handle(_args(output="table"))
+
+        provider.assert_called_once_with("table", ascii_borders=False)
+        legacy = display.call_args.args[0]
+        assert "capability_surface" in legacy
+        assert "target" in legacy["capability_surface"]
+
+    def test_rich_display_renders_the_group_layout(self, fake_rich):
+        info = _rich_info()
+        info["capability_surface"] = _surface()
+        mod._display_info_rich(info, 0, "25.8.0", False)
+        out = " ".join(fake_rich)
+        assert "Capability Groups (support degree):" in out
+        assert "1 groups (1 generic, 0 specific)" in out
+        assert "generic:cte (1)" in out
+        assert "Pass -v to list each differing member." in out
+
+    def test_verbose_lists_the_differing_members(self, fake_rich):
+        info = _rich_info()
+        info["capability_surface"] = _surface()
+        mod._display_info_rich(info, 1, "25.8.0", False)
+        out = " ".join(fake_rich)
+        assert "supports_cte" in out
+        assert "Pass -v" not in out
+
+    def test_absent_surface_adds_nothing(self, fake_rich):
+        mod._display_info_rich(_rich_info(), 0, "25.8.0", False)
+        assert "Capability Groups" not in " ".join(fake_rich)
+
+
+# ---------------------------------------------------------------------------
 # handle: dispatch / output
 # ---------------------------------------------------------------------------
 

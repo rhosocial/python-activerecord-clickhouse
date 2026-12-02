@@ -11,6 +11,10 @@ import json
 from typing import Any, Dict, List, Tuple
 
 from rhosocial.activerecord.backend.dialect import capabilities as _cap
+from rhosocial.activerecord.backend.dialect.capability_surface import (
+    describe_dialect,
+    render_support_lines,
+)
 from rhosocial.activerecord.backend.dialect.protocols import (
     AdvancedGroupingSupport,
     ArraySupport,
@@ -238,6 +242,10 @@ def handle(args):
         "features": {},
         "capabilities": capabilities,
         "suggestions": _cap.build_suggestion_report(dialect, verbose=args.verbose),
+        # Group-level support degree and the distance from the shared vocabulary.
+        # ``describe_dialect`` resolves the dialect class only, so it needs no
+        # connection; ``target`` is derived from the dialect class's module.
+        "capability_surface": describe_dialect(dialect),
         # compatibility alias for one release cycle
         "protocols": capabilities,
     }
@@ -250,6 +258,7 @@ def handle(args):
             "clickhouse": info["database"],
             "protocols": info["protocols"],
             "suggestions": info["suggestions"],
+            "capability_surface": info["capability_surface"],
         }
         _display_info_rich(info_legacy, args.verbose, version_display, is_connected)
 
@@ -516,5 +525,19 @@ def _display_info_rich(info: Dict, verbose: int, version_display: str, is_connec
             color = "green" if supported else "red"
             symbol = "[OK]" if supported else "[X]"
             console.print(f"    [{color}]{symbol}[/{color}] {proto_name}")
+
+    # Capability groups and their distance from the shared vocabulary. The layout
+    # is the shared definition (``render_support_lines``), not a copy of it, so
+    # every backend reports the same columns. Heading lines are styled; alignment
+    # body lines are printed literally so their columns survive.
+    lines = render_support_lines(info.get("capability_surface") or {}, verbose)
+    if lines:
+        for line in lines:
+            if not line:
+                console.print("")
+            elif line.startswith(" "):
+                console.print(line, markup=False, highlight=False)
+            else:
+                console.print(f"[bold green]{line}[/bold green]")
 
     console.print()
