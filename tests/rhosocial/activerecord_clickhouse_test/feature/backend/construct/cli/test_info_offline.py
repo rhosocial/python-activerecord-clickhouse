@@ -12,9 +12,11 @@ import types
 from unittest.mock import MagicMock, patch
 
 import pytest
+from rhosocial.activerecord.backend.dialect.capability_surface import describe_dialect
+from support.rich_env import no_rich
 
 from rhosocial.activerecord.backend.impl.clickhouse.cli import info as mod
-from support.rich_env import no_rich
+from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
 pytestmark = no_rich
 
@@ -412,6 +414,36 @@ class TestCapabilitySurface:
         surface = payload["capability_surface"]
         assert set(surface) >= {"target", "groups", "generic_groups", "differences", "totals"}
         assert isinstance(surface["totals"]["groups"], int)
+
+    def test_json_summary_omits_member_rows(self, capsys):
+        p_provider, p_support, p_dialect = _patch_common()
+        with p_provider, p_support, p_dialect as dialect_cls:
+            # A real dialect gives ``describe_dialect`` members to describe while
+            # the patched class seam keeps the command offline.
+            dialect_cls.side_effect = lambda version: ClickHouseDialect(version=version)
+            mod.handle(_args())
+
+        groups = json.loads(capsys.readouterr().out)["capability_surface"]["groups"]
+        assert all("member_detail" not in stats for stats in groups.values())
+
+    def test_vv_drives_the_cli_with_member_rows(self, capsys):
+        p_provider, p_support, p_dialect = _patch_common()
+        with p_provider, p_support, p_dialect as dialect_cls:
+            dialect_cls.side_effect = lambda version: ClickHouseDialect(version=version)
+            mod.handle(_args(verbose=2))
+
+        groups = json.loads(capsys.readouterr().out)["capability_surface"]["groups"]
+        assert any("member_detail" in stats for stats in groups.values())
+
+    def test_member_detail_is_opt_in(self):
+        dialect = ClickHouseDialect(version=(26, 7, 0))
+        summary = describe_dialect(dialect)
+        detailed = describe_dialect(dialect, include_member_detail=True)
+
+        assert all("member_detail" not in stats for stats in summary["groups"].values())
+        assert all("member_detail" in stats for stats in detailed["groups"].values())
+        rows = next(iter(detailed["groups"].values()))["member_detail"]
+        assert all(set(row) >= {"role", "value", "support", "provider"} for row in rows.values())
 
     def test_table_output_passes_the_surface_to_display(self):
         p_provider, p_support, p_dialect = _patch_common()

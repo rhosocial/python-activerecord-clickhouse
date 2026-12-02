@@ -245,7 +245,13 @@ def handle(args):
         # Group-level support degree and the distance from the shared vocabulary.
         # ``describe_dialect`` resolves the dialect class only, so it needs no
         # connection; ``target`` is derived from the dialect class's module.
-        "capability_surface": describe_dialect(dialect),
+        # The per-member view repeats a fully-qualified class name per member
+        # and dominates the payload, so it is requested only at -vv; the default
+        # JSON stays a summary, and ``render_support_lines`` guards on the detail
+        # being present so the diagnostic view still renders at -vv.
+        "capability_surface": describe_dialect(
+            dialect, include_member_detail=getattr(args, "verbose", 0) >= 2
+        ),
         # compatibility alias for one release cycle
         "protocols": capabilities,
     }
