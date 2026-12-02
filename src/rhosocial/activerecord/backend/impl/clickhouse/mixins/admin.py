@@ -42,6 +42,8 @@ class ClickHouseAdminCommandMixin:
     ``SYSTEM`` command family (``SYSTEM RELOAD``, ``SYSTEM KILL``, ...) which
     are not mapped here. All methods fail fast.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_flush(self) -> bool:
         return False

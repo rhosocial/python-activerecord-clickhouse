@@ -42,6 +42,8 @@ class ClickHouseMaterializedViewMixin:
     Must be listed before the core ``ViewMixin`` in ``ClickHouseDialect`` so
     these formatters take precedence.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_materialized_view(self) -> bool:
         """ClickHouse supports incremental and refreshable materialized views."""

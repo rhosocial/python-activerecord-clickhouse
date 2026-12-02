@@ -9,6 +9,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class ClickHouseCTEMixin:
     """ClickHouse CTE (Common Table Expression) support."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_basic_cte(self) -> bool:
         """Basic CTEs (WITH clause) are supported in ClickHouse."""

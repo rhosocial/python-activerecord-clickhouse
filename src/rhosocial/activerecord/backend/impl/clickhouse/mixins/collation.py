@@ -9,6 +9,8 @@ if TYPE_CHECKING:
 
 class ClickHouseCollationMixin:
     """ClickHouse collation validation."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_column_collation(self) -> bool:
         """ClickHouse has no per-column collations.

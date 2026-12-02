@@ -16,6 +16,8 @@ class ClickHouseExplainMixin:
     ``JSON`` and ``TREE`` are offered through the shared ``ExplainFormat``
     vocabulary.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_explain_analyze(self) -> bool:
         """Whether EXPLAIN ANALYZE is supported.

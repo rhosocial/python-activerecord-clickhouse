@@ -1,19 +1,17 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/join.py
 """ClickHouse join support: the two spellings its grammar demands."""
-from typing import TYPE_CHECKING, List, Tuple
+from typing import List, Tuple
 
 from rhosocial.activerecord.backend.expression.query_parts import JoinClause
 from rhosocial.activerecord.backend.expression.sources.subquery import Subquery
-
-if TYPE_CHECKING:  # pragma: no cover
-    from rhosocial.activerecord.backend.expression import bases
-    from rhosocial.activerecord.backend.expression.statements import QueryStatement
 
 __all__ = ["ClickHouseJoinMixin"]
 
 
 class ClickHouseJoinMixin:
     """ClickHouse join support."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_right_join(self) -> bool:
         """RIGHT JOIN is supported."""

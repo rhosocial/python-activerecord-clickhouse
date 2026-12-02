@@ -64,6 +64,8 @@ def _simple_json_path_parts(path: str) -> Optional[List[str]]:
 
 class ClickHouseJSONFunctionMixin:
     """ClickHouse JSON function implementation using native ClickHouse functions."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_json_type(self) -> bool:
         return self.version_at_least((26, 0, 0))

@@ -110,6 +110,7 @@ from .mixins import (
     ClickHouseJSONFunctionMixin,
     ClickHouseLiteralValueMixin,
     ClickHouseLoadXMLLMixin,
+    ClickHouseMicrosecondTimestampMixin,
     ClickHouseLockingMixin,
     ClickHouseMaintenanceMixin,
     ClickHouseModifyColumnMixin,
@@ -216,6 +217,9 @@ class ClickHouseDialect(
     # tier-2 spellings, unhex for bytes and the bare quoted text for UUID --
     # and a mixin placed after the class it overrides never wins.
     ClickHouseLiteralValueMixin,
+    # Overrides the microsecond-timestamp switch SQLDialectBase declares, and
+    # carries the group's one-check gate validator the protocol now requires.
+    ClickHouseMicrosecondTimestampMixin,
     SQLDialectBase,
     # ClickHouse's own answer to the row-source capabilities core's
     # RelationSourceMixin supplies. It precedes that mixin because a mixin
@@ -430,6 +434,8 @@ class ClickHouseDialect(
     - Triggers, sequences, UPSERT / ON CONFLICT / INSERT IGNORE / REPLACE
     - FOR UPDATE row locking, LATERAL JOIN, MERGE, generated columns
     """
+    #: This class is the composition skeleton; it aggregates statement kinds.
+    __capability_kind__ = "container"
 
     def __init__(self, version: Optional[Tuple[int, int, int]] = None):
         """

@@ -7,6 +7,8 @@ if TYPE_CHECKING:
 
 class ClickHouseDQLMixin:
     """ClickHouse DQL (Data Query Language) formatting."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_fetch_with_ties(self) -> bool:
         """ClickHouse does not support FETCH ... WITH TIES."""

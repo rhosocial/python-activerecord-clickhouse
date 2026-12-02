@@ -17,6 +17,8 @@ class ClickHouseJsonDualityViewMixin:
     data through the ``JSON`` type and the ``JSONExtract*`` function family.
     All methods fail fast.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_json_duality_view(self) -> bool:
         return False

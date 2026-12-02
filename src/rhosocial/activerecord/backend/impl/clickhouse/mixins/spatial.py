@@ -25,6 +25,8 @@ class ClickHouseSpatialMixin:
     ``String`` WKT or a ``Tuple``/``Array`` of coordinates and compute with
     ClickHouse functions. All methods fail fast.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_spatial_index(self) -> bool:
         return False

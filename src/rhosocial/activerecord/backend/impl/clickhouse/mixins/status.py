@@ -37,6 +37,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class ClickHouseStatusQueryMixin:
     """``format_clickhouse_*`` entry points for the status reads."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     # ========== Shared building blocks ==========
 

@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 
 class ClickHouseViewMixin:
     """ClickHouse view support."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_or_replace_view(self) -> bool:
         """Whether CREATE OR REPLACE VIEW is supported."""

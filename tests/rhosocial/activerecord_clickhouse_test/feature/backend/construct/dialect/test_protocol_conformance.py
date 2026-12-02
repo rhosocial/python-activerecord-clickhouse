@@ -27,7 +27,13 @@ from rhosocial.activerecord.backend.impl.clickhouse import protocols as clickhou
 
 
 def get_all_protocol_methods(proto: type) -> set:
-    """Extract all public method names from a protocol, including inherited."""
+    """Extract all public method names from a protocol, including inherited.
+
+    The capability markers (``__capability_gate__`` / ``__capability_group__``)
+    are declaration data every gated protocol carries, not members of its
+    interface, so they are dropped: two protocols sharing them are not sharing
+    an interface.
+    """
     members = set()
     if sys.version_info >= (3, 13):
         members = get_protocol_members(proto)
@@ -45,7 +51,7 @@ def get_all_protocol_methods(proto: type) -> set:
                 if callable(val) or isinstance(val, (property, classmethod, staticmethod)):
                     members.add(name)
             members.update(k for k in getattr(cls, "__annotations__", {}) if not k.startswith("_"))
-    return members
+    return {name for name in members if not name.startswith("__")}
 
 
 def get_own_protocol_methods(proto: type) -> set:
@@ -73,6 +79,14 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.WindowFunctionSupport,
     dialect_protocols.JSONSupport,
     dialect_protocols.ReturningSupport,
+    # The RETURNING split: the aggregate plus its option container and three
+    # gated statement domains. ClickHouse composes core's DMLMixin, and every
+    # RETURNING switch answers False because the engine has no RETURNING clause,
+    # but the members exist, so the structural protocols are claimed here.
+    dialect_protocols.ReturningOptionsSupport,
+    dialect_protocols.ReturningInsertSupport,
+    dialect_protocols.ReturningUpdateSupport,
+    dialect_protocols.ReturningDeleteSupport,
     dialect_protocols.AdvancedGroupingSupport,
     dialect_protocols.ArraySupport,
     dialect_protocols.ExplainSupport,
@@ -136,7 +150,10 @@ CLICKHOUSE_PROTOCOLS = [
     # nothing. ClickHouse answers two of them -- structure and data profile --
     # so those are claimed here; the two it is genuinely absent from
     # (operational statistics and DDL extraction) are recorded in
-    # CLICKHOUSE_INTROSPECTION_REFUSED below rather than claimed.
+    # CLICKHOUSE_INTROSPECTION_REFUSED below rather than claimed. The container
+    # is structurally present too: it declares only the umbrella
+    # ``supports_introspection`` switch, which answers True here.
+    dialect_protocols.IntrospectionContainerSupport,
     dialect_protocols.StructureIntrospectionSupport,
     dialect_protocols.DataProfileIntrospectionSupport,
     dialect_protocols.TransactionControlSupport,
@@ -347,7 +364,7 @@ CLICKHOUSE_INTROSPECTION_REFUSED = [
 INTROSPECTION_FAMILIES = {
     "StructureIntrospectionSupport": {
         "answered_probes": [
-            "supports_introspection",
+            "supports_structure",
             "supports_database_info",
             "supports_table_introspection",
             "supports_column_introspection",
@@ -367,6 +384,7 @@ INTROSPECTION_FAMILIES = {
         # probes because callers must pass a node, not because they answer
         # a different question.
         "answered_validators": [
+            "validate_structure_gate",
             "validate_database_info_support",
             "validate_table_introspection_support",
             "validate_column_introspection_support",
@@ -400,11 +418,15 @@ INTROSPECTION_FAMILIES = {
         # refused, so the CLI turns every one of these off before it connects.
         "answered_probes": [],
         "refused_probes": [
+            "supports_operational_stats",
             "supports_runtime_stats",
             "supports_index_stats",
             "supports_table_stats",
             "supports_unused_indexes_detection",
             "supports_object_dependencies",
+        ],
+        "refused_validators": [
+            "validate_operational_stats_gate",
         ],
         "answered_formatters": [],
         "refused_formatters": {
@@ -418,11 +440,15 @@ INTROSPECTION_FAMILIES = {
     "DataProfileIntrospectionSupport": {
         # The three row families are answered exactly, by aggregating the rows.
         "answered_probes": [
+            "supports_data_profile",
             "supports_column_data_profile",
             "supports_column_value_sample",
             "supports_join_coverage",
         ],
         "refused_probes": [],
+        "answered_validators": [
+            "validate_data_profile_gate",
+        ],
         "answered_formatters": [
             "format_column_data_profile_query_statement",
             "format_column_value_sample_query_statement",
@@ -436,6 +462,9 @@ INTROSPECTION_FAMILIES = {
         "refused_probes": [
             "supports_ddl_extraction",
             "supports_ddl_extraction_native",
+        ],
+        "refused_validators": [
+            "validate_ddl_extraction_gate",
         ],
         "answered_formatters": [],
         "refused_formatters": {

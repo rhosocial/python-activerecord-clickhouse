@@ -51,6 +51,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class ClickHouseNamespaceMixin:
     """Catalog qualification and object-kind decisions for ClickHouse."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     #: What goes between a name's levels. Core defaults to ``"."`` and
     #: ClickHouse spells a qualified name exactly that way -- ``db.table`` --

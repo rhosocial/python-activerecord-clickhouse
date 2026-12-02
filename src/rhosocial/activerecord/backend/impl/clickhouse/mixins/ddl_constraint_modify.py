@@ -22,6 +22,8 @@ from ..expression.statements.constraint_modify import (
 
 class ClickHouseModifyConstraintMixin:
     """Capability probe and the ``MODIFY CONSTRAINT`` formatter."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_modify_constraint(self) -> bool:
         """True: ClickHouse redefines a constraint with ``MODIFY CONSTRAINT``.

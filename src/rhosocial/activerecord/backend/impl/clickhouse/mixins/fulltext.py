@@ -18,6 +18,8 @@ class ClickHouseFullTextSearchMixin:
     the ``text`` inverted index (GA from 26.2), declared as a skip index and
     queried with ``hasAllTokens`` / ``hasAnyTokens``.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_fulltext_index(self) -> bool:
         return False

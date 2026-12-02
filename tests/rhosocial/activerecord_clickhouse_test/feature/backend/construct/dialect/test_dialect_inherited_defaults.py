@@ -32,8 +32,10 @@ from rhosocial.activerecord.backend.expression.statements.dml import (
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
 #: True answers ClickHouse inherits rather than declares. Each one is a
-#: capability of the engine itself (CREATE/DROP, joins, EXPLAIN, microsecond
-#: timestamps), so the generic default is the answer.
+#: capability of the engine itself (CREATE/DROP, joins, EXPLAIN), so the
+#: generic default is the answer. ``supports_microsecond_timestamp`` left this
+#: set when its capability-surface gate landed: ClickHouse now declares the
+#: switch beside its validator in ``ClickHouseMicrosecondTimestampMixin``.
 INHERITED_TRUE = (
     "supports_alter_table",
     "supports_create_table",
@@ -47,7 +49,6 @@ INHERITED_TRUE = (
     "supports_inner_join",
     "supports_json_path",
     "supports_left_join",
-    "supports_microsecond_timestamp",
     "supports_unconditional_cte_order_by",
 )
 

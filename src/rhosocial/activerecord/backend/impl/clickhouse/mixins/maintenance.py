@@ -19,6 +19,8 @@ class ClickHouseMaintenanceMixin:
     has no ClickHouse equivalent. All methods here fail fast; use
     ``SYSTEM`` commands or the table-engine OPTIMIZE path instead.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_analyze_table(self) -> bool:
         return False

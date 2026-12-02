@@ -114,6 +114,8 @@ class ClickHousePartitionMixin:
     authoritative inventory is
     :data:`ALTER_PARTITION_INVENTORY` (see :mod:`..expression.query_parts.partition`).
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     # ------------------------------------------------------------------
     # Capabilities

@@ -11,6 +11,8 @@ class ClickHouseLockingMixin:
     All supports_* methods return False and format functions raise
     UnsupportedFeatureError.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_for_share(self) -> bool:
         return False

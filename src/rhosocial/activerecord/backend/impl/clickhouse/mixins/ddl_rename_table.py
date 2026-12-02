@@ -14,6 +14,8 @@ class ClickHouseRenameTableMixin:
 
         RENAME TABLE t1 TO t2 [, t3 TO t4, ...]
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_rename_table(self) -> bool:
         return True

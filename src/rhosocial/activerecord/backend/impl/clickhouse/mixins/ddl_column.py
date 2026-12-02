@@ -12,6 +12,8 @@ if TYPE_CHECKING:
 
 class ClickHouseDDLColumnMixin:
     """ClickHouse DDL column action formatting."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_add_column_if_not_exists(self) -> bool:
         """True: ``ADD COLUMN [IF NOT EXISTS] name ...``.

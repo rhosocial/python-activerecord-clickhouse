@@ -15,6 +15,8 @@ clause as a temporal-table feature.
 
 class ClickHouseQualifyClauseMixin:
     """ClickHouse supports the QUALIFY clause."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_qualify_clause(self) -> bool:
         """Whether QUALIFY clause is supported in ClickHouse."""

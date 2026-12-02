@@ -27,6 +27,8 @@ _MODIFY_COMMENT_SINCE = (23, 9, 0)
 
 class ClickHouseCommentMixin:
     """Capability probe and the two comment formatters."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_modify_comment(self) -> bool:
         """True from ClickHouse 23.9, where ``ALTER TABLE ... MODIFY COMMENT`` arrived.

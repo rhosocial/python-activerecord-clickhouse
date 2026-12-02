@@ -13,6 +13,8 @@ from ..suggestion.function_suggestion import ClickHouseFunctionSuggestionMixin
 
 class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
     """ClickHouse function version support."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def _engine_function(
         self, name: str, *operands, alias: Optional[str] = None

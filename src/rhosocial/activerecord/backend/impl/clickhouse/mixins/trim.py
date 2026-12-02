@@ -30,6 +30,8 @@ if TYPE_CHECKING:  # pragma: no cover
 
 class ClickHouseTrimMixin:
     """Mixin rendering the TRIM family as ClickHouse's trimBoth/Left/Right."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     _TRIM_FUNCTIONS = {"BOTH": "trimBoth", "LEADING": "trimLeft", "TRAILING": "trimRight"}
 

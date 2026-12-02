@@ -22,6 +22,8 @@ class ClickHouseRoutineMixin:
     via ``CREATE FUNCTION ... AS`` SQL UDFs or executable UDFs, handled
     separately and not by this MySQL-style routine mixin.)
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_procedure(self) -> bool:
         return False

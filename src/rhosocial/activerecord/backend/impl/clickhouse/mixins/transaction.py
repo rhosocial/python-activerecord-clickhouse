@@ -7,6 +7,8 @@ from rhosocial.activerecord.backend.transaction import IsolationLevel
 
 class ClickHouseTransactionMixin:
     """ClickHouse transaction common functionality."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     _ISOLATION_LEVELS: Dict[IsolationLevel, str] = {
         IsolationLevel.READ_UNCOMMITTED: "READ UNCOMMITTED",

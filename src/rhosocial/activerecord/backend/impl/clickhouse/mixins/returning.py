@@ -13,6 +13,8 @@ SQL.
 
 class ClickHouseReturningMixin:
     """Every RETURNING probe answers False."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_returning_insert(self) -> bool:
         """False: ``INSERT`` has no RETURNING clause."""

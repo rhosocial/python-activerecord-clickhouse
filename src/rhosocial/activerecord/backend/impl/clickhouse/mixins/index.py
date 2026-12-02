@@ -39,6 +39,8 @@ _DROP_INDEX_DETAIL = (
 
 class ClickHouseIndexMixin:
     """ClickHouse index support."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_create_index(self) -> bool:
         """Whether CREATE INDEX is supported."""

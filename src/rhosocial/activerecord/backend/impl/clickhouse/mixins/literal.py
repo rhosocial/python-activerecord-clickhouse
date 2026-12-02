@@ -66,6 +66,8 @@ class ClickHouseLiteralValueMixin:
     lacks and may sit anywhere. This one overrides ``format_literal``, and a
     mixin placed after the class it overrides never wins.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def format_literal(self, expr: Any) -> str:
         """Render *value* as inline SQL text, ClickHouse's spelling where it

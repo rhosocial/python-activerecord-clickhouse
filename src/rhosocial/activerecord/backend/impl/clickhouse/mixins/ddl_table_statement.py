@@ -26,6 +26,8 @@ class ClickHouseTableStatementMixin:
     the answer is False: the capability is not the one this probe asks
     about.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_table_statement(self) -> bool:
         return False

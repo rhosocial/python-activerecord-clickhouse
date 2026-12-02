@@ -100,6 +100,8 @@ class ClickHouseTypeSupportMixin(
     ``DataTypeMixin``). ClickHouse-specific types carry ``clickhouse_``-prefixed
     names; core types render their real ClickHouse SQL.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     #: First server version on which ClickHouse's ``QBit`` vector type needs no
     #: experimental opt-in. ``QBit`` appeared in 25.10 behind

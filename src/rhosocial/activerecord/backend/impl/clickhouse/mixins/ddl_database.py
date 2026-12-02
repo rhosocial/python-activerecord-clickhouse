@@ -31,6 +31,8 @@ class ClickHouseDatabaseMixin:
     ClickHouse supports CREATE/DROP/ALTER DATABASE with ENGINE,
     ON CLUSTER, COMMENT, and SYNC options.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_database(self) -> bool:
         return True

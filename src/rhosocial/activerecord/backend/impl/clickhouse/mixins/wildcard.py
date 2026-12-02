@@ -56,6 +56,8 @@ class ClickHouseWildcardMixin:
     ``super()`` answers it -- which keeps core's plain ``COUNT(*)`` path
     byte-identical.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def format_row_count_wildcard(
         self, expr: "ClickHouseRowCountDistinctWildcard"

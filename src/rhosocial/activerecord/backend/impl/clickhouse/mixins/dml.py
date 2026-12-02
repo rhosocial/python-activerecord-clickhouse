@@ -24,6 +24,8 @@ class ClickHouseDMLOperationMixin:
     or ON DUPLICATE KEY UPDATE. All supports_* methods return False and
     format functions raise UnsupportedFeatureError.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_insert_ignore(self) -> bool:
         return False

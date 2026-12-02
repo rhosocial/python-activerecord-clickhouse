@@ -16,6 +16,8 @@ class ClickHouseOptimizerHintMixin:
     Query tuning is done via ``SETTINGS`` clauses on each statement instead.
     All methods fail fast.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_optimizer_hint(self) -> bool:
         return False

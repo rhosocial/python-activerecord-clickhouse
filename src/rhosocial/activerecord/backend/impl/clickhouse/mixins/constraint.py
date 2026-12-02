@@ -186,6 +186,8 @@ class ClickHouseConstraintMixin:
     the module docstring for the instance, for the constraint catalog shape,
     and for the three engine facts the individual docstrings assume.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     # ------------------------------------------------------------------
     # Constraint kinds

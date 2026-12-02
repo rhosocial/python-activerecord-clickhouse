@@ -12,6 +12,8 @@ class ClickHouseTriggerMixin:
     the trigger-related capability is also overridden inline in
     :class:`ClickHouseDialect`.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_trigger(self) -> bool:
         return False

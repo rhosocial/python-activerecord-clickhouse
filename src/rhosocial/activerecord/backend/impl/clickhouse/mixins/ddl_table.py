@@ -51,6 +51,8 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     table DDL protocol describes one surface, and the conformance suite pairs
     it with one mixin.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     #: Rendered types an auto-generated primary key does not fit in.
     #:

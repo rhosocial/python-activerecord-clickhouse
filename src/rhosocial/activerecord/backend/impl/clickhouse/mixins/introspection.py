@@ -96,6 +96,8 @@ class ClickHouseIntrospectionMixin:
     ``system.*`` tables. Foreign-key and trigger queries have no ClickHouse
     system table at all and raise.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_table_engine_introspection(self) -> bool:
         """ClickHouse answers for a table's storage definition.
@@ -145,6 +147,14 @@ class ClickHouseIntrospectionMixin:
         return True
 
     # ========== Capability Detection ==========
+
+    def supports_structure(self) -> bool:
+        """The structure family is answered from ``system.*`` catalogue queries."""
+        return True
+
+    def supports_data_profile(self) -> bool:
+        """The three row-profile families aggregate the rows themselves."""
+        return True
 
     def supports_introspection(self) -> bool:
         """ClickHouse supports introspection via system tables."""

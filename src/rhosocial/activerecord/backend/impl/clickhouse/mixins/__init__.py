@@ -61,6 +61,7 @@ from .function import ClickHouseFunctionMixin
 from .column_type import ClickHouseColumnTypeMixin
 from .trim import ClickHouseTrimMixin
 from .literal import ClickHouseLiteralValueMixin
+from .microsecond_timestamp import ClickHouseMicrosecondTimestampMixin
 
 __all__ = [
     "ClickHouseIntrospectionMixin",
@@ -123,4 +124,5 @@ __all__ = [
     "ClickHouseColumnTypeMixin",
     "ClickHouseTrimMixin",
     "ClickHouseLiteralValueMixin",
+    "ClickHouseMicrosecondTimestampMixin",
 ]

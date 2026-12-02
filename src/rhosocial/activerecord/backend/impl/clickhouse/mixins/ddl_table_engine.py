@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
 class ClickHouseTableEngineSupport:
     """Protocol-level capability flags for ClickHouse table engine features."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_table_engine(self) -> bool:
         """ClickHouse supports the ENGINE table clause."""

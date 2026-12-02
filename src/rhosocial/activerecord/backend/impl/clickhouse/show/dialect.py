@@ -74,6 +74,8 @@ class ClickHouseShowDialectMixin:
 
     This mixin is added to ClickHouseDialect to provide SHOW functionality.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     # ========== Shared helpers ==========
 
