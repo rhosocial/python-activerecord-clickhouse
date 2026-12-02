@@ -351,5 +351,6 @@ detailed = describe_dialect(ClickHouseDialect(), include_member_detail=True)  # 
   拒绝为什么不等于"不存在"
 - **[不支持的功能](capabilities/unsupported.md)** —— 本引擎不渲染的语句，以及替代做法
 - **[数据库自省](introspection/README.md)** —— `introspect` 各类型背后的 catalogue 家族
+- **[CLI 用法](cli/README.md)** —— 连接参数与其余子命令
 - **[通用层与具体层](https://github.com/Rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/capability-surface.md)**
   —— 能力组、来由状态与组合策略

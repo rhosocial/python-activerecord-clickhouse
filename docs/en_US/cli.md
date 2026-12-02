@@ -385,5 +385,6 @@ only at `-vv`.
   will not render, and what to use instead
 - **[Database introspection](introspection/README.md)** — the catalogue families behind
   the `introspect` types
+- **[CLI usage](cli/README.md)** — connection flags and the other subcommands
 - **[The Generic and Specific Layers](https://github.com/Rhosocial/python-activerecord/blob/main/docs/en_US/backend/capability-surface.md)**
   — groups, provenance states and composition strategies

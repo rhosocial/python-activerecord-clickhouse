@@ -1,4 +1,4 @@
-# Command Line (CLI)
+# Command-Line Interface
 
 This backend provides a standalone CLI, run via the `python -m` entry point. All subcommands are **measured and working** (the examples below come from actual calls against ClickHouse 26.7).
 
