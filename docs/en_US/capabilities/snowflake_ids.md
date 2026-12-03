@@ -48,10 +48,19 @@ database-generated key:
   run, so only the first id is reported; the write path assigns `first + j`
   under the model's contiguous-id policy.
 
-Any other key shape falls back to `FOLLOW_UP` (natural/caller key, same session)
+Any other key shape falls back to `FOLLOW_UP` (natural/caller key, best effort)
 or `NONE`. See the core
 [DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
 chapter for the full decision flow.
+
+The follow-up answer is operation-aware. An INSERT without a generated key and
+an UPDATE read the row **after** the write; a DELETE reads it **before** the
+write, because once the mutation lands the row is gone. The plan travels in
+`follow_up` and carries the timing (`AFTER_WRITE` / `BEFORE_WRITE`), the key
+source (`PRIMARY_KEY` / `NATURAL_KEY` / `WRITE_PREDICATE`), the column scope
+and the batch scope. ClickHouse has no multi-statement transaction, so the
+consistency is always `NONE`: the re-read is an honest best effort, not a
+guarantee that the row is visible.
 
 ## Comparison with other backends
 

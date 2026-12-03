@@ -46,9 +46,16 @@ ClickHouse 没有 `RETURNING`，但本后端自行生成 `Int64` 主键并把它
 - `bulk_create` → `scope=FIRST_OF_BATCH` —— 后端一次生成连续的一段 id，因此只报告
   第一个；写路径仅在模型接受连续 ID 时按 `first + j` 回填。
 
-其他键形状回退为 `FOLLOW_UP`（自然键/调用方键，同一会话）或 `NONE`。完整决策流程见
+其他键形状回退为 `FOLLOW_UP`（自然键/调用方键，尽力而为）或 `NONE`。完整决策流程见
 核心文档
 [DML 写回](https://github.com/rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/dml_returning.md)。
+
+后续读取是**按操作区分**的：没有生成键的 INSERT 和 UPDATE 在写入**之后**读取行；
+DELETE 则在写入**之前**读取，因为变更一旦落地该行就不复存在。读取配方放在
+`follow_up` 中，携带时机（`AFTER_WRITE` / `BEFORE_WRITE`）、键来源
+（`PRIMARY_KEY` / `NATURAL_KEY` / `WRITE_PREDICATE`）、列范围与批量范围。
+ClickHouse 没有多语句事务，因此一致性恒为 `NONE`：这次重读是诚实的尽力而为，
+并不保证行已可见。
 
 ## 与其他后端对比
 

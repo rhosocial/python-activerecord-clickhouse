@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/dml_returning_suggestion.py
-"""ClickHouse's insert-return suggestion.
+"""ClickHouse's DML-return suggestion.
 
 ClickHouse has no ``RETURNING`` clause. A single integer primary key is a
 client-generated snowflake id: the backend injects it into the INSERT payload
@@ -8,21 +8,29 @@ model can assign per-row ids. Every other table can only be read back with a
 second query matching a key the caller already knows.
 
 That key can be either a natural key declared by the model or a primary key
-the caller supplied. When neither exists, the table is still writable, but the
+the caller supplied. When neither exists, the insert is still writable, but the
 backend cannot hand the new record back at all.
 
+The answer is operation-aware. An INSERT and an UPDATE read the row after the
+write; a DELETE must read before the write, because once the row is removed a
+later read cannot find it. The recipe's ``timing``, ``key_source`` and
+``consistency`` travel in ``follow_up`` together with the suggestion.
+
 There is one further caveat this suggestion cannot express: ClickHouse has no
-general multi-statement transaction, so the follow-up read is a best effort.
-A synchronous INSERT is visible to the next query on the same connection;
-with ``async_insert`` enabled the row may only appear once the buffered block
-is flushed, so callers must set ``wait_for_async_insert=1`` (or accept the
-delay). ``consistency`` therefore reports ``NONE`` instead of
-``SAME_TRANSACTION``.
+general multi-statement transaction, so the follow-up read is a best effort. A
+synchronous INSERT is visible to the next query on the same connection; with
+``async_insert`` enabled the row may only appear once the buffered block is
+flushed, so callers must set ``wait_for_async_insert=1`` (or accept the delay).
+Every follow-up therefore reports ``consistency=NONE`` instead of
+``SAME_TRANSACTION``, including the DELETE pre-read.
 """
 
 from ....suggestion import (
+    DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
+    FollowUpKeySource,
+    FollowUpTiming,
     ObjectKind,
     ReturningColumns,
     ReturningConsistency,
@@ -30,6 +38,7 @@ from ....suggestion import (
     ReturningResult,
     ReturningScope,
     ReturningValueType,
+    follow_up_read,
 )
 
 __all__ = ["ClickHouseDMLReturningSuggestionMixin"]
@@ -46,17 +55,6 @@ _NOT_WRITABLE = DMLReturningSuggestion(
     consistency=ReturningConsistency.NONE,
 )
 
-#: A key is known, so the caller can re-read the row with a follow-up query.
-_FOLLOW_UP = DMLReturningSuggestion(
-    writable=True,
-    mechanism=ReturningMechanism.FOLLOW_UP,
-    result=ReturningResult.ROW,
-    columns=ReturningColumns.ANY,
-    value_type=ReturningValueType.ANY,
-    scope=ReturningScope.SINGLE,
-    consistency=ReturningConsistency.NONE,
-)
-
 #: A table without a usable key: writable, but no way to read the row back.
 _NO_MECHANISM = DMLReturningSuggestion(
     writable=True,
@@ -69,44 +67,85 @@ _NO_MECHANISM = DMLReturningSuggestion(
 )
 
 
+def _last_insert_id_plan(bulk: bool) -> DMLReturningSuggestion:
+    """The injected snowflake id, reported as ``last_insert_id``."""
+    return DMLReturningSuggestion(
+        writable=True,
+        mechanism=ReturningMechanism.LAST_INSERT_ID,
+        result=ReturningResult.SCALAR,
+        columns=ReturningColumns.PRIMARY_KEY_ONLY,
+        value_type=ReturningValueType.INTEGER,
+        scope=ReturningScope.FIRST_OF_BATCH if bulk else ReturningScope.SINGLE,
+        consistency=ReturningConsistency.NONE,
+    )
+
+
+def _follow_up_plan(
+    key_source: FollowUpKeySource, *, timing: FollowUpTiming
+) -> DMLReturningSuggestion:
+    """A single-row re-read; best effort, since ClickHouse has no transaction."""
+    return DMLReturningSuggestion(
+        writable=True,
+        mechanism=ReturningMechanism.FOLLOW_UP,
+        result=ReturningResult.ROW,
+        columns=ReturningColumns.ANY,
+        value_type=ReturningValueType.ANY,
+        scope=ReturningScope.SINGLE,
+        consistency=ReturningConsistency.NONE,
+        follow_up=follow_up_read(key_source, timing=timing, consistency=ReturningConsistency.NONE),
+    )
+
+
+def _has_single_generated_integer_key(request: DMLReturningRequest) -> bool:
+    """Whether the injected id can stand for the new row's key."""
+    primary_key = request.primary_key
+    if primary_key is None:
+        return False
+    return len(primary_key.columns) == 1 and primary_key.integer and primary_key.database_generated
+
+
 class ClickHouseDMLReturningSuggestionMixin:
     """Answer the insert-return question for ClickHouse."""
 
-    def suggest_dml_returning(
-        self, request: DMLReturningRequest
-    ) -> DMLReturningSuggestion:
+    def suggest_dml_returning(self, request: DMLReturningRequest) -> DMLReturningSuggestion:
         """Choose between a generated identity, a follow-up read and no mechanism.
 
         ``RETURNING`` never appears. A single database-generated integer key is
         generated by the backend, injected into the INSERT payload and reported
         through ``last_insert_id``; a bulk write reports the first of a
-        consecutive run. Every other table follows up by a key or returns
-        nothing.
+        consecutive run. Every other write follows up by a key or a predicate,
+        and an UPDATE reads after the write while a DELETE pre-reads before it.
         """
         if request.object_kind is ObjectKind.VIEW:
             return _NOT_WRITABLE
 
-        primary_key = request.primary_key
-        if (
-            primary_key is not None
-            and len(primary_key.columns) == 1
-            and primary_key.integer
-            and primary_key.database_generated
-        ):
-            return DMLReturningSuggestion(
-                writable=True,
-                mechanism=ReturningMechanism.LAST_INSERT_ID,
-                result=ReturningResult.SCALAR,
-                columns=ReturningColumns.PRIMARY_KEY_ONLY,
-                value_type=ReturningValueType.INTEGER,
-                scope=(
-                    ReturningScope.FIRST_OF_BATCH
-                    if request.bulk
-                    else ReturningScope.SINGLE
-                ),
-                consistency=ReturningConsistency.NONE,
-            )
+        if request.operation is DMLOperation.INSERT:
+            if _has_single_generated_integer_key(request):
+                return _last_insert_id_plan(request.bulk)
+            if request.caller_key:
+                return _follow_up_plan(
+                    FollowUpKeySource.PRIMARY_KEY,
+                    timing=FollowUpTiming.AFTER_WRITE,
+                )
+            if request.natural_key:
+                return _follow_up_plan(
+                    FollowUpKeySource.NATURAL_KEY,
+                    timing=FollowUpTiming.AFTER_WRITE,
+                )
+            return _NO_MECHANISM
 
-        if request.natural_key or request.caller_key:
-            return _FOLLOW_UP
-        return _NO_MECHANISM
+        if request.operation is DMLOperation.UPDATE:
+            key_source = (
+                FollowUpKeySource.PRIMARY_KEY
+                if request.caller_key
+                else FollowUpKeySource.WRITE_PREDICATE
+            )
+            return _follow_up_plan(key_source, timing=FollowUpTiming.AFTER_WRITE)
+
+        # DELETE: the row is gone once the mutation lands, so the read precedes it.
+        key_source = (
+            FollowUpKeySource.PRIMARY_KEY
+            if request.caller_key
+            else FollowUpKeySource.WRITE_PREDICATE
+        )
+        return _follow_up_plan(key_source, timing=FollowUpTiming.BEFORE_WRITE)
