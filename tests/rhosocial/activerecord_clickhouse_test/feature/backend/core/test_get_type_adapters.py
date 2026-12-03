@@ -13,7 +13,6 @@ import pytest
 from rhosocial.activerecord.backend.adapters.network import IPAddress
 from rhosocial.activerecord.backend.impl.clickhouse.adapters import (
     ClickHouseArrayAdapter,
-    ClickHouseBlobAdapter,
     ClickHouseIPAddressAdapter,
 )
 from rhosocial.activerecord.backend.impl.clickhouse.backend.backend import (
@@ -101,16 +100,13 @@ def test_suggestion_maps_ip_address_to_str(backend):
     assert target_type is str
 
 
-def test_suggestion_maps_bytes_to_the_blob_adapter(backend):
-    """``bytes`` is named in the table, so the blob adapter owns its round trip.
+def test_suggestion_keeps_native_bytes_out_of_the_table(backend):
+    """``bytes`` is native, so the adapter table stays sparse.
 
-    The value itself is a native type the portable baseline deliberately leaves
-    out, so without this entry the model layer would pass a driver-decoded value
-    straight through and never consult :class:`ClickHouseBlobAdapter`.
+    The driver binds a ``bytes`` payload itself; naming it here would contradict
+    the contract that a native type passes through untouched. The blob adapter
+    still owns the round trip through the registry, which is a different layer.
     """
     suggestions = backend.suggest_data_adapters()
 
-    assert bytes in suggestions.table
-    adapter, target_type = suggestions.table[bytes]
-    assert isinstance(adapter, ClickHouseBlobAdapter)
-    assert target_type is bytes
+    assert bytes not in suggestions.table

@@ -65,11 +65,6 @@ class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggesti
         base = merge_adapter_suggestions({}, PORTABLE_TYPE_MAPPINGS, self.adapter_registry)
 
         type_mappings = [
-            # The driver binds bytes as a raw ``String`` payload; the adapter is
-            # the place that owns the round trip, so name the pair explicitly
-            # instead of relying on the portable baseline (which leaves native
-            # types out).
-            (bytes, bytes),
             (bool, bool),
             (datetime, datetime),
             (date, date),
