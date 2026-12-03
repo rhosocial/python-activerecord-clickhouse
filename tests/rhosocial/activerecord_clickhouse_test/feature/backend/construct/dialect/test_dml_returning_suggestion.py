@@ -131,10 +131,16 @@ def test_keyed_table_follows_up_with_a_select(dialect, bulk, key_kind):
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-def test_generated_key_alone_is_not_a_last_insert_id_plan(dialect, bulk):
-    """A database-generated key does not qualify: there is no last_insert_id."""
+def test_generated_key_answers_through_last_insert_id(dialect, bulk):
+    """ClickHouse generates the snowflake id and reports it as last_insert_id."""
     generated = PrimaryKeyShape(columns=("id",), integer=True, database_generated=True)
     suggestion = dialect.suggest_dml_returning(
         _request(primary_key=generated, bulk=bulk)
     )
-    assert suggestion.mechanism is ReturningMechanism.NONE
+    assert suggestion.mechanism is ReturningMechanism.LAST_INSERT_ID
+    assert suggestion.result is ReturningResult.SCALAR
+    assert suggestion.columns is ReturningColumns.PRIMARY_KEY_ONLY
+    assert suggestion.value_type is ReturningValueType.INTEGER
+    assert suggestion.scope is (
+        ReturningScope.FIRST_OF_BATCH if bulk else ReturningScope.SINGLE
+    )
