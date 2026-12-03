@@ -36,6 +36,20 @@ user.save()
 
 多节点部署时需为不同进程分配不同机器 id，避免 id 冲突。单节点开发场景用默认值即可。
 
+## 插入读回与批量 scope
+
+ClickHouse 没有 `RETURNING`，但本后端自行生成 `Int64` 主键并把它注入 INSERT
+参数。方言的 `suggest_dml_returning` 对单列、整型、数据库生成的键报告
+`LAST_INSERT_ID`：
+
+- 单行 `save()` → `scope=SINGLE`；
+- `bulk_create` → `scope=FIRST_OF_BATCH` —— 后端一次生成连续的一段 id，因此只报告
+  第一个；写路径仅在模型接受连续 ID 时按 `first + j` 回填。
+
+其他键形状回退为 `FOLLOW_UP`（自然键/调用方键，同一会话）或 `NONE`。完整决策流程见
+核心文档
+[DML 写回](https://github.com/rhosocial/python-activerecord/blob/main/docs/zh_CN/backend/dml_returning.md)。
+
 ## 与其他后端对比
 
 | 后端 | 主键生成 |

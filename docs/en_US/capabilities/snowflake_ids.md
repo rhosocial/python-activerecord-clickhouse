@@ -36,6 +36,23 @@ The `bulk_insert` / `insert` paths in `backend.py` both rely on the core library
 
 In multi-node deployments, different processes must be assigned different machine ids to avoid id collisions. For single-node development, the default value is fine.
 
+## Insert read-back and bulk scope
+
+ClickHouse has no `RETURNING`, but this backend generates the `Int64` key itself
+and injects it into the INSERT payload. The dialect's `suggest_dml_returning`
+reports that route as `LAST_INSERT_ID` for a single, integer,
+database-generated key:
+
+- a single-row `save()` → `scope=SINGLE`;
+- `bulk_create` → `scope=FIRST_OF_BATCH` — the backend generates a consecutive
+  run, so only the first id is reported; the write path assigns `first + j`
+  under the model's contiguous-id policy.
+
+Any other key shape falls back to `FOLLOW_UP` (natural/caller key, same session)
+or `NONE`. See the core
+[DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
+chapter for the full decision flow.
+
 ## Comparison with other backends
 
 | Backend | Primary key generation |
