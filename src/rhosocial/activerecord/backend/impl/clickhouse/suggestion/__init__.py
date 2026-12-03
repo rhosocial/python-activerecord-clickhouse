@@ -66,6 +66,7 @@ from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
 from .function_suggestion import ClickHouseFunctionSuggestionMixin
 from .substitute_type_suggestion import ClickHouseSubstituteTypeSuggestionMixin
 from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
+from .extra_data_adapter_suggestion import ClickHouseExtraDataAdapterSuggestionMixin
 from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
 from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeSuggestionMixin
 from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
@@ -91,6 +92,7 @@ __all__ = [
     "ClickHouseFunctionSuggestionMixin",
     "ClickHouseSubstituteTypeSuggestionMixin",
     "ClickHouseDataAdapterSuggestionMixin",
+    "ClickHouseExtraDataAdapterSuggestionMixin",
     "ClickHouseColumnReorderSuggestionMixin",
     "ClickHousePartitionSchemeChangeSuggestionMixin",
     "ClickHouseTableConstraintChangeSuggestionMixin",

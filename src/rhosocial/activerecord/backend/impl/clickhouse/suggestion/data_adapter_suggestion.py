@@ -10,20 +10,31 @@ parameters, so only the types that need Python-level conversion are named here.
 
 The answer lives in the fixed suggestion namespace; the backend mixin inherits
 it, and every import is kept local so this module never pulls the backend or
-mixin package at import time (that would close an import cycle).
+mixin package at import time (that would close an import cycle). The
+backend-owned extra table has its own module,
+:mod:`.extra_data_adapter_suggestion`; this mixin inherits it so an existing
+import still reaches both methods.
 """
 import logging
 
 from rhosocial.activerecord.backend.suggestion.definitions import (
     DataAdapterSuggestion,
-    ExtraDataAdapterSuggestion,
+)
+
+from .extra_data_adapter_suggestion import (
+    ClickHouseExtraDataAdapterSuggestionMixin,
 )
 
 __all__ = ["ClickHouseDataAdapterSuggestionMixin"]
 
 
-class ClickHouseDataAdapterSuggestionMixin:
-    """ClickHouse's data-adapter suggestion, merged over the portable baseline."""
+class ClickHouseDataAdapterSuggestionMixin(ClickHouseExtraDataAdapterSuggestionMixin):
+    """ClickHouse's data-adapter suggestion, merged over the portable baseline.
+
+    It also inherits the backend-owned extra table from
+    :class:`ClickHouseExtraDataAdapterSuggestionMixin`, so an existing import of
+    this mixin still reaches ``suggest_extra_data_adapters``.
+    """
 
     def suggest_data_adapters(self) -> DataAdapterSuggestion:
         """Provides type adapter suggestions for ClickHouse.
@@ -86,7 +97,3 @@ class ClickHouseDataAdapterSuggestionMixin:
                     "Suggestion will not be provided for this type.",
                 )
         return DataAdapterSuggestion(table=suggestions)
-
-    def suggest_extra_data_adapters(self) -> ExtraDataAdapterSuggestion:
-        """No backend-owned adapter types beyond the framework's value classes."""
-        return ExtraDataAdapterSuggestion(table={})
