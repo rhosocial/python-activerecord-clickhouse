@@ -31,7 +31,6 @@ from ....suggestion import (
     ReturningScope,
     ReturningValueType,
 )
-from ....suggestion.protocols import DMLReturningSuggestionSupport
 
 __all__ = ["ClickHouseDMLReturningSuggestionMixin"]
 
@@ -70,7 +69,7 @@ _NO_MECHANISM = DMLReturningSuggestion(
 )
 
 
-class ClickHouseDMLReturningSuggestionMixin(DMLReturningSuggestionSupport):
+class ClickHouseDMLReturningSuggestionMixin:
     """Answer the insert-return question for ClickHouse."""
 
     def suggest_dml_returning(
