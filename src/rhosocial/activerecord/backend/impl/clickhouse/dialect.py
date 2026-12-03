@@ -94,7 +94,6 @@ from .mixins import (
     ClickHouseConstraintMixin,
     ClickHouseCTEMixin,
     ClickHouseDatabaseMixin,
-    ClickHouseDataTypeSuggestionsMixin,
     ClickHouseDateTimeMixin,
     ClickHouseDDLColumnMixin,
     ClickHouseDMLOperationMixin,
@@ -145,6 +144,7 @@ from .show.dialect import ClickHouseShowDialectMixin
 from .suggestion import (
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
+    ClickHouseDataTypeSuggestionsMixin,
     ClickHouseGeneratedValueSuggestionMixin,
     ClickHousePartitionAddSuggestionMixin,
     ClickHousePartitionBuildSuggestionMixin,

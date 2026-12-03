@@ -204,7 +204,7 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.IdentityColumnSupport,
     # The column-type table: `ClickHouseColumnTypeMixin` answers
     # `suggest_column_types()` for all framework-committed Python types and
-    # `suggest_extra_column_types()` with nothing of its own, and the
+    # `suggest_specific_column_types()` with nothing of its own, and the
     # dialect composes the mixin. The table is the model layer's source for
     # which column class a field's annotation resolves to, so ClickHouse
     # declares it rather than leaving it for another dialect to answer.

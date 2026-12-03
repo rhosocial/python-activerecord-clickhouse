@@ -4,14 +4,14 @@ from typing import Dict, List, Optional, Tuple
 
 from rhosocial.activerecord.backend.type_adapter import SQLTypeAdapter
 from ..suggestion.data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
-from ..suggestion.extra_data_adapter_suggestion import (
-    ClickHouseExtraDataAdapterSuggestionMixin,
+from ..suggestion.specific_data_adapter_suggestion import (
+    ClickHouseSpecificDataAdapterSuggestionMixin,
 )
 
 
 class ClickHouseBackendMixin(
     ClickHouseDataAdapterSuggestionMixin,
-    ClickHouseExtraDataAdapterSuggestionMixin,
+    ClickHouseSpecificDataAdapterSuggestionMixin,
 ):
     """ClickHouse backend common functionality."""
 

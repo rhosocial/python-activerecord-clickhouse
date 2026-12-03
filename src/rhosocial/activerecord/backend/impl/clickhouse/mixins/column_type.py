@@ -86,10 +86,6 @@ from rhosocial.activerecord.backend.adapters import (
     Range,
     Vector,
 )
-from rhosocial.activerecord.backend.suggestion.definitions import (
-    ColumnTypeSuggestion,
-    ExtraColumnTypeSuggestion,
-)
 from rhosocial.activerecord.backend.expression.column_types import (
     ArrayColumn,
     BinaryColumn,
@@ -244,7 +240,7 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
 
 # The suggestion answer moved to the fixed suggestion namespace
 # (``.suggestion.column_type_suggestion``); the alias keeps existing imports.
-from ..suggestion.column_type_suggestion import (
+from ..suggestion.column_type_suggestion import (  # noqa: E402
     ClickHouseColumnTypeSuggestionMixin as ClickHouseColumnTypeMixin,
 )
 

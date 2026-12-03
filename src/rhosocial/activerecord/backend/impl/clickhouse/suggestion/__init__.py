@@ -62,11 +62,14 @@ from .olap_materialized_view_suggestion import (
 )
 from ._common import ClickHousePartitionSuggestionBase
 from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
+from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
+from .specific_data_type_suggestion import ClickHouseSpecificDataTypeSuggestionMixin
 from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
+from .specific_column_type_suggestion import ClickHouseSpecificColumnTypeSuggestionMixin
 from .function_suggestion import ClickHouseFunctionSuggestionMixin
 from .substitute_type_suggestion import ClickHouseSubstituteTypeSuggestionMixin
 from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
-from .extra_data_adapter_suggestion import ClickHouseExtraDataAdapterSuggestionMixin
+from .specific_data_adapter_suggestion import ClickHouseSpecificDataAdapterSuggestionMixin
 from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
 from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeSuggestionMixin
 from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
@@ -88,11 +91,14 @@ from .partition_table_drop_suggestion import ClickHousePartitionTableDropSuggest
 __all__ = [
     "ClickHousePartitionSuggestionBase",
     "ClickHouseDataTypeSuggestionsMixin",
+    "ClickHouseDataTypeSuggestionMixin",
+    "ClickHouseSpecificDataTypeSuggestionMixin",
     "ClickHouseColumnTypeSuggestionMixin",
+    "ClickHouseSpecificColumnTypeSuggestionMixin",
     "ClickHouseFunctionSuggestionMixin",
     "ClickHouseSubstituteTypeSuggestionMixin",
     "ClickHouseDataAdapterSuggestionMixin",
-    "ClickHouseExtraDataAdapterSuggestionMixin",
+    "ClickHouseSpecificDataAdapterSuggestionMixin",
     "ClickHouseColumnReorderSuggestionMixin",
     "ClickHousePartitionSchemeChangeSuggestionMixin",
     "ClickHouseTableConstraintChangeSuggestionMixin",

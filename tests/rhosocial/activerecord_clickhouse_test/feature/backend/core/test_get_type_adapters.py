@@ -86,8 +86,8 @@ def test_adapter_suggestions_are_available(backend):
     assert callable(backend.suggest_data_adapters)
     suggestions = backend.suggest_data_adapters()
     assert suggestions.table
-    assert callable(backend.suggest_extra_data_adapters)
-    assert backend.suggest_extra_data_adapters().table == {}
+    assert callable(backend.suggest_specific_data_adapters)
+    assert backend.suggest_specific_data_adapters().table == {}
 
 
 def test_suggestion_maps_ip_address_to_str(backend):

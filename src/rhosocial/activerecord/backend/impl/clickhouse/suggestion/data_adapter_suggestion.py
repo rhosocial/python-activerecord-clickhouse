@@ -12,7 +12,7 @@ The answer lives in the fixed suggestion namespace; the backend mixin inherits
 it, and every import is kept local so this module never pulls the backend or
 mixin package at import time (that would close an import cycle). The
 backend-owned extra table has its own module,
-:mod:`.extra_data_adapter_suggestion`; this mixin inherits it so an existing
+:mod:`.specific_data_adapter_suggestion`; this mixin inherits it so an existing
 import still reaches both methods.
 """
 import logging
@@ -21,19 +21,19 @@ from rhosocial.activerecord.backend.suggestion.definitions import (
     DataAdapterSuggestion,
 )
 
-from .extra_data_adapter_suggestion import (
-    ClickHouseExtraDataAdapterSuggestionMixin,
+from .specific_data_adapter_suggestion import (
+    ClickHouseSpecificDataAdapterSuggestionMixin,
 )
 
 __all__ = ["ClickHouseDataAdapterSuggestionMixin"]
 
 
-class ClickHouseDataAdapterSuggestionMixin(ClickHouseExtraDataAdapterSuggestionMixin):
+class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggestionMixin):
     """ClickHouse's data-adapter suggestion, merged over the portable baseline.
 
     It also inherits the backend-owned extra table from
-    :class:`ClickHouseExtraDataAdapterSuggestionMixin`, so an existing import of
-    this mixin still reaches ``suggest_extra_data_adapters``.
+    :class:`ClickHouseSpecificDataAdapterSuggestionMixin`, so an existing import of
+    this mixin still reaches ``suggest_specific_data_adapters``.
     """
 
     def suggest_data_adapters(self) -> DataAdapterSuggestion:

@@ -69,10 +69,6 @@ from rhosocial.activerecord.backend.adapters import (
     Range,
     Vector,
 )
-from rhosocial.activerecord.backend.suggestion.definitions import (
-    DataTypeSuggestion,
-    ExtraDataTypeSuggestion,
-)
 from rhosocial.activerecord.backend.expression.types import (
     DecimalType,
     JsonType,
@@ -91,6 +87,8 @@ from ..expression.types.types import (
     ClickHouseStringType,
     ClickHouseUUIDType,
 )
+from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
+from .specific_data_type_suggestion import ClickHouseSpecificDataTypeSuggestionMixin
 
 #: The element every bare sequence gets: the same text type ``str`` lands on.
 _ARRAY_ELEMENT = ClickHouseStringType()
@@ -156,15 +154,22 @@ CLICKHOUSE_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
 }
 
 
-class ClickHouseDataTypeSuggestionsMixin:
-    """ClickHouse's answer to "what declaration does a bare field get here"."""
+class ClickHouseDataTypeSuggestionsMixin(
+    ClickHouseDataTypeSuggestionMixin,
+    ClickHouseSpecificDataTypeSuggestionMixin,
+):
+    """Aggregate kept for existing imports.
 
-    def suggest_data_types(self) -> DataTypeSuggestion:
-        return DataTypeSuggestion(table=dict(CLICKHOUSE_DATA_TYPE_SUGGESTIONS))
+    The concrete answers live one per module: ``suggest_data_types`` in
+    :mod:`.data_type_suggestion` and ``suggest_specific_data_types`` in
+    :mod:`.specific_data_type_suggestion`. This class declares no methods of its
+    own so the two-method protocol is satisfied by inheritance alone.
+    """
 
-    def suggest_extra_data_types(self) -> ExtraDataTypeSuggestion:
-        """No backend-owned extra data types beyond the framework's value classes."""
-        return ExtraDataTypeSuggestion(table={})
 
-
-__all__ = ["CLICKHOUSE_DATA_TYPE_SUGGESTIONS", "ClickHouseDataTypeSuggestionsMixin"]
+__all__ = [
+    "CLICKHOUSE_DATA_TYPE_SUGGESTIONS",
+    "ClickHouseDataTypeSuggestionsMixin",
+    "ClickHouseDataTypeSuggestionMixin",
+    "ClickHouseSpecificDataTypeSuggestionMixin",
+]

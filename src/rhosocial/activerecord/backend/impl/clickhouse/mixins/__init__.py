@@ -18,7 +18,6 @@ from .column import ClickHouseModifyColumnMixin
 from .concurrency import ClickHouseConcurrencyMixin
 from .json_duality_view import ClickHouseJsonDualityViewMixin
 from .optimizer_hint import ClickHouseOptimizerHintMixin
-from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
 from .types import ClickHouseTypeSupportMixin
 from .ddl_rename_table import ClickHouseRenameTableMixin
 from .ddl_comment import ClickHouseCommentMixin
@@ -83,7 +82,6 @@ __all__ = [
     "ClickHouseConcurrencyMixin",
     "ClickHouseJsonDualityViewMixin",
     "ClickHouseOptimizerHintMixin",
-    "ClickHouseDataTypeSuggestionsMixin",
     "ClickHouseTypeSupportMixin",
     "ClickHouseRenameTableMixin",
     "ClickHouseCommentMixin",
