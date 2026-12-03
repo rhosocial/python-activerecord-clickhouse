@@ -55,7 +55,15 @@ class ClickHouseBlobAdapter(SQLTypeAdapter):
     ) -> Optional[bytes]:
         if value is None:
             return None
-        # ClickHouse connector usually returns bytes directly for BLOB types
+        if isinstance(value, (bytes, bytearray)):
+            return bytes(value)
+        if isinstance(value, str):
+            # clickhouse-connect decodes a valid UTF-8 String to str; encoding
+            # it restores the bytes the column holds. A non-UTF-8 payload is
+            # returned by the driver as its hexadecimal text, which cannot be
+            # told apart from an ASCII hex-looking payload, so it is encoded
+            # like text rather than guessed at here.
+            return value.encode("utf-8")
         return value
 
 

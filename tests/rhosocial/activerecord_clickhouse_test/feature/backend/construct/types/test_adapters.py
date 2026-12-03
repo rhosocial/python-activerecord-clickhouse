@@ -41,6 +41,7 @@ class TestAdapters:
         assert a.to_database(b"\x00\x01", bytes) == b"\x00\x01"
         assert a.to_database(None, bytes) is None
         assert a.from_database(b"\x00\x01", bytes) == b"\x00\x01"
+        assert a.from_database("hello", bytes) == b"hello"
         assert a.from_database(None, bytes) is None
         assert a.supported_types == {bytes: [bytes]}
 
@@ -267,7 +268,6 @@ class TestTransactionMixin:
     @pytest.fixture
     def tx_mixin(self):
         from rhosocial.activerecord.backend.impl.clickhouse.mixins.transaction import ClickHouseTransactionMixin
-        from rhosocial.activerecord.backend.transaction import IsolationLevel
 
         class Stub(ClickHouseTransactionMixin):
             def __init__(s):

@@ -75,6 +75,7 @@ from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeS
 from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
 from .table_index_change_suggestion import ClickHouseTableIndexChangeSuggestionMixin
 from .generated_value_suggestion import ClickHouseGeneratedValueSuggestionMixin
+from .generated_key_suggestion import ClickHouseGeneratedKeySuggestionMixin
 from .dml_returning_suggestion import ClickHouseDMLReturningSuggestionMixin
 from .general_suggestions import (
     ClickHouseCreateTableLayoutSuggestionMixin,
@@ -105,6 +106,7 @@ __all__ = [
     "ClickHouseTableConstraintChangeSuggestionMixin",
     "ClickHouseTableIndexChangeSuggestionMixin",
     "ClickHouseGeneratedValueSuggestionMixin",
+    "ClickHouseGeneratedKeySuggestionMixin",
     "ClickHouseDMLReturningSuggestionMixin",
     "ClickHouseCreateTableLayoutSuggestionMixin",
     "ClickHouseStringConcatenationSuggestionMixin",

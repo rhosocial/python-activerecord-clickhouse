@@ -18,30 +18,29 @@ class TestFunctionSupportBasic:
         dialect = ClickHouseDialect((26, 7, 1))
         result = dialect.suggest_functions()
         assert isinstance(result, FunctionSuggestion)
-        assert isinstance(result.functions, dict)
+        assert isinstance(result.functions, frozenset)
 
-    def test_suggest_functions_returns_dict(self):
-        """Test that the suggestion carries a non-empty function mapping."""
+    def test_suggest_functions_returns_supported_set(self):
+        """Test that the suggestion carries a non-empty supported-name set."""
         dialect = ClickHouseDialect((26, 7, 1))
         result = dialect.suggest_functions().functions
-        assert isinstance(result, dict)
+        assert isinstance(result, frozenset)
         assert len(result) > 0
 
-    def test_suggest_functions_all_values_are_bool(self):
-        """Test that all values in the returned dict are booleans."""
+    def test_suggest_functions_all_names_are_str(self):
+        """Test that every name in the supported set is a string."""
         dialect = ClickHouseDialect((26, 7, 1))
         result = dialect.suggest_functions().functions
-        for func_name, supported in result.items():
-            assert isinstance(supported, bool), f"Value for {func_name} is not bool"
+        for func_name in result:
+            assert isinstance(func_name, str), f"Name {func_name!r} is not str"
 
     def test_core_functions_always_supported(self):
-        """Test that core functions are marked as supported."""
+        """Test that core functions are members of the supported set."""
         dialect = ClickHouseDialect((26, 7, 1))
         result = dialect.suggest_functions().functions
         core_functions = ["count", "sum_", "avg", "min_", "max_", "coalesce", "nullif"]
         for func in core_functions:
             assert func in result, f"Core function {func} not in result"
-            assert result[func] is True, f"Core function {func} should be supported"
 
     def test_sqlxml_constructors_are_not_plain_functions(self):
         """Test that standard SQL/XML constructors are not plain functions."""
@@ -129,14 +128,14 @@ class TestFunctionSupportVersionDependent:
             "avg",
         ]
         for func in core_functions:
-            assert result.get(func) is True, f"{func} should be supported"
+            assert func in result, f"{func} should be supported"
 
     def test_aggregate_and_scalar_core_functions(self):
         """Core aggregate/scalar functions are reported."""
         dialect = ClickHouseDialect((26, 7, 3))
         result = dialect.suggest_functions().functions
         for func in ["count", "sum_", "avg", "min_", "max_", "coalesce", "nullif"]:
-            assert result.get(func) is True, f"{func} should be supported"
+            assert func in result, f"{func} should be supported"
 
 
 class TestFunctionSupportPrivateMethod:
@@ -183,5 +182,5 @@ class TestFunctionSupportIntegration:
         new_result = new_dialect.suggest_functions().functions
 
         for func in ["count", "sum_", "avg", "coalesce"]:
-            assert old_result.get(func) is True
-            assert new_result.get(func) is True
+            assert func in old_result
+            assert func in new_result

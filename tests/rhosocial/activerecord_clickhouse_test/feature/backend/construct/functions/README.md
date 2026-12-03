@@ -5,9 +5,9 @@ expression-level).
 
 - `test_dialect_function_support.py` — `FunctionSuggestion` on
   ClickHouseDialect: `suggest_functions()` returns a `FunctionSuggestion`
-  whose `.functions` is a complete bool map, core functions always supported,
-  version-dependent ClickHouse functions gated by server version, XML
-  constructor rejection.
+  whose `.functions` is the supported-name set, core functions always
+  supported, version-dependent ClickHouse functions gated by server version,
+  XML constructor rejection.
 - `test_json_functions.py` — JSON function capability flags
   (JSONExtract/JSONValue supported, JSONType, JSON_TABLE never) and
   formatting of extract/unquote/object/array function calls.
