@@ -144,6 +144,7 @@ from .show.dialect import ClickHouseShowDialectMixin
 from .suggestion import (
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
+    ClickHouseDMLReturningSuggestionMixin,
     ClickHouseDataTypeSuggestionsMixin,
     ClickHouseGeneratedValueSuggestionMixin,
     ClickHousePartitionAddSuggestionMixin,
@@ -187,12 +188,15 @@ class ClickHouseDialect(
     # index-change and partition-scheme-change points. The layout mixin reads
     # the same capability switches the table mixin answers further down, and
     # the generated-value mixin reports that a snowflake id is carried by the
-    # plain integer column type (no server-side identity clause exists).
+    # plain integer column type (no server-side identity clause exists), and
+    # the DML-returning mixin reports the follow-up SELECT a keyed insert needs
+    # because the engine has neither RETURNING nor last_insert_id.
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
     ClickHousePartitionSchemeChangeSuggestionMixin,
     ClickHouseGeneratedValueSuggestionMixin,
+    ClickHouseDMLReturningSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
     ClickHouseStringConcatenationSuggestionMixin,
     ClickHousePartitionBuildSuggestionMixin,
