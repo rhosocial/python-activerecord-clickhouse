@@ -28,6 +28,7 @@ Every follow-up therefore reports ``consistency=NONE`` instead of
 from typing import Any, Dict, Optional, Tuple
 
 from ....suggestion import (
+    BatchKeyLayout,
     DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
@@ -134,6 +135,8 @@ def _last_insert_id_plan(request: DMLReturningRequest) -> DMLReturningSuggestion
         value_type=ReturningValueType.INTEGER,
         scope=ReturningScope.FIRST_OF_BATCH if request.bulk else ReturningScope.SINGLE,
         consistency=ReturningConsistency.NONE,
+        # The backend injects consecutive snowflake ids and reports the first.
+        batch_keys=BatchKeyLayout.FROM_FIRST if request.bulk else BatchKeyLayout.NONE,
         property_reports=_request_reports(request),
     )
 

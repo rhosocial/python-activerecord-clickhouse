@@ -14,6 +14,7 @@ has no multi-statement transaction, so the read is a best effort.
 
 import pytest
 from rhosocial.activerecord.backend.suggestion import (
+    BatchKeyLayout,
     DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
@@ -174,6 +175,9 @@ def test_insert_generated_key_answers_through_last_insert_id(dialect, bulk):
     assert suggestion.consistency is ReturningConsistency.NONE
     # last_insert_id is immediate: no follow-up recipe may ride along.
     assert suggestion.follow_up is None
+    assert suggestion.batch_keys is (
+        BatchKeyLayout.FROM_FIRST if bulk else BatchKeyLayout.NONE
+    )
 
 
 @pytest.mark.parametrize("bulk", [False, True])
