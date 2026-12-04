@@ -45,22 +45,19 @@ database-generated key:
 
 - a single-row `save()` → `scope=SINGLE`;
 - `bulk_create` → `scope=FIRST_OF_BATCH` — the backend generates a consecutive
-  run, so only the first id is reported; the write path assigns `first + j`
-  under the model's contiguous-id policy.
+  run with step 1, so only the first id is reported; the write path assigns
+  `first + j` under the model's contiguous-id policy.
 
-Any other key shape falls back to `FOLLOW_UP` (natural/caller key, best effort)
-or `NONE`. See the core
+Any other key shape is writable but answers `NONE`. ClickHouse has neither a
+multi-statement transaction nor a row lock, so a re-read cannot be tied to the
+row the write produced, and the backend refuses to offer a `FOLLOW_UP` recipe
+that would only be a best effort. The answer states the reason and the
+alternatives that remain: read the row later by a key you know, accepting that
+no transaction or lock keeps it stable. For a DELETE, the remaining alternative
+is a pre-read by key or by the delete predicate, with the same caveat. See the
+core
 [DML write-back](https://github.com/rhosocial/python-activerecord/blob/main/docs/en_US/backend/dml_returning.md)
 chapter for the full decision flow.
-
-The follow-up answer is operation-aware. An INSERT without a generated key and
-an UPDATE read the row **after** the write; a DELETE reads it **before** the
-write, because once the mutation lands the row is gone. The plan travels in
-`follow_up` and carries the timing (`AFTER_WRITE` / `BEFORE_WRITE`), the key
-source (`PRIMARY_KEY` / `NATURAL_KEY` / `WRITE_PREDICATE`), the column scope
-and the batch scope. ClickHouse has no multi-statement transaction, so the
-consistency is always `NONE`: the re-read is an honest best effort, not a
-guarantee that the row is visible.
 
 ## Comparison with other backends
 

@@ -1,15 +1,16 @@
 # tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/dialect/test_dml_returning_suggestion.py
-"""ClickHouse's DML-return suggestion: operation-aware follow-up or nothing.
+"""ClickHouse's DML-return suggestion: a generated id or no mechanism.
 
 ClickHouse has no RETURNING clause. An INSERT of a single, integer,
-database-generated key reports the injected snowflake id as ``last_insert_id``;
-every other write re-reads the row with a follow-up SELECT. The answer is
-operation-aware: INSERT and UPDATE read after the write, DELETE must read
-before it because the row disappears. A view is refused, and a keyless INSERT
-is writable but cannot hand the new row back.
+database-generated key reports the injected snowflake id as ``last_insert_id``
+and states that the batch continues with step 1. Every other write cannot be
+read back: there is no transaction and no row lock, so a follow-up read cannot
+be tied to the row the write produced. Such a write is still writable, but the
+suggestion answers ``NONE`` with a reason and the remaining alternatives. A
+view is refused, and a keyless INSERT is writable with no mechanism as well.
 
-No follow-up carries anything stronger than ``consistency=NONE``: ClickHouse
-has no multi-statement transaction, so the read is a best effort.
+No suggestion claims ``FOLLOW_UP``: statement-level visibility after a write is
+not a stable read.
 """
 
 import pytest
@@ -18,8 +19,6 @@ from rhosocial.activerecord.backend.suggestion import (
     DMLOperation,
     DMLReturningRequest,
     DMLReturningSuggestion,
-    FollowUpKeySource,
-    FollowUpTiming,
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
@@ -80,6 +79,20 @@ def _request(
     )
 
 
+def _assert_no_mechanism(suggestion):
+    """A writable write that names no mechanism and carries no recipe."""
+    assert suggestion.writable is True
+    assert suggestion.mechanism is ReturningMechanism.NONE
+    assert suggestion.result is ReturningResult.NONE
+    assert suggestion.columns is ReturningColumns.NONE
+    assert suggestion.value_type is ReturningValueType.NONE
+    assert suggestion.scope is ReturningScope.NONE
+    assert suggestion.consistency is ReturningConsistency.NONE
+    assert suggestion.follow_up is None
+    assert suggestion.reason
+    assert suggestion.alternatives
+
+
 def test_dialect_implements_dml_returning_suggestion(dialect):
     assert isinstance(dialect, DMLReturningSuggestionSupport)
     assert isinstance(dialect, ClickHouseDMLReturningSuggestionMixin)
@@ -136,31 +149,18 @@ def test_insert_without_a_key_has_no_mechanism(dialect, bulk, primary_key):
 @pytest.mark.parametrize("bulk", [False, True])
 @pytest.mark.parametrize("natural_key", [False, True])
 @pytest.mark.parametrize("caller_key", [False, True])
-def test_insert_follows_up_after_the_write(dialect, bulk, natural_key, caller_key):
+def test_insert_with_a_key_is_writable_but_returns_none(dialect, bulk, natural_key, caller_key):
     if not (natural_key or caller_key):
         pytest.skip("no key to follow up with")
 
     suggestion = dialect.suggest_dml_returning(
         _request(natural_key=natural_key, caller_key=caller_key, bulk=bulk)
     )
-    assert suggestion.writable is True
-    assert suggestion.mechanism is ReturningMechanism.FOLLOW_UP
-    assert suggestion.result is ReturningResult.ROW
-    assert suggestion.columns is ReturningColumns.ANY
-    assert suggestion.value_type is ReturningValueType.ANY
-    assert suggestion.scope is ReturningScope.SINGLE
-    assert suggestion.consistency is ReturningConsistency.NONE
-    # The caller-supplied key wins over the declared natural key.
-    expected_key_source = (
-        FollowUpKeySource.PRIMARY_KEY if caller_key else FollowUpKeySource.NATURAL_KEY
-    )
-    plan = suggestion.follow_up
-    assert plan is not None
-    assert plan.timing is FollowUpTiming.AFTER_WRITE
-    assert plan.key_source is expected_key_source
-    assert plan.columns is ReturningColumns.ANY
-    assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.NONE
+    _assert_no_mechanism(suggestion)
+    # A key the caller knows is not enough: without a transaction or a lock the
+    # re-read cannot be tied to this write, so no recipe is offered.
+    assert suggestion.follow_up is None
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
 @pytest.mark.parametrize("bulk", [False, True])
@@ -175,15 +175,15 @@ def test_insert_generated_key_answers_through_last_insert_id(dialect, bulk):
     assert suggestion.consistency is ReturningConsistency.NONE
     # last_insert_id is immediate: no follow-up recipe may ride along.
     assert suggestion.follow_up is None
-    assert suggestion.batch_keys is (
-        BatchKeyLayout.FROM_FIRST if bulk else BatchKeyLayout.NONE
-    )
+    assert suggestion.batch_keys is (BatchKeyLayout.FROM_FIRST if bulk else BatchKeyLayout.NONE)
+    # The reported id is the first of a run that continues one id at a time.
+    assert suggestion.batch_key_step == 1
 
 
 @pytest.mark.parametrize("bulk", [False, True])
 @pytest.mark.parametrize("caller_key", [False, True])
 @pytest.mark.parametrize("primary_key", [None, INTEGER_KEY, GENERATED_KEY])
-def test_update_reads_after_the_write(dialect, bulk, caller_key, primary_key):
+def test_update_is_writable_but_returns_none(dialect, bulk, caller_key, primary_key):
     suggestion = dialect.suggest_dml_returning(
         _request(
             primary_key=primary_key,
@@ -192,26 +192,16 @@ def test_update_reads_after_the_write(dialect, bulk, caller_key, primary_key):
             operation=DMLOperation.UPDATE,
         )
     )
-    assert suggestion.writable is True
+    _assert_no_mechanism(suggestion)
     # A generated key does not grant last_insert_id on an UPDATE.
-    assert suggestion.mechanism is ReturningMechanism.FOLLOW_UP
-    assert suggestion.result is ReturningResult.ROW
-    assert suggestion.scope is ReturningScope.SINGLE
-    assert suggestion.consistency is ReturningConsistency.NONE
-    plan = suggestion.follow_up
-    assert plan is not None
-    assert plan.timing is FollowUpTiming.AFTER_WRITE
-    assert plan.key_source is (
-        FollowUpKeySource.PRIMARY_KEY if caller_key else FollowUpKeySource.WRITE_PREDICATE
-    )
-    assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.NONE
+    assert suggestion.follow_up is None
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
 @pytest.mark.parametrize("bulk", [False, True])
 @pytest.mark.parametrize("caller_key", [False, True])
 @pytest.mark.parametrize("primary_key", [None, INTEGER_KEY, GENERATED_KEY])
-def test_delete_reads_before_the_write(dialect, bulk, caller_key, primary_key):
+def test_delete_is_writable_but_returns_none(dialect, bulk, caller_key, primary_key):
     suggestion = dialect.suggest_dml_returning(
         _request(
             primary_key=primary_key,
@@ -220,33 +210,20 @@ def test_delete_reads_before_the_write(dialect, bulk, caller_key, primary_key):
             operation=DMLOperation.DELETE,
         )
     )
-    assert suggestion.writable is True
-    assert suggestion.mechanism is ReturningMechanism.FOLLOW_UP
-    assert suggestion.result is ReturningResult.ROW
-    assert suggestion.scope is ReturningScope.SINGLE
-    assert suggestion.consistency is ReturningConsistency.NONE
-    plan = suggestion.follow_up
-    assert plan is not None
-    # The row is gone after the mutation, so the read must precede it.
-    assert plan.timing is FollowUpTiming.BEFORE_WRITE
-    assert plan.key_source is (
-        FollowUpKeySource.PRIMARY_KEY if caller_key else FollowUpKeySource.WRITE_PREDICATE
-    )
-    assert plan.scope is ReturningScope.SINGLE
-    assert plan.consistency is ReturningConsistency.NONE
+    _assert_no_mechanism(suggestion)
+    # The delete is an asynchronous mutation; there is no lock for a pre-read.
+    assert suggestion.follow_up is None
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
 @pytest.mark.parametrize("operation", ALL_OPERATIONS)
 @pytest.mark.parametrize("caller_key", [False, True])
 @pytest.mark.parametrize("natural_key", [False, True])
-def test_follow_up_recipe_is_present_exactly_for_follow_up(
-    dialect, operation, caller_key, natural_key
-):
+def test_no_return_carries_a_follow_up_recipe(dialect, operation, caller_key, natural_key):
     suggestion = dialect.suggest_dml_returning(
         _request(operation=operation, caller_key=caller_key, natural_key=natural_key)
     )
-    has_recipe = suggestion.mechanism is ReturningMechanism.FOLLOW_UP
-    assert (suggestion.follow_up is not None) is has_recipe
+    assert suggestion.follow_up is None
 
 
 @pytest.mark.parametrize(
@@ -263,7 +240,8 @@ def test_follow_up_recipe_is_present_exactly_for_follow_up(
 def test_every_return_reports_all_six_request_attributes(dialect, request_kwargs):
     suggestion = dialect.suggest_dml_returning(_request(**request_kwargs))
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
-    assert suggestion.state == "valued"
+    expected_state = "valued" if request_kwargs.get("primary_key") is GENERATED_KEY else "absent"
+    assert suggestion.state == expected_state
 
 
 def test_an_absent_mechanism_explains_itself(dialect):
@@ -294,8 +272,7 @@ def test_a_view_refusal_explains_itself(dialect):
     assert object_kind.reason
 
 
-def test_a_bulk_follow_up_reports_the_scope_it_cannot_honour(dialect):
+def test_a_bulk_insert_with_a_key_also_answers_none(dialect):
     suggestion = dialect.suggest_dml_returning(_request(caller_key=True, bulk=True))
-    bulk = next(report for report in suggestion.property_reports if report.name == "bulk")
-    assert bulk.honoured is False
-    assert bulk.reason
+    _assert_no_mechanism(suggestion)
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)

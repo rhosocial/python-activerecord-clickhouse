@@ -189,8 +189,9 @@ class ClickHouseDialect(
     # generated-key mixin reports that a snowflake id is carried by the plain
     # integer column type (no server-side identity clause exists) and refuses a
     # server-side preference outright, and the DML-returning mixin reports the
-    # follow-up SELECT a keyed insert needs because the engine has neither
-    # RETURNING nor last_insert_id.
+    # injected id for a generated key and refuses a read-back for any other key,
+    # because the engine has neither RETURNING nor a transaction to make a
+    # follow-up stable.
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
