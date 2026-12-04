@@ -10,6 +10,9 @@ from rhosocial.activerecord.testsuite.feature.rules.contracts.subject import (
     ExpressionSubject,
     Root,
 )
+from rhosocial.activerecord.testsuite.feature.rules.contracts.suggestion import (
+    SuggestionSubject,
+)
 
 IMPL = "rhosocial.activerecord.backend.impl.clickhouse"
 PREFIX = "ClickHouse"
@@ -34,3 +37,37 @@ def registry() -> object:
     """ClickHouse's published expression table: core's kinds plus its own."""
     module = importlib.import_module(f"{IMPL}.expression_registry")
     return module.CLICKHOUSE_EXPRESSION_REGISTRY
+
+
+SUGGESTION_BASELINE = {
+    "SUG-01": frozenset(
+        {
+            "general_suggestions.py::state=actions",
+        }
+    ),
+    "SUG-03": frozenset(
+        {
+            "protocols/type.py::suggest_substitute_types",
+        }
+    ),
+    "SUG-08": frozenset(
+        {
+            "suggestion/olap_common.py::suggest_olap->None",
+        }
+    ),
+}
+
+
+@pytest.fixture
+def suggestion_subject() -> SuggestionSubject:
+    """This backend's suggestion tree, described by its own package."""
+    suggestion = importlib.import_module(f"{IMPL}.suggestion")
+    backend = impl_root_of(suggestion)
+    label = IMPL.rsplit(".", 1)[-1]
+    return SuggestionSubject(label=label, roots=(Root(label, backend, IMPL),))
+
+
+@pytest.fixture
+def suggestion_baseline():
+    """This backend's pinned suggestion-shape violations."""
+    return SUGGESTION_BASELINE
