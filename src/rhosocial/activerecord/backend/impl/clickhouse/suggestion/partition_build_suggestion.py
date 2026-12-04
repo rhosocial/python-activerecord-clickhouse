@@ -7,14 +7,13 @@ is a ``ClickHouseTableStorageOption``; otherwise the mechanism is declined
 (``False``). Never SQL text.
 """
 
-from typing import TYPE_CHECKING
-
-from ....suggestion import PartitionBuildSuggestion, partition_property_reports
+from ....suggestion import (
+    PartitionBuildSuggestion,
+    PartitionRequest,
+    partition_property_reports,
+)
 from ..expression import ClickHouseStorageOptionKind, ClickHouseTableStorageOption
 from ._common import ClickHousePartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["ClickHousePartitionBuildSuggestionMixin"]
 
@@ -22,15 +21,12 @@ __all__ = ["ClickHousePartitionBuildSuggestionMixin"]
 class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
 
-    def suggest_partition_build(
-        self, strategy: "PartitionByClause", plan: object
-    ) -> PartitionBuildSuggestion:
+    def suggest_partition_build(self, request: PartitionRequest) -> PartitionBuildSuggestion:
         """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
-        expressions = self._suggestion_expressions(plan)
-        requested = ("strategy", "keys", "definitions")
+        expressions = self._suggestion_expressions(request)
         honoured = []
         reasons = {}
-        if strategy is not None:
+        if request.strategy is not None:
             honoured.append("strategy")
         else:
             reasons["strategy"] = "no partition strategy was supplied"
@@ -42,7 +38,7 @@ class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase)
             "ClickHouse declares partitioning inline by expression; "
             "boundary definitions are not consumed"
         )
-        property_reports = partition_property_reports(requested, honoured, reasons)
+        property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not expressions:
             return PartitionBuildSuggestion(
                 False,

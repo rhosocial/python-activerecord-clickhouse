@@ -7,14 +7,13 @@ id the answer is a real ``ClickHouseDropPartitionStatement``; otherwise it is
 declined (``False``). Never SQL text.
 """
 
-from typing import TYPE_CHECKING
-
-from ....suggestion import PartitionDropSuggestion, partition_property_reports
+from ....suggestion import (
+    PartitionDropSuggestion,
+    PartitionRequest,
+    partition_property_reports,
+)
 from ..expression import ClickHouseDropPartitionStatement
-from ._common import ClickHousePartitionSuggestionBase, _get
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
+from ._common import ClickHousePartitionSuggestionBase
 
 __all__ = ["ClickHousePartitionDropSuggestionMixin"]
 
@@ -22,16 +21,11 @@ __all__ = ["ClickHousePartitionDropSuggestionMixin"]
 class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... DROP PARTITION ID '<id>'``."""
 
-    def suggest_partition_drop(
-        self, strategy: "PartitionByClause", plan: object
-    ) -> PartitionDropSuggestion:
+    def suggest_partition_drop(self, request: PartitionRequest) -> PartitionDropSuggestion:
         """Suggest ``ALTER TABLE ... DROP PARTITION ID '<id>'``."""
-        table = self._suggestion_table_name(plan)
-        partition_id = _get(plan, "partition_id")
-        if partition_id is None:
-            partition_id = _get(plan, "partition")
+        table = self._suggestion_table_name(request)
+        partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())
-        requested = ("table", "names")
         honoured = ["table", "names"] if usable else []
         reasons = {}
         if not table:
@@ -45,7 +39,7 @@ class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
             )
         elif not usable:
             reasons["names"] = "partition identifiers must be non-empty strings"
-        property_reports = partition_property_reports(requested, honoured, reasons)
+        property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not usable:
             return PartitionDropSuggestion(
                 False,

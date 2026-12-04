@@ -7,14 +7,13 @@ the answer is a real ``DropTableStatement``; otherwise it is declined
 (``False``).
 """
 
-from typing import TYPE_CHECKING
-
 from ....expression import DropTableStatement
-from ....suggestion import PartitionTableDropSuggestion, partition_property_reports
+from ....suggestion import (
+    PartitionRequest,
+    PartitionTableDropSuggestion,
+    partition_property_reports,
+)
 from ._common import ClickHousePartitionSuggestionBase
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
 
 __all__ = ["ClickHousePartitionTableDropSuggestionMixin"]
 
@@ -23,14 +22,13 @@ class ClickHousePartitionTableDropSuggestionMixin(ClickHousePartitionSuggestionB
     """Suggest dropping the whole table (ClickHouse has no REMOVE PARTITIONING)."""
 
     def suggest_partition_table_drop(
-        self, strategy: "PartitionByClause", plan: object
+        self, request: PartitionRequest
     ) -> PartitionTableDropSuggestion:
         """Suggest dropping the whole table (ClickHouse has no REMOVE PARTITIONING)."""
-        table = self._suggestion_table(plan)
-        requested = ("table",)
+        table = self._suggestion_table(request)
         honoured = ["table"] if table is not None else []
         reasons = {"table": "no table is named in the plan"}
-        property_reports = partition_property_reports(requested, honoured, reasons)
+        property_reports = partition_property_reports(request.requested, honoured, reasons)
         if table is None:
             return PartitionTableDropSuggestion(
                 False,

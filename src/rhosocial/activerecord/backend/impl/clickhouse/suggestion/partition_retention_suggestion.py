@@ -9,14 +9,13 @@ suggest (``None``). An id list without a table is answered ``False``; a
 malformed list is declined rather than turned into SQL text.
 """
 
-from typing import TYPE_CHECKING
-
-from ....suggestion import PartitionRetentionSuggestion, partition_property_reports
+from ....suggestion import (
+    PartitionRequest,
+    PartitionRetentionSuggestion,
+    partition_property_reports,
+)
 from ..expression import ClickHouseDropPartitionStatement
-from ._common import ClickHousePartitionSuggestionBase, _get
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ....expression.statements import PartitionByClause
+from ._common import ClickHousePartitionSuggestionBase
 
 __all__ = ["ClickHousePartitionRetentionSuggestionMixin"]
 
@@ -25,7 +24,7 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
     """Retire an explicit set of partition ids, one ``DROP PARTITION ID`` each."""
 
     def suggest_partition_retention(
-        self, strategy: "PartitionByClause", plan: object
+        self, request: PartitionRequest
     ) -> PartitionRetentionSuggestion:
         """Retire an explicit set of partition ids, one ``DROP PARTITION ID`` each.
 
@@ -34,9 +33,8 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
         action to suggest (``None``). An id list without a table is answered
         ``False``; a malformed list is declined rather than turned into SQL text.
         """
-        ids = _get(plan, "partition_ids")
-        table = self._suggestion_table_name(plan)
-        requested = ("strategy", "cutoff", "table")
+        ids = request.definitions
+        table = self._suggestion_table_name(request)
         if isinstance(ids, str):
             normalized = [ids]
         elif isinstance(ids, (list, tuple)):
@@ -61,8 +59,8 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
             reasons["table"] = "no table is named in the plan"
         elif not valid_ids:
             reasons["table"] = "the table is not targeted; no usable partition id list was supplied"
-        property_reports = partition_property_reports(requested, honoured, reasons)
-        if ids is None:
+        property_reports = partition_property_reports(request.requested, honoured, reasons)
+        if not ids:
             return PartitionRetentionSuggestion(
                 None,
                 reason=(
