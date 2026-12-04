@@ -3,9 +3,10 @@
 
 ClickHouse has no declarative partition *strategy* to choose from. A partition is
 declared inline on ``CREATE TABLE`` as a ``PARTITION BY <expr>`` storage clause,
-so this example passes a real ``Column`` expression in the plan and renders the
-clause via ``expr.to_sql()``. No connection and no ``ctx.apply()`` are involved:
-the suggestion layer only answers the "how" question with expression nodes.
+so this example passes a real ``Column`` expression as a request key and renders
+the clause via ``expr.to_sql()``. No connection and no ``ctx.apply()`` are
+involved: the suggestion layer only answers the "how" question with expression
+nodes.
 
 Run with (from the repository root)::
 
@@ -14,6 +15,8 @@ Run with (from the repository root)::
 
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
+from rhosocial.activerecord.backend.suggestion import PartitionRequest
+
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
 
@@ -36,11 +39,11 @@ def main():
 
     print("== build: PARTITION BY <expr> ==")
     key = Column(dialect, "created_at")
-    plan = {"expressions": [key]}
-    show("build", dialect.suggest_partition_build(strategy, plan))
+    request = PartitionRequest.for_build(strategy, keys=(key,))
+    show("build", dialect.suggest_partition_build(request))
 
-    print("\n== a plan with no expression node is declined ==")
-    show("build(empty)", dialect.suggest_partition_build(strategy, {}))
+    print("\n== a request with no key expression is declined ==")
+    show("build(empty)", dialect.suggest_partition_build(PartitionRequest.for_build(strategy)))
 
 
 if __name__ == "__main__":
