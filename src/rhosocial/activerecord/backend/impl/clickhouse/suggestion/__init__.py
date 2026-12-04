@@ -14,6 +14,7 @@ live in ``_common.py``.
 """
 
 from ._common import ClickHousePartitionSuggestionBase
+from .batch_limits_suggestion import ClickHouseBatchLimitsSuggestionMixin
 from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
 from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
 from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
@@ -83,6 +84,7 @@ from .table_index_change_suggestion import ClickHouseTableIndexChangeSuggestionM
 
 __all__ = [
     "ClickHousePartitionSuggestionBase",
+    "ClickHouseBatchLimitsSuggestionMixin",
     "ClickHouseDataTypeSuggestionsMixin",
     "ClickHouseDataTypeSuggestionMixin",
     "ClickHouseSpecificDataTypeSuggestionMixin",

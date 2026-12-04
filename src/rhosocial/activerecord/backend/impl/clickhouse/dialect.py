@@ -142,6 +142,7 @@ from .mixins import (
 from .reserved_words import CLICKHOUSE_RESERVED_WORDS
 from .show.dialect import ClickHouseShowDialectMixin
 from .suggestion import (
+    ClickHouseBatchLimitsSuggestionMixin,
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
     ClickHouseDataTypeSuggestionsMixin,
@@ -191,7 +192,10 @@ class ClickHouseDialect(
     # server-side preference outright, and the DML-returning mixin reports the
     # injected id for a generated key and refuses a read-back for any other key,
     # because the engine has neither RETURNING nor a transaction to make a
-    # follow-up stable.
+    # follow-up stable. The batch-limits mixin states no static ceiling: the
+    # engine's bounds are runtime settings (query size and AST size), not a
+    # portable parameter count.
+    ClickHouseBatchLimitsSuggestionMixin,
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
