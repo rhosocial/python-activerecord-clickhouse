@@ -8,7 +8,7 @@ PARTITION`` verb. This lifecycle point is a genuine no-op, so the answer is
 
 from typing import TYPE_CHECKING
 
-from ....suggestion import PartitionAddSuggestion
+from ....suggestion import PartitionAddSuggestion, partition_property_reports
 from ._common import ClickHousePartitionSuggestionBase
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -24,4 +24,22 @@ class ClickHousePartitionAddSuggestionMixin(ClickHousePartitionSuggestionBase):
         self, strategy: "PartitionByClause", plan: object
     ) -> PartitionAddSuggestion:
         """A partition appears with its first row; there is no ADD PARTITION."""
-        return PartitionAddSuggestion(None)
+        requested = ("strategy", "table")
+        honoured = []
+        reasons = {}
+        if strategy is not None:
+            honoured.append("strategy")
+        else:
+            reasons["strategy"] = "no partition strategy was supplied"
+        if self._suggestion_table_name(plan) is not None:
+            honoured.append("table")
+        else:
+            reasons["table"] = "no table is named in the plan"
+        return PartitionAddSuggestion(
+            None,
+            reason=(
+                "ClickHouse has no ADD PARTITION verb; a partition appears "
+                "with the first row inserted for it"
+            ),
+            property_reports=partition_property_reports(requested, honoured, reasons),
+        )

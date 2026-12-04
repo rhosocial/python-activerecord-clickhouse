@@ -10,7 +10,9 @@ the plan does carry one. No live server is needed, so it runs under
 """
 
 import pytest
-
+from rhosocial.activerecord.backend.expression import Column, DropTableStatement
+from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
 from rhosocial.activerecord.backend.suggestion.protocols import (
     PartitionAddSuggestionSupport,
     PartitionBuildSuggestionSupport,
@@ -21,9 +23,7 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     PartitionTableAlterSuggestionSupport,
     PartitionTableDropSuggestionSupport,
 )
-from rhosocial.activerecord.backend.expression import Column, DropTableStatement
-from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
-from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
+
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseDropPartitionStatement,
@@ -97,6 +97,18 @@ def test_dialect_carries_the_mixins():
 def test_dialect_satisfies_all_eight_protocols(dialect):
     for _name, protocol, _method in CASES:
         assert isinstance(dialect, protocol), protocol.__name__
+
+
+REQUESTED_PROPERTIES = {
+    "build": ("strategy", "keys", "definitions"),
+    "add": ("strategy", "table"),
+    "drop": ("table", "names"),
+    "split": ("table", "source", "target"),
+    "retention": ("strategy", "cutoff", "table"),
+    "table_alter": ("table", "strategy"),
+    "table_drop": ("table",),
+    "merge": ("strategy",),
+}
 
 
 TRISTATE_CASES = [(name, method) for name, _protocol, method in CASES]
@@ -174,3 +186,70 @@ def test_retention_is_conservative_without_explicit_ids(dialect):
         ).operations
         is False
     )
+
+
+@pytest.mark.parametrize("name,method", TRISTATE_CASES, ids=[c[0] for c in CASES])
+def test_reports_cover_exactly_the_requested_properties(dialect, name, method):
+    suggestion = getattr(dialect, method)(_strategy(dialect), None)
+    names = [report.name for report in suggestion.property_reports]
+    assert names == list(REQUESTED_PROPERTIES[name])
+    assert all(report.reason for report in suggestion.property_reports if not report.honoured)
+
+
+@pytest.mark.parametrize("name,method", TRISTATE_CASES, ids=[c[0] for c in CASES])
+def test_every_refusal_carries_a_reason(dialect, name, method):
+    suggestion = getattr(dialect, method)(_strategy(dialect), None)
+    if suggestion.operations is False:
+        assert suggestion.reason
+    else:
+        # ADD is a semantic no-op (None) and retention has no id list to act on;
+        # both still explain why there is nothing to emit.
+        assert suggestion.reason
+        if name == "add":
+            assert suggestion.operations is None
+
+
+def test_add_stays_a_no_op_and_explains_first_row_creation(dialect):
+    suggestion = dialect.suggest_partition_add(_strategy(dialect), {"table": "visits"})
+    assert suggestion.operations is None
+    assert "first row" in suggestion.reason
+
+
+def test_supported_answers_honour_the_properties_they_consume(dialect):
+    key = Column(dialect, "created_at")
+    build = dialect.suggest_partition_build(_strategy(dialect), {"expressions": [key]})
+    honoured = {report.name for report in build.property_reports if report.honoured}
+    assert honoured == {"strategy", "keys"}
+    # A plan-supplied boundary definition is not invented as honoured.
+    assert "definitions" not in honoured
+
+    drop = dialect.suggest_partition_drop(
+        _strategy(dialect), {"table": "visits", "partition_id": "202601"}
+    )
+    assert {report.name for report in drop.property_reports if report.honoured} == {
+        "table",
+        "names",
+    }
+
+    retention = dialect.suggest_partition_retention(
+        _strategy(dialect), {"table": "visits", "partition_ids": ["202601"]}
+    )
+    assert [report.name for report in retention.property_reports if report.honoured] == ["table"]
+
+    table_drop = dialect.suggest_partition_table_drop(_strategy(dialect), {"table": "visits"})
+    assert [report.name for report in table_drop.property_reports if report.honoured] == ["table"]
+
+
+def test_a_declined_property_report_names_what_was_missing(dialect):
+    drop = dialect.suggest_partition_drop(_strategy(dialect), {"table": "visits"})
+    table, names = drop.property_reports
+    assert table.name == "table" and names.name == "names"
+    assert names.honoured is False
+    assert "partition id" in names.reason
+    assert drop.reason
+
+
+def test_no_report_for_an_unrequested_property(dialect):
+    merge = dialect.suggest_partition_merge(_strategy(dialect), {"table": "visits"})
+    assert [report.name for report in merge.property_reports] == ["strategy"]
+    assert "table" not in [report.name for report in merge.property_reports]

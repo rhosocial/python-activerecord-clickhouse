@@ -7,7 +7,7 @@ merged. The mechanism is declined unconditionally (``False``).
 
 from typing import TYPE_CHECKING
 
-from ....suggestion import PartitionMergeSuggestion
+from ....suggestion import PartitionMergeSuggestion, partition_property_reports
 from ._common import ClickHousePartitionSuggestionBase
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -23,4 +23,15 @@ class ClickHousePartitionMergeSuggestionMixin(ClickHousePartitionSuggestionBase)
         self, strategy: "PartitionByClause", plan: object
     ) -> PartitionMergeSuggestion:
         """ClickHouse has no COALESCE / MERGE PARTITION, so partitions cannot be merged."""
-        return PartitionMergeSuggestion(False)
+        requested = ("strategy",)
+        reasons = {
+            "strategy": (
+                "ClickHouse has no COALESCE / MERGE PARTITION verb; "
+                "the strategy word is not consulted"
+            )
+        }
+        return PartitionMergeSuggestion(
+            False,
+            reason="ClickHouse has no COALESCE / MERGE PARTITION verb",
+            property_reports=partition_property_reports(requested, (), reasons),
+        )

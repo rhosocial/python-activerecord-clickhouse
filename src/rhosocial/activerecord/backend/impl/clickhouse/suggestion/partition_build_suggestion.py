@@ -9,7 +9,7 @@ is a ``ClickHouseTableStorageOption``; otherwise the mechanism is declined
 
 from typing import TYPE_CHECKING
 
-from ....suggestion import PartitionBuildSuggestion
+from ....suggestion import PartitionBuildSuggestion, partition_property_reports
 from ..expression import ClickHouseStorageOptionKind, ClickHouseTableStorageOption
 from ._common import ClickHousePartitionSuggestionBase
 
@@ -27,11 +27,31 @@ class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase)
     ) -> PartitionBuildSuggestion:
         """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
         expressions = self._suggestion_expressions(plan)
+        requested = ("strategy", "keys", "definitions")
+        honoured = []
+        reasons = {}
+        if strategy is not None:
+            honoured.append("strategy")
+        else:
+            reasons["strategy"] = "no partition strategy was supplied"
+        if expressions is not None:
+            honoured.append("keys")
+        else:
+            reasons["keys"] = "the plan carries no partition-key expression nodes"
+        reasons["definitions"] = (
+            "ClickHouse declares partitioning inline by expression; "
+            "boundary definitions are not consumed"
+        )
+        property_reports = partition_property_reports(requested, honoured, reasons)
         if not expressions:
-            return PartitionBuildSuggestion(False)
+            return PartitionBuildSuggestion(
+                False,
+                reason="the plan carries no usable PARTITION BY expression nodes",
+                property_reports=property_reports,
+            )
         clause = ClickHouseTableStorageOption(
             self,
             ClickHouseStorageOptionKind.PARTITION_BY,
             value=expressions,
         )
-        return PartitionBuildSuggestion((clause,))
+        return PartitionBuildSuggestion((clause,), property_reports=property_reports)

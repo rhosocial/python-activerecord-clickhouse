@@ -8,7 +8,7 @@ declaration in ClickHouse, so the mechanism is declined unconditionally
 
 from typing import TYPE_CHECKING
 
-from ....suggestion import PartitionTableAlterSuggestion
+from ....suggestion import PartitionTableAlterSuggestion, partition_property_reports
 from ._common import ClickHousePartitionSuggestionBase
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -24,4 +24,17 @@ class ClickHousePartitionTableAlterSuggestionMixin(ClickHousePartitionSuggestion
         self, strategy: "PartitionByClause", plan: object
     ) -> PartitionTableAlterSuggestion:
         """There is no single ALTER verb to add/remove/reorganise partitioning."""
-        return PartitionTableAlterSuggestion(False)
+        requested = ("table", "strategy")
+        reasons = {
+            "table": "no ALTER verb can change partitioning; the table must be rebuilt",
+            "strategy": "ClickHouse has no per-strategy ALTER for partitioning",
+        }
+        return PartitionTableAlterSuggestion(
+            False,
+            alternatives=("REBUILD",),
+            reason=(
+                "ClickHouse has no single ALTER verb to add, remove or reorganise "
+                "a partition declaration; rebuild the table instead"
+            ),
+            property_reports=partition_property_reports(requested, (), reasons),
+        )
