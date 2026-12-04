@@ -13,82 +13,73 @@ partition scheme change). Shared plan-reading helpers and their common base
 live in ``_common.py``.
 """
 
-from .olap_common import (
-    OLAPAdvice,
-    OLAPAdviceAction,
-    OLAPAdviceRequest,
-    OLAP_SUGGESTION_TARGETS,
-    suggest_olap,
+from ._common import ClickHousePartitionSuggestionBase
+from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
+from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
+from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
+from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
+from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
+from .dml_returning_suggestion import ClickHouseDMLReturningSuggestionMixin
+from .function_suggestion import ClickHouseFunctionSuggestionMixin
+from .general_suggestions import (
+    ClickHouseCreateTableLayoutSuggestionMixin,
+    ClickHouseStringConcatenationSuggestionMixin,
 )
-
-from .olap_partition_order_suggestion import (
-    ClickHouseOLAPPartitionOrderSuggestionMixin,
-    ClickHouseOLAPPartitionOrderSuggestionSupport,
-)
-
-from .olap_mutation_cost_suggestion import (
-    ClickHouseOLAPMutationCostSuggestionMixin,
-    ClickHouseOLAPMutationCostSuggestionSupport,
-)
-
-from .olap_null_cardinality_suggestion import (
-    ClickHouseOLAPNullCardinalitySuggestionMixin,
-    ClickHouseOLAPNullCardinalitySuggestionSupport,
-)
-
-from .olap_settings_suggestion import (
-    ClickHouseOLAPSettingsSuggestionMixin,
-    ClickHouseOLAPSettingsSuggestionSupport,
-)
-
+from .generated_key_suggestion import ClickHouseGeneratedKeySuggestionMixin
 from .olap_batch_insert_suggestion import (
     ClickHouseOLAPBatchInsertSuggestionMixin,
     ClickHouseOLAPBatchInsertSuggestionSupport,
 )
-
-from .olap_final_consistency_suggestion import (
-    ClickHouseOLAPFinalConsistencySuggestionMixin,
-    ClickHouseOLAPFinalConsistencySuggestionSupport,
+from .olap_common import (
+    OLAP_SUGGESTION_TARGETS,
+    OLAPAdvice,
+    OLAPAdviceAction,
+    OLAPAdviceRequest,
+    suggest_olap,
 )
-
 from .olap_fail_fast_suggestion import (
     ClickHouseOLAPFailFastSuggestionMixin,
     ClickHouseOLAPFailFastSuggestionSupport,
 )
-
+from .olap_final_consistency_suggestion import (
+    ClickHouseOLAPFinalConsistencySuggestionMixin,
+    ClickHouseOLAPFinalConsistencySuggestionSupport,
+)
 from .olap_materialized_view_suggestion import (
     ClickHouseOLAPMaterializedViewSuggestionMixin,
     ClickHouseOLAPMaterializedViewSuggestionSupport,
 )
-from ._common import ClickHousePartitionSuggestionBase
-from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
-from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
-from .specific_data_type_suggestion import ClickHouseSpecificDataTypeSuggestionMixin
-from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
-from .specific_column_type_suggestion import ClickHouseSpecificColumnTypeSuggestionMixin
-from .function_suggestion import ClickHouseFunctionSuggestionMixin
-from .substitute_type_suggestion import ClickHouseSubstituteTypeSuggestionMixin
-from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
-from .specific_data_adapter_suggestion import ClickHouseSpecificDataAdapterSuggestionMixin
-from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
-from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeSuggestionMixin
-from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
-from .table_index_change_suggestion import ClickHouseTableIndexChangeSuggestionMixin
-from .generated_value_suggestion import ClickHouseGeneratedValueSuggestionMixin
-from .generated_key_suggestion import ClickHouseGeneratedKeySuggestionMixin
-from .dml_returning_suggestion import ClickHouseDMLReturningSuggestionMixin
-from .general_suggestions import (
-    ClickHouseCreateTableLayoutSuggestionMixin,
-    ClickHouseStringConcatenationSuggestionMixin,
+from .olap_mutation_cost_suggestion import (
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionSupport,
+)
+from .olap_null_cardinality_suggestion import (
+    ClickHouseOLAPNullCardinalitySuggestionMixin,
+    ClickHouseOLAPNullCardinalitySuggestionSupport,
+)
+from .olap_partition_order_suggestion import (
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHouseOLAPPartitionOrderSuggestionSupport,
+)
+from .olap_settings_suggestion import (
+    ClickHouseOLAPSettingsSuggestionMixin,
+    ClickHouseOLAPSettingsSuggestionSupport,
 )
 from .partition_add_suggestion import ClickHousePartitionAddSuggestionMixin
 from .partition_build_suggestion import ClickHousePartitionBuildSuggestionMixin
 from .partition_drop_suggestion import ClickHousePartitionDropSuggestionMixin
 from .partition_merge_suggestion import ClickHousePartitionMergeSuggestionMixin
 from .partition_retention_suggestion import ClickHousePartitionRetentionSuggestionMixin
+from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeSuggestionMixin
 from .partition_split_suggestion import ClickHousePartitionSplitSuggestionMixin
 from .partition_table_alter_suggestion import ClickHousePartitionTableAlterSuggestionMixin
 from .partition_table_drop_suggestion import ClickHousePartitionTableDropSuggestionMixin
+from .specific_column_type_suggestion import ClickHouseSpecificColumnTypeSuggestionMixin
+from .specific_data_adapter_suggestion import ClickHouseSpecificDataAdapterSuggestionMixin
+from .specific_data_type_suggestion import ClickHouseSpecificDataTypeSuggestionMixin
+from .substitute_type_suggestion import ClickHouseSubstituteTypeSuggestionMixin
+from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
+from .table_index_change_suggestion import ClickHouseTableIndexChangeSuggestionMixin
 
 __all__ = [
     "ClickHousePartitionSuggestionBase",
@@ -105,7 +96,6 @@ __all__ = [
     "ClickHousePartitionSchemeChangeSuggestionMixin",
     "ClickHouseTableConstraintChangeSuggestionMixin",
     "ClickHouseTableIndexChangeSuggestionMixin",
-    "ClickHouseGeneratedValueSuggestionMixin",
     "ClickHouseGeneratedKeySuggestionMixin",
     "ClickHouseDMLReturningSuggestionMixin",
     "ClickHouseCreateTableLayoutSuggestionMixin",
@@ -139,5 +129,4 @@ __all__ = [
     "OLAPAdviceRequest",
     "OLAP_SUGGESTION_TARGETS",
     "suggest_olap",
-
 ]

@@ -13,7 +13,6 @@ destroys data or leaves it outside the table.
 import re
 
 import pytest
-
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 from rhosocial.activerecord.backend.expression.column_types.column import Column
@@ -29,11 +28,22 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     ColumnDefinition,
     TableCheckConstraint,
     TableConstraint,
-)
-from rhosocial.activerecord.backend.expression.types import IntegerType
-from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     TableUniqueConstraint,
 )
+from rhosocial.activerecord.backend.expression.types import IntegerType
+from rhosocial.activerecord.backend.suggestion.definitions import (
+    ColumnReorderSuggestion,
+    PartitionSchemeChangeSuggestion,
+    TableConstraintChangeSuggestion,
+    TableIndexChangeSuggestion,
+)
+from rhosocial.activerecord.backend.suggestion.protocols import (
+    ColumnReorderSuggestionSupport,
+    PartitionSchemeChangeSuggestionSupport,
+    TableConstraintChangeSuggestionSupport,
+    TableIndexChangeSuggestionSupport,
+)
+
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseAddIndexStatement,
@@ -54,18 +64,6 @@ from rhosocial.activerecord.backend.impl.clickhouse.suggestion import (
     ClickHousePartitionSchemeChangeSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
-)
-from rhosocial.activerecord.backend.suggestion.definitions import (
-    ColumnReorderSuggestion,
-    PartitionSchemeChangeSuggestion,
-    TableConstraintChangeSuggestion,
-    TableIndexChangeSuggestion,
-)
-from rhosocial.activerecord.backend.suggestion.protocols import (
-    ColumnReorderSuggestionSupport,
-    PartitionSchemeChangeSuggestionSupport,
-    TableConstraintChangeSuggestionSupport,
-    TableIndexChangeSuggestionSupport,
 )
 
 
@@ -102,6 +100,38 @@ def _sql(operations):
     return [expr.to_sql()[0] for expr in operations]
 
 
+#: The point fields each change-point refusal reports on. A refusal names only
+#: the live declaration fields the point actually reads; frozen projections
+#: and other context are not invented as requested properties.
+REQUESTED_PROPERTIES = {
+    "column_reorder": ("table_name", "old_fields", "new_fields"),
+    "table_constraint_change": (
+        "table_name",
+        "old_constraint_declarations",
+        "new_constraint_declarations",
+    ),
+    "table_index_change": ("table_name", "old_index_declarations", "new_index_declarations"),
+    "partition_scheme_change": (
+        "table_name",
+        "old_partition_declaration",
+        "new_partition_declaration",
+    ),
+}
+
+
+def _assert_refusal_report(answer, point_type, table_name):
+    """A refusal keeps its point's context and explains every missed property."""
+    assert answer.operations is False
+    assert answer.reason
+    assert answer.alternatives
+    assert answer.table_name == table_name
+    names = [report.name for report in answer.property_reports]
+    assert names == list(REQUESTED_PROPERTIES[point_type])
+    for report in answer.property_reports:
+        if not report.honoured:
+            assert report.reason
+
+
 # -- Column reorder ---------------------------------------------------------
 
 
@@ -126,11 +156,11 @@ class TestColumnReorder:
         MODIFY COLUMN action refuses the same modifier rather than guess at
         ClickHouse's separate full-type repositioning production.
         """
+        from rhosocial.activerecord.backend.expression.objects import Table
+
         from rhosocial.activerecord.backend.impl.clickhouse.expression import (
             ClickHouseAddColumnAction,
         )
-
-        from rhosocial.activerecord.backend.expression.objects import Table
 
         column = ColumnDefinition(dialect, "age", IntegerType(dialect))
         add = ClickHouseAddColumnAction(dialect, column, after="name")
@@ -145,6 +175,19 @@ class TestColumnReorder:
             ColumnReorderSuggestion(table_name="events", reordered_columns=("a", "b"))
         )
         assert not isinstance(answer.operations, tuple)
+
+    def test_refusal_keeps_the_point_and_reports_its_properties(self, dialect):
+        point = ColumnReorderSuggestion(
+            table_name="events",
+            old_order=("id", "ts", "url"),
+            new_order=("id", "url", "ts"),
+            reordered_columns=("ts", "url"),
+        )
+        answer = dialect.suggest_column_reorder(point)
+        _assert_refusal_report(answer, "column_reorder", "events")
+        assert answer.old_order == point.old_order
+        assert answer.new_order == point.new_order
+        assert answer.reordered_columns == point.reordered_columns
 
 
 # -- Table constraint change ------------------------------------------------
@@ -227,10 +270,31 @@ class TestTableConstraintChange:
         assert answer.operations is False
 
     def test_missing_table_is_declined(self, dialect):
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(old_constraints=(), new_constraints=(_check(dialect),))
+        point = TableConstraintChangeSuggestion(
+            old_constraints=(), new_constraints=(_check(dialect),)
         )
+        answer = dialect.suggest_table_constraint_change(point)
         assert answer.operations is False
+        _assert_refusal_report(answer, "table_constraint_change", "")
+        assert answer.old_constraints == point.old_constraints
+
+    def test_non_check_refusal_reports_the_live_declarations(self, dialect):
+        unique = TableConstraint(dialect, branch=TableUniqueConstraint(dialect, ["a"]), name="uq")
+        point = TableConstraintChangeSuggestion(
+            table_name="events",
+            old_constraints=(),
+            new_constraints=(unique,),
+            old_constraint_declarations=(),
+            new_constraint_declarations=(unique,),
+        )
+        answer = dialect.suggest_table_constraint_change(point)
+        _assert_refusal_report(answer, "table_constraint_change", "events")
+        assert [report.name for report in answer.property_reports] == [
+            "table_name",
+            "old_constraint_declarations",
+            "new_constraint_declarations",
+        ]
+        assert answer.new_constraint_declarations == (unique,)
 
     def test_evidence_add_drop_exist_and_modify_does_not(self, dialect):
         assert dialect.supports_add_constraint() is True
@@ -243,8 +307,11 @@ class TestTableConstraintChange:
 
 def _index(dialect, name="idx", columns=None, type="minmax", granularity=4, **kwargs):
     index = ClickHouseIndexDefinition(
-        dialect, name, columns if columns is not None else ["val"],
-        type=type, granularity=granularity,
+        dialect,
+        name,
+        columns if columns is not None else ["val"],
+        type=type,
+        granularity=granularity,
     )
     # The inline ClickHouse definition does not declare core's statement flags
     # in its own constructor; they arrive on the declaration from the model
@@ -336,14 +403,11 @@ class TestTableIndexChange:
         operations = answer.operations
         assert isinstance(operations, tuple)
         assert _sql(operations) == [
-            "ALTER TABLE `events` ADD INDEX IF NOT EXISTS `idx` `val` "
-            "TYPE minmax GRANULARITY 4"
+            "ALTER TABLE `events` ADD INDEX IF NOT EXISTS `idx` `val` " "TYPE minmax GRANULARITY 4"
         ]
 
     @pytest.mark.parametrize("declaration", ["frozen-only", "unique", "no-type"])
-    def test_unexpressible_add_is_declined_without_a_partial_chain(
-        self, dialect, declaration
-    ):
+    def test_unexpressible_add_is_declined_without_a_partial_chain(self, dialect, declaration):
         if declaration == "frozen-only":
             decls = ()  # a frozen projection carries no body to rebuild
         elif declaration == "unique":
@@ -385,6 +449,19 @@ class TestTableIndexChange:
             )
         )
         assert answer.operations is False
+        _assert_refusal_report(answer, "table_index_change", "")
+
+    def test_unexpressible_add_reports_the_live_declarations(self, dialect):
+        point = TableIndexChangeSuggestion(
+            table_name="events",
+            old_indexes=(_frozen("old"),),
+            new_indexes=(_frozen("idx"),),
+        )
+        answer = dialect.suggest_table_index_change(point)
+        _assert_refusal_report(answer, "table_index_change", "events")
+        assert answer.old_indexes == point.old_indexes
+        assert answer.new_indexes == point.new_indexes
+        assert not answer.new_index_declarations
 
     def test_unnamed_index_is_declined(self, dialect):
         answer = dialect.suggest_table_index_change(
@@ -439,8 +516,13 @@ class TestTableIndexChange:
             assert not any(
                 verb in upper
                 for verb in (
-                    "DROP TABLE", "DROP SCHEMA", "DROP DATABASE",
-                    "REPLACE PARTITION", "MOVE PARTITION", "DELETE FROM", "INSERT INTO",
+                    "DROP TABLE",
+                    "DROP SCHEMA",
+                    "DROP DATABASE",
+                    "REPLACE PARTITION",
+                    "MOVE PARTITION",
+                    "DELETE FROM",
+                    "INSERT INTO",
                 )
             ), sql
 
@@ -457,9 +539,7 @@ class TestTableIndexChange:
         assert index.to_sql()[0] == "INDEX `idx` (`a`) TYPE minmax GRANULARITY 4"
         with pytest.raises(UnsupportedFeatureError, match="ALTER TABLE ADD INDEX"):
             AddIndexAction(dialect, index).to_sql()
-        assert _index(dialect).to_sql()[0] == (
-            "INDEX `idx` (`val`) TYPE minmax GRANULARITY 4"
-        )
+        assert _index(dialect).to_sql()[0] == ("INDEX `idx` (`val`) TYPE minmax GRANULARITY 4")
 
 
 # -- Partition scheme change ------------------------------------------------
@@ -471,11 +551,15 @@ def _scheme(old, new, table="visits"):
 
 class TestPartitionSchemeChange:
     def test_bare_declaration_change_is_declined(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
-        )
+        point = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
+        answer = dialect.suggest_partition_scheme_change(point)
         assert answer.operations is False
         assert answer.state == "unaddressable"
+        _assert_refusal_report(answer, "partition_scheme_change", "visits")
+        assert answer.old_partition == point.old_partition
+        assert answer.new_partition == point.new_partition
+        assert not answer.old_partition_declaration
+        assert not answer.new_partition_declaration
 
     def test_no_change_has_no_answer(self, dialect):
         declaration = {"key": "toYYYYMM(ts)"}

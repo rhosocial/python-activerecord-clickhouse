@@ -16,9 +16,52 @@ and the honest tri-state answer is ``False`` (explicitly unaddressable), not
 ``None`` (no action needed). Never SQL text, never an invented node.
 """
 
-from ....suggestion.definitions import ColumnReorderSuggestion
+from dataclasses import replace
+
+from ....suggestion.definitions import (
+    ColumnReorderSuggestion,
+    suggestion_property_reports,
+)
 
 __all__ = ["ClickHouseColumnReorderSuggestionMixin"]
+
+#: The point fields this refusal actually reads. A column name order alone is
+#: not enough to rebuild the change; the live declarations are what a backend
+#: would need to act on.
+_REQUESTED = ("table_name", "old_fields", "new_fields")
+
+_REASON = (
+    "ClickHouse has no ALTER action that repositions an existing column by "
+    "name; ADD COLUMN ... AFTER/FIRST positions only a new column."
+)
+
+_ALTERNATIVES = ("re-create the table with the columns in the desired order and copy its rows",)
+
+
+def _refusal(point: ColumnReorderSuggestion) -> ColumnReorderSuggestion:
+    """Keep the point's context and explain why the change cannot be emitted."""
+    honoured = []
+    reasons = {}
+    if isinstance(point.table_name, str) and point.table_name.strip():
+        honoured.append("table_name")
+    else:
+        reasons["table_name"] = "no table name is supplied"
+    if point.old_fields:
+        honoured.append("old_fields")
+    else:
+        reasons["old_fields"] = "the point carries no live old column declarations"
+    if point.new_fields:
+        honoured.append("new_fields")
+    else:
+        reasons["new_fields"] = "the point carries no live new column declarations"
+    reports = suggestion_property_reports(_REQUESTED, honoured, reasons)
+    return replace(
+        point,
+        operations=False,
+        alternatives=_ALTERNATIVES,
+        reason=_REASON,
+        property_reports=reports,
+    )
 
 
 class ClickHouseColumnReorderSuggestionMixin:
@@ -30,8 +73,6 @@ class ClickHouseColumnReorderSuggestionMixin:
     presence of ``suggest_column_reorder`` is all the consumer checks.
     """
 
-    def suggest_column_reorder(
-        self, point: ColumnReorderSuggestion
-    ) -> ColumnReorderSuggestion:
+    def suggest_column_reorder(self, point: ColumnReorderSuggestion) -> ColumnReorderSuggestion:
         """Return ``False`` -- the point has no ClickHouse-addressable action."""
-        return ColumnReorderSuggestion(operations=False)
+        return _refusal(point)

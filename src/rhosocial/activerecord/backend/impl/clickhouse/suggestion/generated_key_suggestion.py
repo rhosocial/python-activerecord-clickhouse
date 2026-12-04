@@ -45,14 +45,11 @@ __all__ = ["ClickHouseGeneratedKeySuggestionMixin"]
 class ClickHouseGeneratedKeySuggestionMixin:
     """ClickHouse's answer for a requested generated-key declaration."""
 
-    def suggest_generated_key(
-        self, request: GeneratedKeyRequest
-    ) -> GeneratedKeySuggestion:
+    def suggest_generated_key(self, request: GeneratedKeyRequest) -> GeneratedKeySuggestion:
         """Answer that the key is client-supplied, or refuse the preference.
 
-        ``ANY`` returns the same decision as :meth:`suggest_generated_value`:
-        the storage type itself carries the client-generated id
-        (``EMBED_IN_TYPE``), with no clause. The type is the widened one the
+        ``ANY`` reports that the storage type itself carries the client-generated
+        id (``EMBED_IN_TYPE``), with no clause. The type is the widened one the
         create-table projection renders, not the narrower declared type. An
         explicit server-side preference is refused with ``CLIENT`` as the only
         alternative -- it is never silently replaced by another mechanism.

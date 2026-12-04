@@ -25,6 +25,8 @@ Every follow-up therefore reports ``consistency=NONE`` instead of
 ``SAME_TRANSACTION``, including the DELETE pre-read.
 """
 
+from typing import Any, Dict, Optional, Tuple
+
 from ....suggestion import (
     DMLOperation,
     DMLReturningRequest,
@@ -40,34 +42,89 @@ from ....suggestion import (
     ReturningValueType,
     follow_up_read,
 )
+from ....suggestion.definitions import suggestion_property_reports
 
 __all__ = ["ClickHouseDMLReturningSuggestionMixin"]
 
-
-#: A view is refused outright: ClickHouse has no writable views.
-_NOT_WRITABLE = DMLReturningSuggestion(
-    writable=False,
-    mechanism=ReturningMechanism.NONE,
-    result=ReturningResult.NONE,
-    columns=ReturningColumns.NONE,
-    value_type=ReturningValueType.NONE,
-    scope=ReturningScope.NONE,
-    consistency=ReturningConsistency.NONE,
-)
-
-#: A table without a usable key: writable, but no way to read the row back.
-_NO_MECHANISM = DMLReturningSuggestion(
-    writable=True,
-    mechanism=ReturningMechanism.NONE,
-    result=ReturningResult.NONE,
-    columns=ReturningColumns.NONE,
-    value_type=ReturningValueType.NONE,
-    scope=ReturningScope.NONE,
-    consistency=ReturningConsistency.NONE,
+#: The six attributes every request carries. A report names each one, so a
+#: caller can tell which request fact an absent mechanism could not honour.
+_REQUESTED = (
+    "object_kind",
+    "primary_key",
+    "natural_key",
+    "caller_key",
+    "bulk",
+    "operation",
 )
 
 
-def _last_insert_id_plan(bulk: bool) -> DMLReturningSuggestion:
+def _request_reports(
+    request: DMLReturningRequest,
+    *,
+    honoured: Tuple[str, ...] = _REQUESTED,
+    reasons: Optional[Dict[str, str]] = None,
+) -> Tuple[Any, ...]:
+    """Build one report per request attribute, in request order."""
+    return suggestion_property_reports(_REQUESTED, honoured, reasons)
+
+
+def _not_writable(request: DMLReturningRequest) -> DMLReturningSuggestion:
+    """A view is refused outright: ClickHouse has no writable views."""
+    honoured = tuple(name for name in _REQUESTED if name != "object_kind")
+    reports = _request_reports(
+        request,
+        honoured=honoured,
+        reasons={"object_kind": "a view is not writable in ClickHouse"},
+    )
+    return DMLReturningSuggestion(
+        writable=False,
+        mechanism=ReturningMechanism.NONE,
+        result=ReturningResult.NONE,
+        columns=ReturningColumns.NONE,
+        value_type=ReturningValueType.NONE,
+        scope=ReturningScope.NONE,
+        consistency=ReturningConsistency.NONE,
+        alternatives=("write the row to a MergeTree table instead of a view",),
+        reason="ClickHouse has no writable views; an INSERT must target a table.",
+        property_reports=reports,
+    )
+
+
+def _no_mechanism(request: DMLReturningRequest) -> DMLReturningSuggestion:
+    """A table without a usable key: writable, but no way to read the row back."""
+    if request.primary_key is None:
+        primary_key_reason = "the insert supplies no primary key"
+    else:
+        primary_key_reason = (
+            "the primary key is not a single integer key the backend generates, "
+            "so last_insert_id cannot stand for it"
+        )
+    reports = _request_reports(
+        request,
+        honoured=tuple(name for name in _REQUESTED if name != "primary_key"),
+        reasons={"primary_key": primary_key_reason},
+    )
+    return DMLReturningSuggestion(
+        writable=True,
+        mechanism=ReturningMechanism.NONE,
+        result=ReturningResult.NONE,
+        columns=ReturningColumns.NONE,
+        value_type=ReturningValueType.NONE,
+        scope=ReturningScope.NONE,
+        consistency=ReturningConsistency.NONE,
+        alternatives=(
+            "declare a natural key or supply the primary key and read the row "
+            "back with a follow-up query",
+        ),
+        reason=(
+            "ClickHouse has no RETURNING clause and this insert supplies no key "
+            "the row can be read back by."
+        ),
+        property_reports=reports,
+    )
+
+
+def _last_insert_id_plan(request: DMLReturningRequest) -> DMLReturningSuggestion:
     """The injected snowflake id, reported as ``last_insert_id``."""
     return DMLReturningSuggestion(
         writable=True,
@@ -75,15 +132,26 @@ def _last_insert_id_plan(bulk: bool) -> DMLReturningSuggestion:
         result=ReturningResult.SCALAR,
         columns=ReturningColumns.PRIMARY_KEY_ONLY,
         value_type=ReturningValueType.INTEGER,
-        scope=ReturningScope.FIRST_OF_BATCH if bulk else ReturningScope.SINGLE,
+        scope=ReturningScope.FIRST_OF_BATCH if request.bulk else ReturningScope.SINGLE,
         consistency=ReturningConsistency.NONE,
+        property_reports=_request_reports(request),
     )
 
 
 def _follow_up_plan(
-    key_source: FollowUpKeySource, *, timing: FollowUpTiming
+    request: DMLReturningRequest,
+    key_source: FollowUpKeySource,
+    *,
+    timing: FollowUpTiming,
 ) -> DMLReturningSuggestion:
     """A single-row re-read; best effort, since ClickHouse has no transaction."""
+    honoured = list(_REQUESTED)
+    reasons = {}
+    if request.bulk:
+        honoured.remove("bulk")
+        reasons["bulk"] = (
+            "a follow-up read fetches one row; a bulk write is read back one row at a time"
+        )
     return DMLReturningSuggestion(
         writable=True,
         mechanism=ReturningMechanism.FOLLOW_UP,
@@ -93,6 +161,7 @@ def _follow_up_plan(
         scope=ReturningScope.SINGLE,
         consistency=ReturningConsistency.NONE,
         follow_up=follow_up_read(key_source, timing=timing, consistency=ReturningConsistency.NONE),
+        property_reports=_request_reports(request, honoured=tuple(honoured), reasons=reasons),
     )
 
 
@@ -117,22 +186,24 @@ class ClickHouseDMLReturningSuggestionMixin:
         and an UPDATE reads after the write while a DELETE pre-reads before it.
         """
         if request.object_kind is ObjectKind.VIEW:
-            return _NOT_WRITABLE
+            return _not_writable(request)
 
         if request.operation is DMLOperation.INSERT:
             if _has_single_generated_integer_key(request):
-                return _last_insert_id_plan(request.bulk)
+                return _last_insert_id_plan(request)
             if request.caller_key:
                 return _follow_up_plan(
+                    request,
                     FollowUpKeySource.PRIMARY_KEY,
                     timing=FollowUpTiming.AFTER_WRITE,
                 )
             if request.natural_key:
                 return _follow_up_plan(
+                    request,
                     FollowUpKeySource.NATURAL_KEY,
                     timing=FollowUpTiming.AFTER_WRITE,
                 )
-            return _NO_MECHANISM
+            return _no_mechanism(request)
 
         if request.operation is DMLOperation.UPDATE:
             key_source = (
@@ -140,7 +211,7 @@ class ClickHouseDMLReturningSuggestionMixin:
                 if request.caller_key
                 else FollowUpKeySource.WRITE_PREDICATE
             )
-            return _follow_up_plan(key_source, timing=FollowUpTiming.AFTER_WRITE)
+            return _follow_up_plan(request, key_source, timing=FollowUpTiming.AFTER_WRITE)
 
         # DELETE: the row is gone once the mutation lands, so the read precedes it.
         key_source = (
@@ -148,4 +219,4 @@ class ClickHouseDMLReturningSuggestionMixin:
             if request.caller_key
             else FollowUpKeySource.WRITE_PREDICATE
         )
-        return _follow_up_plan(key_source, timing=FollowUpTiming.BEFORE_WRITE)
+        return _follow_up_plan(request, key_source, timing=FollowUpTiming.BEFORE_WRITE)

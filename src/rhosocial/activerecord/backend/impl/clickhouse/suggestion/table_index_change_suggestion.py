@@ -24,19 +24,27 @@ the only statements this point emits are the two skip-index metadata actions.
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from ....dialect.exceptions import UnsupportedFeatureError
 from ....expression.bases.bases import BaseExpression
 from ....expression.column_types.column import Column
 from ....expression.statements.ddl_table import IndexDefinition
-from ....suggestion.definitions import TableIndexChangeSuggestion
+from ....suggestion.definitions import (
+    TableIndexChangeSuggestion,
+    suggestion_property_reports,
+)
 from ..expression.statements.index import (
     ClickHouseAddIndexStatement,
     ClickHouseDropIndexStatement,
 )
 
 __all__ = ["ClickHouseTableIndexChangeSuggestionMixin"]
+
+#: The point fields this refusal actually reads. A skip index needs the live
+#: declaration to rebuild its body; the frozen projection carries a name only.
+_REQUESTED = ("table_name", "old_index_declarations", "new_index_declarations")
 
 
 #: Chains that would destroy or relocate table data are never emitted here.
@@ -87,6 +95,36 @@ def _live_declarations(value: Any) -> Tuple[IndexDefinition, ...]:
     return (value,) if isinstance(value, IndexDefinition) else ()
 
 
+def _refusal(
+    point: TableIndexChangeSuggestion,
+    reason: str,
+    alternatives: Tuple[str, ...],
+) -> TableIndexChangeSuggestion:
+    """Keep the point's context and explain why the change cannot be emitted."""
+    honoured = []
+    reasons = {}
+    if isinstance(point.table_name, str) and point.table_name.strip():
+        honoured.append("table_name")
+    else:
+        reasons["table_name"] = "no table name is supplied"
+    if point.old_index_declarations:
+        honoured.append("old_index_declarations")
+    else:
+        reasons["old_index_declarations"] = "the point carries no live old index declarations"
+    if point.new_index_declarations:
+        honoured.append("new_index_declarations")
+    else:
+        reasons["new_index_declarations"] = "the point carries no live new index declarations"
+    reports = suggestion_property_reports(_REQUESTED, honoured, reasons)
+    return replace(
+        point,
+        operations=False,
+        alternatives=alternatives,
+        reason=reason,
+        property_reports=reports,
+    )
+
+
 class ClickHouseTableIndexChangeSuggestionMixin:
     """Suggest real ADD/DROP INDEX statements for skip-index changes.
 
@@ -101,7 +139,11 @@ class ClickHouseTableIndexChangeSuggestionMixin:
         """Return a drop/add chain, ``None`` for no change, ``False`` otherwise."""
         table_name = point.table_name
         if not isinstance(table_name, str) or not table_name.strip():
-            return TableIndexChangeSuggestion(operations=False)
+            return _refusal(
+                point,
+                "ClickHouse alters indexes through a named table; the point names none.",
+                ("name the table explicitly",),
+            )
 
         old_items = _projections(point.old_indexes)
         new_items = _projections(point.new_indexes)
@@ -115,7 +157,15 @@ class ClickHouseTableIndexChangeSuggestionMixin:
                 name = _declared_name(item)
                 if name is None or name in target:
                     # Unnamed or duplicated: DROP INDEX <name> cannot be aimed.
-                    return TableIndexChangeSuggestion(operations=False)
+                    return _refusal(
+                        point,
+                        "a skip index cannot be addressed by DROP INDEX without a unique "
+                        "name; unnamed or duplicated declarations are refused.",
+                        (
+                            "give each index a unique name",
+                            "re-create the table with the index declarations",
+                        ),
+                    )
                 target[name] = item
 
         removed = [name for name in old_by_name if name not in new_by_name]
@@ -131,9 +181,17 @@ class ClickHouseTableIndexChangeSuggestionMixin:
         # Gate on the capability switches this backend actually answers, so a
         # caller who turns one off never receives a chain it cannot render.
         if (removed or modified) and not self.supports_drop_index():  # type: ignore[attr-defined]
-            return TableIndexChangeSuggestion(operations=False)
+            return _refusal(
+                point,
+                "this dialect reports that it cannot drop a skip index.",
+                ("re-create the table with the index declarations",),
+            )
         if (added or modified) and not self.supports_create_index():  # type: ignore[attr-defined]
-            return TableIndexChangeSuggestion(operations=False)
+            return _refusal(
+                point,
+                "this dialect reports that it cannot add a skip index.",
+                ("re-create the table with the index declarations",),
+            )
 
         new_declarations = {
             decl.name: decl
@@ -155,12 +213,27 @@ class ClickHouseTableIndexChangeSuggestionMixin:
         for name in added + modified:
             declaration = new_declarations.get(name)
             if declaration is None:
-                return TableIndexChangeSuggestion(operations=False)
+                return _refusal(
+                    point,
+                    "no live index declaration rebuilds the added skip index body.",
+                    (
+                        "supply the index as a live IndexDefinition declaration",
+                        "re-create the table with the index declarations",
+                    ),
+                )
             body = self._index_add_body(declaration)
             if body is None:
                 # Frozen projections and declarations the node cannot express
                 # (multiple columns, UNIQUE, no TYPE) are refused, not guessed.
-                return TableIndexChangeSuggestion(operations=False)
+                return _refusal(
+                    point,
+                    "the index declaration cannot be expressed by ClickHouse's ADD INDEX "
+                    "node (multiple columns, UNIQUE or a missing TYPE).",
+                    (
+                        "declare one column expression with a TYPE and no UNIQUE flag",
+                        "re-create the table with the index declarations",
+                    ),
+                )
             expression, index_type, granularity, if_not_exists = body
             operations.append(
                 ClickHouseAddIndexStatement(
@@ -181,9 +254,18 @@ class ClickHouseTableIndexChangeSuggestionMixin:
             try:
                 sql = operation.to_sql()[0].upper()
             except UnsupportedFeatureError:
-                return TableIndexChangeSuggestion(operations=False)
+                return _refusal(
+                    point,
+                    "the skip-index statement cannot be rendered by this dialect.",
+                    ("re-create the table with the index declarations",),
+                )
             if any(fragment in sql for fragment in _FORBIDDEN_SQL):
-                return TableIndexChangeSuggestion(operations=False)
+                return _refusal(
+                    point,
+                    "the rendered chain was refused because it contained a table- or "
+                    "data-changing statement.",
+                    ("re-create the table with the index declarations",),
+                )
 
         return TableIndexChangeSuggestion(operations=tuple(operations))
 

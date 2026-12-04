@@ -45,6 +45,15 @@ INTEGER_KEY = PrimaryKeyShape(columns=("id",), integer=True, database_generated=
 GENERATED_KEY = PrimaryKeyShape(columns=("id",), integer=True, database_generated=True)
 ALL_OPERATIONS = (DMLOperation.INSERT, DMLOperation.UPDATE, DMLOperation.DELETE)
 
+REQUEST_ATTRIBUTES = (
+    "object_kind",
+    "primary_key",
+    "natural_key",
+    "caller_key",
+    "bulk",
+    "operation",
+)
+
 
 @pytest.fixture
 def dialect():
@@ -234,3 +243,55 @@ def test_follow_up_recipe_is_present_exactly_for_follow_up(
     )
     has_recipe = suggestion.mechanism is ReturningMechanism.FOLLOW_UP
     assert (suggestion.follow_up is not None) is has_recipe
+
+
+@pytest.mark.parametrize(
+    "request_kwargs",
+    [
+        {"primary_key": GENERATED_KEY},
+        {"caller_key": True},
+        {"natural_key": True},
+        {"operation": DMLOperation.UPDATE},
+        {"operation": DMLOperation.DELETE},
+    ],
+    ids=["generated-key", "caller-key", "natural-key", "update", "delete"],
+)
+def test_every_return_reports_all_six_request_attributes(dialect, request_kwargs):
+    suggestion = dialect.suggest_dml_returning(_request(**request_kwargs))
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
+    assert suggestion.state == "valued"
+
+
+def test_an_absent_mechanism_explains_itself(dialect):
+    suggestion = dialect.suggest_dml_returning(_request(primary_key=None))
+    assert suggestion.mechanism is ReturningMechanism.NONE
+    assert suggestion.state == "absent"
+    assert suggestion.reason
+    assert suggestion.alternatives
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
+    primary_key = next(
+        report for report in suggestion.property_reports if report.name == "primary_key"
+    )
+    assert primary_key.honoured is False
+    assert primary_key.reason
+
+
+def test_a_view_refusal_explains_itself(dialect):
+    suggestion = dialect.suggest_dml_returning(_request(object_kind=ObjectKind.VIEW))
+    assert suggestion.mechanism is ReturningMechanism.NONE
+    assert suggestion.state == "absent"
+    assert suggestion.reason
+    assert suggestion.alternatives
+    assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
+    object_kind = next(
+        report for report in suggestion.property_reports if report.name == "object_kind"
+    )
+    assert object_kind.honoured is False
+    assert object_kind.reason
+
+
+def test_a_bulk_follow_up_reports_the_scope_it_cannot_honour(dialect):
+    suggestion = dialect.suggest_dml_returning(_request(caller_key=True, bulk=True))
+    bulk = next(report for report in suggestion.property_reports if report.name == "bulk")
+    assert bulk.honoured is False
+    assert bulk.reason

@@ -109,9 +109,9 @@ from .mixins import (
     ClickHouseJSONFunctionMixin,
     ClickHouseLiteralValueMixin,
     ClickHouseLoadXMLLMixin,
-    ClickHouseMicrosecondTimestampMixin,
     ClickHouseLockingMixin,
     ClickHouseMaintenanceMixin,
+    ClickHouseMicrosecondTimestampMixin,
     ClickHouseModifyColumnMixin,
     ClickHouseModifyConstraintMixin,
     ClickHouseNamespaceMixin,
@@ -144,10 +144,17 @@ from .show.dialect import ClickHouseShowDialectMixin
 from .suggestion import (
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
-    ClickHouseDMLReturningSuggestionMixin,
     ClickHouseDataTypeSuggestionsMixin,
-    ClickHouseGeneratedValueSuggestionMixin,
+    ClickHouseDMLReturningSuggestionMixin,
     ClickHouseGeneratedKeySuggestionMixin,
+    ClickHouseOLAPBatchInsertSuggestionMixin,
+    ClickHouseOLAPFailFastSuggestionMixin,
+    ClickHouseOLAPFinalConsistencySuggestionMixin,
+    ClickHouseOLAPMaterializedViewSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPNullCardinalitySuggestionMixin,
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHouseOLAPSettingsSuggestionMixin,
     ClickHousePartitionAddSuggestionMixin,
     ClickHousePartitionBuildSuggestionMixin,
     ClickHousePartitionDropSuggestionMixin,
@@ -160,15 +167,6 @@ from .suggestion import (
     ClickHouseStringConcatenationSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
-    ClickHouseOLAPPartitionOrderSuggestionMixin,
-    ClickHouseOLAPMutationCostSuggestionMixin,
-    ClickHouseOLAPNullCardinalitySuggestionMixin,
-    ClickHouseOLAPSettingsSuggestionMixin,
-    ClickHouseOLAPBatchInsertSuggestionMixin,
-    ClickHouseOLAPFinalConsistencySuggestionMixin,
-    ClickHouseOLAPFailFastSuggestionMixin,
-    ClickHouseOLAPMaterializedViewSuggestionMixin,
-
 )
 
 
@@ -187,18 +185,16 @@ class ClickHouseDialect(
     # the firebird/sqlite suggestion package layout). The four change-point
     # mixins answer the migration planner's column-reorder, constraint-change,
     # index-change and partition-scheme-change points. The layout mixin reads
-    # the same capability switches the table mixin answers further down, and
-    # the generated-value mixin reports that a snowflake id is carried by the
-    # plain integer column type (no server-side identity clause exists), the
-    # generated-key mixin answers the preference question with that same
-    # embedded-in-type decision (or refuses a server-side preference outright),
-    # and the DML-returning mixin reports the follow-up SELECT a keyed insert
-    # needs because the engine has neither RETURNING nor last_insert_id.
+    # the same capability switches the table mixin answers further down, the
+    # generated-key mixin reports that a snowflake id is carried by the plain
+    # integer column type (no server-side identity clause exists) and refuses a
+    # server-side preference outright, and the DML-returning mixin reports the
+    # follow-up SELECT a keyed insert needs because the engine has neither
+    # RETURNING nor last_insert_id.
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
     ClickHousePartitionSchemeChangeSuggestionMixin,
-    ClickHouseGeneratedValueSuggestionMixin,
     ClickHouseGeneratedKeySuggestionMixin,
     ClickHouseDMLReturningSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
@@ -442,6 +438,7 @@ class ClickHouseDialect(
     - Triggers, sequences, UPSERT / ON CONFLICT / INSERT IGNORE / REPLACE
     - FOR UPDATE row locking, LATERAL JOIN, MERGE, generated columns
     """
+
     #: This class is the composition skeleton; it aggregates statement kinds.
     __capability_kind__ = "container"
 
