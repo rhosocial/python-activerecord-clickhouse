@@ -32,11 +32,9 @@ from ....suggestion import (
     DMLReturningSuggestion,
     ObjectKind,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
 )
 from ....suggestion.definitions import suggestion_property_reports
 
@@ -77,9 +75,7 @@ def _not_writable(request: DMLReturningRequest) -> DMLReturningSuggestion:
         mechanism=ReturningMechanism.NONE,
         result=ReturningResult.NONE,
         columns=ReturningColumns.NONE,
-        value_type=ReturningValueType.NONE,
         scope=ReturningScope.NONE,
-        consistency=ReturningConsistency.NONE,
         alternatives=("write the row to a MergeTree table instead of a view",),
         reason="ClickHouse has no writable views; an INSERT must target a table.",
         property_reports=reports,
@@ -93,7 +89,7 @@ def _no_mechanism(request: DMLReturningRequest) -> DMLReturningSuggestion:
     else:
         primary_key_reason = (
             "the primary key is not a single integer key the backend generates, "
-            "so last_insert_id cannot stand for it"
+            "so a scalar identity answer cannot stand for it"
         )
     reports = _request_reports(
         request,
@@ -105,9 +101,7 @@ def _no_mechanism(request: DMLReturningRequest) -> DMLReturningSuggestion:
         mechanism=ReturningMechanism.NONE,
         result=ReturningResult.NONE,
         columns=ReturningColumns.NONE,
-        value_type=ReturningValueType.NONE,
         scope=ReturningScope.NONE,
-        consistency=ReturningConsistency.NONE,
         alternatives=(
             "declare a natural key or supply the primary key, then read the row "
             "back in a separate statement, accepting that no transaction or lock "
@@ -121,16 +115,14 @@ def _no_mechanism(request: DMLReturningRequest) -> DMLReturningSuggestion:
     )
 
 
-def _last_insert_id_plan(request: DMLReturningRequest) -> DMLReturningSuggestion:
+def _scalar_key_plan(request: DMLReturningRequest) -> DMLReturningSuggestion:
     """The injected snowflake id, reported as ``last_insert_id``."""
     return DMLReturningSuggestion(
         writable=True,
-        mechanism=ReturningMechanism.LAST_INSERT_ID,
+        mechanism=ReturningMechanism.IMMEDIATE,
         result=ReturningResult.SCALAR,
-        columns=ReturningColumns.PRIMARY_KEY_ONLY,
-        value_type=ReturningValueType.INTEGER,
-        scope=ReturningScope.FIRST_OF_BATCH if request.bulk else ReturningScope.SINGLE,
-        consistency=ReturningConsistency.NONE,
+        columns=ReturningColumns.KEY_ONLY,
+        scope=ReturningScope.BATCH_SCALAR if request.bulk else ReturningScope.SINGLE,
         # The backend injects consecutive snowflake ids and reports the first.
         batch_keys=BatchKeyLayout.FROM_FIRST if request.bulk else BatchKeyLayout.NONE,
         batch_key_step=1,
@@ -150,9 +142,7 @@ def _no_stable_read(
         mechanism=ReturningMechanism.NONE,
         result=ReturningResult.NONE,
         columns=ReturningColumns.NONE,
-        value_type=ReturningValueType.NONE,
         scope=ReturningScope.NONE,
-        consistency=ReturningConsistency.NONE,
         alternatives=alternatives,
         reason=reason,
         property_reports=_request_reports(request),
@@ -207,7 +197,9 @@ class ClickHouseDMLReturningSuggestionMixin:
     def suggest_dml_returning(self, request: DMLReturningRequest) -> DMLReturningSuggestion:
         """Choose between a generated identity and no read-back at all.
 
-        ``RETURNING`` never appears, and neither does ``FOLLOW_UP``: without a
+        Only the generated-key INSERT names a mechanism, and it is
+        ``IMMEDIATE`` with a scalar, key-only answer: the identity arrives with
+        the write statement itself. ``FOLLOW_UP`` never appears: without a
         transaction or a row lock the backend cannot tie a re-read to the row
         the write produced. A single database-generated integer key is injected
         into the INSERT payload and reported through ``last_insert_id``; a bulk
@@ -220,7 +212,7 @@ class ClickHouseDMLReturningSuggestionMixin:
 
         if request.operation is DMLOperation.INSERT:
             if _has_single_generated_integer_key(request):
-                return _last_insert_id_plan(request)
+                return _scalar_key_plan(request)
             if request.caller_key or request.natural_key:
                 return _no_stable_read(
                     request,

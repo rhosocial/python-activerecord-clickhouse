@@ -40,11 +40,12 @@ In multi-node deployments, different processes must be assigned different machin
 
 ClickHouse has no `RETURNING`, but this backend generates the `Int64` key itself
 and injects it into the INSERT payload. The dialect's `suggest_dml_returning`
-reports that route as `LAST_INSERT_ID` for a single, integer,
-database-generated key:
+reports that route as `mechanism=IMMEDIATE`, `result=SCALAR`,
+`columns=KEY_ONLY` for a single, integer, database-generated key — the driver
+reports the key through `last_insert_id`, so no follow-up query is needed:
 
 - a single-row `save()` → `scope=SINGLE`;
-- `bulk_create` → `scope=FIRST_OF_BATCH` — the backend generates a consecutive
+- `bulk_create` → `scope=BATCH_SCALAR` — the backend generates a consecutive
   run with step 1, so only the first id is reported; the write path assigns
   `first + j` under the model's contiguous-id policy.
 

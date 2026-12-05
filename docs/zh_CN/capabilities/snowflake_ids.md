@@ -40,10 +40,11 @@ user.save()
 
 ClickHouse 没有 `RETURNING`，但本后端自行生成 `Int64` 主键并把它注入 INSERT
 参数。方言的 `suggest_dml_returning` 对单列、整型、数据库生成的键报告
-`LAST_INSERT_ID`：
+`mechanism=IMMEDIATE`、`result=SCALAR`、`columns=KEY_ONLY`——驱动通过
+`last_insert_id` 交还该键，因此无需后续查询：
 
 - 单行 `save()` → `scope=SINGLE`；
-- `bulk_create` → `scope=FIRST_OF_BATCH` —— 后端按步长 1 一次生成连续的一段 id，因此只报告
+- `bulk_create` → `scope=BATCH_SCALAR` —— 后端按步长 1 一次生成连续的一段 id，因此只报告
   第一个；写路径仅在模型接受连续 ID 时按 `first + j` 回填。
 
 其他键形状的写入仍可执行，但应答为 `NONE`。ClickHouse 既没有多语句事务，也没有

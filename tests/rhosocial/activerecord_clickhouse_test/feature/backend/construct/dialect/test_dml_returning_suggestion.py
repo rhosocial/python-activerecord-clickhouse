@@ -22,11 +22,9 @@ from rhosocial.activerecord.backend.suggestion import (
     ObjectKind,
     PrimaryKeyShape,
     ReturningColumns,
-    ReturningConsistency,
     ReturningMechanism,
     ReturningResult,
     ReturningScope,
-    ReturningValueType,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
@@ -85,9 +83,7 @@ def _assert_no_mechanism(suggestion):
     assert suggestion.mechanism is ReturningMechanism.NONE
     assert suggestion.result is ReturningResult.NONE
     assert suggestion.columns is ReturningColumns.NONE
-    assert suggestion.value_type is ReturningValueType.NONE
     assert suggestion.scope is ReturningScope.NONE
-    assert suggestion.consistency is ReturningConsistency.NONE
     assert suggestion.follow_up is None
     assert suggestion.reason
     assert suggestion.alternatives
@@ -126,9 +122,7 @@ def test_view_is_never_writable(dialect, operation, natural_key, caller_key, bul
     assert suggestion.mechanism is ReturningMechanism.NONE
     assert suggestion.result is ReturningResult.NONE
     assert suggestion.columns is ReturningColumns.NONE
-    assert suggestion.value_type is ReturningValueType.NONE
     assert suggestion.scope is ReturningScope.NONE
-    assert suggestion.consistency is ReturningConsistency.NONE
     assert suggestion.follow_up is None
 
 
@@ -140,9 +134,7 @@ def test_insert_without_a_key_has_no_mechanism(dialect, bulk, primary_key):
     assert suggestion.mechanism is ReturningMechanism.NONE
     assert suggestion.result is ReturningResult.NONE
     assert suggestion.columns is ReturningColumns.NONE
-    assert suggestion.value_type is ReturningValueType.NONE
     assert suggestion.scope is ReturningScope.NONE
-    assert suggestion.consistency is ReturningConsistency.NONE
     assert suggestion.follow_up is None
 
 
@@ -164,16 +156,16 @@ def test_insert_with_a_key_is_writable_but_returns_none(dialect, bulk, natural_k
 
 
 @pytest.mark.parametrize("bulk", [False, True])
-def test_insert_generated_key_answers_through_last_insert_id(dialect, bulk):
+def test_insert_generated_key_answers_with_an_immediate_scalar(dialect, bulk):
     """ClickHouse generates the snowflake id and reports it as last_insert_id."""
     suggestion = dialect.suggest_dml_returning(_request(primary_key=GENERATED_KEY, bulk=bulk))
-    assert suggestion.mechanism is ReturningMechanism.LAST_INSERT_ID
+    assert suggestion.mechanism is ReturningMechanism.IMMEDIATE
+    assert suggestion.mechanism.is_immediate is True
     assert suggestion.result is ReturningResult.SCALAR
-    assert suggestion.columns is ReturningColumns.PRIMARY_KEY_ONLY
-    assert suggestion.value_type is ReturningValueType.INTEGER
-    assert suggestion.scope is (ReturningScope.FIRST_OF_BATCH if bulk else ReturningScope.SINGLE)
-    assert suggestion.consistency is ReturningConsistency.NONE
-    # last_insert_id is immediate: no follow-up recipe may ride along.
+    assert suggestion.columns is ReturningColumns.KEY_ONLY
+    assert suggestion.scope is (ReturningScope.BATCH_SCALAR if bulk else ReturningScope.SINGLE)
+    # The identity arrives with the write statement: no follow-up recipe may
+    # ride along.
     assert suggestion.follow_up is None
     assert suggestion.batch_keys is (BatchKeyLayout.FROM_FIRST if bulk else BatchKeyLayout.NONE)
     # The reported id is the first of a run that continues one id at a time.
