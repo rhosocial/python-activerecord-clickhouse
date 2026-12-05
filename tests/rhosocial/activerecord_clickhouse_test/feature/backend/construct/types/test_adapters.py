@@ -284,10 +284,11 @@ class TestTransactionMixin:
     def test_isolation_level_getter(self, tx_mixin):
         assert tx_mixin.isolation_level is None
 
-    def test_isolation_level_setter_valid(self, tx_mixin):
-        from rhosocial.activerecord.backend.transaction import IsolationLevel
-        tx_mixin.isolation_level = IsolationLevel.READ_COMMITTED
-        assert tx_mixin.isolation_level == IsolationLevel.READ_COMMITTED
+    def test_isolation_level_setter_accepts_none(self, tx_mixin):
+        # No IsolationLevel is accepted: ClickHouse has no transaction to use
+        # one, so clearing the level is the only valid assignment.
+        tx_mixin.isolation_level = None
+        assert tx_mixin.isolation_level is None
 
     def test_isolation_level_setter_invalid(self, tx_mixin):
         from rhosocial.activerecord.backend.transaction import IsolationLevelError

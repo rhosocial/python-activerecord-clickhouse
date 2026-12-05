@@ -24,16 +24,30 @@ class ClickHouseTransactionMixin:
 
     @isolation_level.setter
     def isolation_level(self, level: Optional[IsolationLevel]):
-        """Set transaction isolation level."""
+        """Set transaction isolation level.
+
+        ClickHouse has no ACID transactions (``transaction()`` is a no-op), so
+        no level can be requested: every ``IsolationLevel`` is refused by name
+        through the core validator. A value that is not an ``IsolationLevel``
+        keeps raising ``IsolationLevelError``.
+        """
+        from rhosocial.activerecord.backend.errors import UnsupportedIsolationLevelError
         from rhosocial.activerecord.backend.transaction import IsolationLevelError
 
         self.log(logging.DEBUG, f"Setting isolation level to {level}")
         if self.is_active:
             raise IsolationLevelError("Cannot change isolation level during active transaction")
 
-        if level is not None and level not in self._ISOLATION_LEVELS:
-            error_msg = f"Unsupported isolation level: {level}"
-            raise IsolationLevelError(error_msg)
+        if level is not None and not isinstance(level, IsolationLevel):
+            raise IsolationLevelError(f"Unsupported isolation level: {level}")
+
+        validator = getattr(self, "_validate_isolation_level", None)
+        if validator is not None:
+            validator(level)
+        elif level is not None:
+            # A standalone mixin has no dialect to ask; refuse by the backend
+            # name it is written for rather than accepting the level silently.
+            raise UnsupportedIsolationLevelError(level.name, "ClickHouse")
 
         self._isolation_level = level
         self.log(logging.DEBUG, f"Isolation level set to {level}")
@@ -49,6 +63,26 @@ class ClickHouseTransactionMixin:
 
     def supports_transaction_mode(self) -> bool:
         """ClickHouse does not support transactions."""
+        return False
+
+    # No isolation level can be requested: ClickHouse has no ACID
+    # transactions, so ``transaction()`` is a no-op and a requested level
+    # would be recorded and never applied. Every per-level switch answers
+    # False; the inherited ``suggest_isolation_levels()`` therefore derives
+    # the empty set and the manager refuses every level by name.
+    def supports_isolation_level_read_uncommitted(self) -> bool:
+        return False
+
+    def supports_isolation_level_read_committed(self) -> bool:
+        return False
+
+    def supports_isolation_level_repeatable_read(self) -> bool:
+        return False
+
+    def supports_isolation_level_serializable(self) -> bool:
+        return False
+
+    def supports_isolation_level_snapshot(self) -> bool:
         return False
 
     def supports_isolation_level_in_begin(self) -> bool:

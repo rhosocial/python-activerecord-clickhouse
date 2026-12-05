@@ -12,7 +12,11 @@ from contextlib import contextmanager
 
 import pytest
 
-from rhosocial.activerecord.backend.errors import DatabaseError, IntegrityError
+from rhosocial.activerecord.backend.errors import (
+    DatabaseError,
+    IntegrityError,
+    UnsupportedIsolationLevelError,
+)
 from rhosocial.activerecord.backend.impl.clickhouse.backend import ClickHouseBackend
 from rhosocial.activerecord.backend.impl.clickhouse.cli import info as info_cli
 from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConnectionConfig
@@ -244,16 +248,16 @@ class TestIsolationLevelLogging:
         manager = backend.transaction_manager
 
         with _capture_logger(manager.logger) as records:
-            manager.isolation_level = IsolationLevel.READ_COMMITTED
+            with pytest.raises(UnsupportedIsolationLevelError):
+                manager.isolation_level = IsolationLevel.READ_COMMITTED
 
-        assert manager.isolation_level is IsolationLevel.READ_COMMITTED
+        assert manager.isolation_level is None
         messages = [
             record.getMessage()
             for record in records
             if record.name == CANONICAL_LOGGER
         ]
         assert any("Setting isolation level to" in message for message in messages)
-        assert any("Isolation level set to" in message for message in messages)
 
 
 class TestCliLogger:

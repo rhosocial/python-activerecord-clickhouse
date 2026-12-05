@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Generator, Optional
 
 from rhosocial.activerecord.backend.transaction import (
+    IsolationLevel,
     TransactionManager,
 )
 
@@ -66,7 +67,7 @@ class ClickHouseTransactionManager(ClickHouseTransactionMixin, TransactionManage
     @contextmanager
     def transaction(
         self,
-        isolation_level: Optional[str] = None,
+        isolation_level: Optional[IsolationLevel] = None,
         mode: Optional[str] = None,
     ) -> Generator[None, None, None]:
         """No-op transaction context manager.
@@ -74,7 +75,11 @@ class ClickHouseTransactionManager(ClickHouseTransactionMixin, TransactionManage
         ClickHouse does not support ACID transactions, so ``with
         manager.transaction():`` degrades to a no-op. This keeps generic
         model operations (e.g. ``bulk_create``) usable without atomicity.
+
+        A requested isolation level is refused before yielding: the no-op
+        cannot apply it, so accepting the request would be a silent lie.
         """
+        self._validate_isolation_level(isolation_level)
         yield
 
 

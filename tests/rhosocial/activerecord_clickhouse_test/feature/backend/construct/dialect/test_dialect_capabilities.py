@@ -90,6 +90,21 @@ class TestDialectCapabilities:
         assert dialect.supports_savepoint() is False
         assert dialect.supports_read_only_transaction() is False
 
+    def test_no_isolation_level_can_be_requested(self, dialect):
+        """No level is requestable: transaction() is a no-op, not atomicity."""
+        switches = (
+            "supports_isolation_level_read_uncommitted",
+            "supports_isolation_level_read_committed",
+            "supports_isolation_level_repeatable_read",
+            "supports_isolation_level_serializable",
+            "supports_isolation_level_snapshot",
+        )
+        for name in switches:
+            assert getattr(dialect, name)() is False, name
+            owner = getattr(dialect, name).__qualname__
+            assert owner == f"ClickHouseTransactionMixin.{name}"
+        assert dialect.suggest_isolation_levels().levels == ()
+
     def test_constraints_unsupported(self, dialect):
         assert dialect.supports_foreign_key_constraint() is False
         assert dialect.supports_unique_constraint() is False
