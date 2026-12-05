@@ -33,6 +33,7 @@ from ....expression.statements.ddl_alter import (
 )
 from ....expression.statements.ddl_table import TableCheckConstraint, TableConstraint
 from ....suggestion.definitions import (
+    ChangePointFallback,
     TableConstraintChangeSuggestion,
     suggestion_property_reports,
 )
@@ -83,7 +84,7 @@ def _projections(value: Any) -> Tuple[Any, ...]:
 def _refusal(
     point: TableConstraintChangeSuggestion,
     reason: str,
-    alternatives: Tuple[str, ...],
+    alternatives: Tuple[ChangePointFallback, ...],
 ) -> TableConstraintChangeSuggestion:
     """Keep the point's context and explain why the change cannot be emitted."""
     honoured = []
@@ -131,8 +132,9 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
         if not isinstance(table_name, str) or not table_name.strip():
             return _refusal(
                 point,
-                "ClickHouse alters constraints through a named table; the point names none.",
-                ("name the table explicitly",),
+                "ClickHouse alters constraints through a named table; the point "
+                "names none. Name the table explicitly.",
+                (ChangePointFallback.SUPPLY_FIELD,),
             )
 
         old_items = _projections(point.old_constraints)
@@ -151,10 +153,12 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
                     return _refusal(
                         point,
                         "a constraint cannot be addressed by DROP CONSTRAINT without a "
-                        "unique name; unnamed, duplicated or unreadable declarations are refused.",
+                        "unique name; unnamed, duplicated or unreadable declarations are "
+                        "refused. Give each constraint a unique name; re-create the table "
+                        "with the constraint declarations.",
                         (
-                            "give each constraint a unique name",
-                            "re-create the table with the constraint declarations",
+                            ChangePointFallback.SUPPLY_FIELD,
+                            ChangePointFallback.REBUILD,
                         ),
                     )
                 target[name] = item
@@ -176,14 +180,16 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
         if drops and not self.supports_drop_constraint():  # type: ignore[attr-defined]
             return _refusal(
                 point,
-                "this dialect reports that it cannot drop a table constraint.",
-                ("re-create the table with the constraint declarations",),
+                "this dialect reports that it cannot drop a table constraint. "
+                "Re-create the table with the constraint declarations.",
+                (ChangePointFallback.REBUILD,),
             )
         if adds and not self.supports_add_constraint():  # type: ignore[attr-defined]
             return _refusal(
                 point,
-                "this dialect reports that it cannot add a table constraint.",
-                ("re-create the table with the constraint declarations",),
+                "this dialect reports that it cannot add a table constraint. "
+                "Re-create the table with the constraint declarations.",
+                (ChangePointFallback.REBUILD,),
             )
 
         table = Table(self, table_name)
@@ -207,10 +213,12 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
                 return _refusal(
                     point,
                     "only a live CHECK declaration can be rebuilt; other constraint kinds "
-                    "and frozen projections carry no predicate.",
+                    "and frozen projections carry no predicate. Supply the constraint as "
+                    "a live CHECK TableConstraint; re-create the table with the constraint "
+                    "declarations.",
                     (
-                        "supply the constraint as a live CHECK TableConstraint",
-                        "re-create the table with the constraint declarations",
+                        ChangePointFallback.SUPPLY_DECLARATION,
+                        ChangePointFallback.REBUILD,
                     ),
                 )
             operations.append(

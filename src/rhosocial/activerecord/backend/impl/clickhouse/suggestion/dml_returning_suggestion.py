@@ -36,7 +36,10 @@ from ....suggestion import (
     ReturningResult,
     ReturningScope,
 )
-from ....suggestion.definitions import suggestion_property_reports
+from ....suggestion.definitions import (
+    DMLReturningFallback,
+    suggestion_property_reports,
+)
 
 __all__ = ["ClickHouseDMLReturningSuggestionMixin"]
 
@@ -76,8 +79,11 @@ def _not_writable(request: DMLReturningRequest) -> DMLReturningSuggestion:
         result=ReturningResult.NONE,
         columns=ReturningColumns.NONE,
         scope=ReturningScope.NONE,
-        alternatives=("write the row to a MergeTree table instead of a view",),
-        reason="ClickHouse has no writable views; an INSERT must target a table.",
+        alternatives=(DMLReturningFallback.WRITABLE_OBJECT,),
+        reason=(
+            "ClickHouse has no writable views; an INSERT must target a table. "
+            "Write the row to a MergeTree table instead of a view."
+        ),
         property_reports=reports,
     )
 
@@ -103,13 +109,14 @@ def _no_mechanism(request: DMLReturningRequest) -> DMLReturningSuggestion:
         columns=ReturningColumns.NONE,
         scope=ReturningScope.NONE,
         alternatives=(
-            "declare a natural key or supply the primary key, then read the row "
-            "back in a separate statement, accepting that no transaction or lock "
-            "keeps that read stable",
+            DMLReturningFallback.SUPPLY_KEY,
+            DMLReturningFallback.FOLLOW_UP_READ,
         ),
         reason=(
             "ClickHouse has no RETURNING clause and this insert supplies no key "
-            "the row can be read back by."
+            "the row can be read back by: declare a natural key or supply the "
+            "primary key, then read the row back in a separate statement, "
+            "accepting that no transaction or lock keeps that read stable."
         ),
         property_reports=reports,
     )
@@ -134,7 +141,7 @@ def _no_stable_read(
     request: DMLReturningRequest,
     *,
     reason: str,
-    alternatives: Tuple[str, ...],
+    alternatives: Tuple[DMLReturningFallback, ...],
 ) -> DMLReturningSuggestion:
     """A writable write whose result cannot be read back safely."""
     return DMLReturningSuggestion(
@@ -152,34 +159,41 @@ def _no_stable_read(
 _INSERT_WITHOUT_A_STABLE_READ = (
     "ClickHouse has no transaction and no row lock, so a read after the insert "
     "cannot be tied to the row the write produced; the backend will not promise "
-    "a follow-up read."
+    "a follow-up read. Read the row back in a later statement by the key you "
+    "supplied or the natural key the model declares, accepting that no "
+    "transaction or lock keeps it stable."
 )
 
+#: The refusal names the route kinds, never the words: supply the key, then
+#: read the row back separately.
 _INSERT_WITHOUT_A_STABLE_READ_ALTERNATIVES = (
-    "read the row back in a later statement by the key you supplied or the "
-    "natural key the model declares, accepting that no transaction or lock "
-    "keeps it stable",
+    DMLReturningFallback.SUPPLY_KEY,
+    DMLReturningFallback.FOLLOW_UP_READ,
 )
 
 _UPDATE_WITHOUT_A_STABLE_READ = (
     "ClickHouse has no transaction and no row lock, so a read after the update "
-    "cannot be guaranteed to observe the row the write produced."
+    "cannot be guaranteed to observe the row the write produced. Read the row "
+    "with a separate SELECT by the key or the write predicate you already know, "
+    "accepting that concurrent writes are not excluded."
 )
 
 _UPDATE_WITHOUT_A_STABLE_READ_ALTERNATIVES = (
-    "read the row with a separate SELECT by the key or the write predicate you "
-    "already know, accepting that concurrent writes are not excluded",
+    DMLReturningFallback.SUPPLY_KEY,
+    DMLReturningFallback.FOLLOW_UP_READ,
 )
 
 _DELETE_WITHOUT_A_STABLE_READ = (
     "ClickHouse deletes are asynchronous mutations and the engine has no "
     "transaction or row lock, so a read before the delete cannot hold the row "
-    "until the mutation lands."
+    "until the mutation lands. Read the row by key or by the delete predicate "
+    "before issuing the DELETE, accepting that no lock or transaction keeps it "
+    "stable."
 )
 
 _DELETE_WITHOUT_A_STABLE_READ_ALTERNATIVES = (
-    "read the row by key or by the delete predicate before issuing the DELETE, "
-    "accepting that no lock or transaction keeps it stable",
+    DMLReturningFallback.SUPPLY_KEY,
+    DMLReturningFallback.FOLLOW_UP_READ,
 )
 
 

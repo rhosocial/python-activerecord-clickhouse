@@ -32,6 +32,7 @@ from ....expression.bases.bases import BaseExpression
 from ....expression.column_types.column import Column
 from ....expression.statements.ddl_table import IndexDefinition
 from ....suggestion.definitions import (
+    ChangePointFallback,
     TableIndexChangeSuggestion,
     suggestion_property_reports,
 )
@@ -98,7 +99,7 @@ def _live_declarations(value: Any) -> Tuple[IndexDefinition, ...]:
 def _refusal(
     point: TableIndexChangeSuggestion,
     reason: str,
-    alternatives: Tuple[str, ...],
+    alternatives: Tuple[ChangePointFallback, ...],
 ) -> TableIndexChangeSuggestion:
     """Keep the point's context and explain why the change cannot be emitted."""
     honoured = []
@@ -141,8 +142,9 @@ class ClickHouseTableIndexChangeSuggestionMixin:
         if not isinstance(table_name, str) or not table_name.strip():
             return _refusal(
                 point,
-                "ClickHouse alters indexes through a named table; the point names none.",
-                ("name the table explicitly",),
+                "ClickHouse alters indexes through a named table; the point names "
+                "none. Name the table explicitly.",
+                (ChangePointFallback.SUPPLY_FIELD,),
             )
 
         old_items = _projections(point.old_indexes)
@@ -160,10 +162,12 @@ class ClickHouseTableIndexChangeSuggestionMixin:
                     return _refusal(
                         point,
                         "a skip index cannot be addressed by DROP INDEX without a unique "
-                        "name; unnamed or duplicated declarations are refused.",
+                        "name; unnamed or duplicated declarations are refused. Give each "
+                        "index a unique name; re-create the table with the index "
+                        "declarations.",
                         (
-                            "give each index a unique name",
-                            "re-create the table with the index declarations",
+                            ChangePointFallback.SUPPLY_FIELD,
+                            ChangePointFallback.REBUILD,
                         ),
                     )
                 target[name] = item
@@ -183,14 +187,16 @@ class ClickHouseTableIndexChangeSuggestionMixin:
         if (removed or modified) and not self.supports_drop_index():  # type: ignore[attr-defined]
             return _refusal(
                 point,
-                "this dialect reports that it cannot drop a skip index.",
-                ("re-create the table with the index declarations",),
+                "this dialect reports that it cannot drop a skip index. "
+                "Re-create the table with the index declarations.",
+                (ChangePointFallback.REBUILD,),
             )
         if (added or modified) and not self.supports_create_index():  # type: ignore[attr-defined]
             return _refusal(
                 point,
-                "this dialect reports that it cannot add a skip index.",
-                ("re-create the table with the index declarations",),
+                "this dialect reports that it cannot add a skip index. "
+                "Re-create the table with the index declarations.",
+                (ChangePointFallback.REBUILD,),
             )
 
         new_declarations = {
@@ -215,10 +221,12 @@ class ClickHouseTableIndexChangeSuggestionMixin:
             if declaration is None:
                 return _refusal(
                     point,
-                    "no live index declaration rebuilds the added skip index body.",
+                    "no live index declaration rebuilds the added skip index body. "
+                    "Supply the index as a live IndexDefinition declaration; re-create "
+                    "the table with the index declarations.",
                     (
-                        "supply the index as a live IndexDefinition declaration",
-                        "re-create the table with the index declarations",
+                        ChangePointFallback.SUPPLY_DECLARATION,
+                        ChangePointFallback.REBUILD,
                     ),
                 )
             body = self._index_add_body(declaration)
@@ -228,10 +236,12 @@ class ClickHouseTableIndexChangeSuggestionMixin:
                 return _refusal(
                     point,
                     "the index declaration cannot be expressed by ClickHouse's ADD INDEX "
-                    "node (multiple columns, UNIQUE or a missing TYPE).",
+                    "node (multiple columns, UNIQUE or a missing TYPE). Declare one "
+                    "column expression with a TYPE and no UNIQUE flag; re-create the "
+                    "table with the index declarations.",
                     (
-                        "declare one column expression with a TYPE and no UNIQUE flag",
-                        "re-create the table with the index declarations",
+                        ChangePointFallback.SUPPLY_DECLARATION,
+                        ChangePointFallback.REBUILD,
                     ),
                 )
             expression, index_type, granularity, if_not_exists = body
@@ -256,15 +266,17 @@ class ClickHouseTableIndexChangeSuggestionMixin:
             except UnsupportedFeatureError:
                 return _refusal(
                     point,
-                    "the skip-index statement cannot be rendered by this dialect.",
-                    ("re-create the table with the index declarations",),
+                    "the skip-index statement cannot be rendered by this dialect. "
+                    "Re-create the table with the index declarations.",
+                    (ChangePointFallback.REBUILD,),
                 )
             if any(fragment in sql for fragment in _FORBIDDEN_SQL):
                 return _refusal(
                     point,
                     "the rendered chain was refused because it contained a table- or "
-                    "data-changing statement.",
-                    ("re-create the table with the index declarations",),
+                    "data-changing statement. Re-create the table with the index "
+                    "declarations.",
+                    (ChangePointFallback.REBUILD,),
                 )
 
         return TableIndexChangeSuggestion(operations=tuple(operations))

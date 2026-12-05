@@ -32,6 +32,7 @@ from typing import Any, Optional, Tuple
 
 from ....expression.bases.bases import BaseExpression
 from ....suggestion.definitions import (
+    ChangePointFallback,
     PartitionSchemeChangeSuggestion,
     suggestion_property_reports,
 )
@@ -75,7 +76,7 @@ _REQUESTED = ("table_name", "old_partition_declaration", "new_partition_declarat
 def _refusal(
     point: PartitionSchemeChangeSuggestion,
     reason: str,
-    alternatives: Tuple[str, ...],
+    alternatives: Tuple[ChangePointFallback, ...],
 ) -> PartitionSchemeChangeSuggestion:
     """Keep the point's context and explain why the change cannot be emitted."""
     honoured = []
@@ -115,10 +116,12 @@ def _refuse_data_changing_operation(
     return _refusal(
         point,
         "a partition-scheme change does not authorise deleting, overwriting or "
-        "relocating the table's rows.",
+        "relocating the table's rows. Supply a data-preserving "
+        "detach/freeze/attach/optimize sequence; re-create the table with the "
+        "new PARTITION BY expression.",
         (
-            "supply a data-preserving detach/freeze/attach/optimize sequence",
-            "re-create the table with the new PARTITION BY expression",
+            ChangePointFallback.AUTHORISED_PLAN,
+            ChangePointFallback.REBUILD,
         ),
     )
 
@@ -244,8 +247,9 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
         if not isinstance(table_name, str) or not table_name.strip():
             return _refusal(
                 point,
-                "ClickHouse alters partitions through a named table; the point names none.",
-                ("name the table explicitly",),
+                "ClickHouse alters partitions through a named table; the point "
+                "names none. Name the table explicitly.",
+                (ChangePointFallback.SUPPLY_FIELD,),
             )
         if point.old_partition == point.new_partition:
             return PartitionSchemeChangeSuggestion(operations=None)
@@ -256,8 +260,9 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
             return _refusal(
                 point,
                 "ClickHouse declares PARTITION BY inline in CREATE TABLE; an old/new "
-                "declaration pair has no ALTER spelling.",
-                ("re-create the table with the new PARTITION BY expression and copy the rows",),
+                "declaration pair has no ALTER spelling. Re-create the table with "
+                "the new PARTITION BY expression and copy the rows.",
+                (ChangePointFallback.REBUILD,),
             )
 
         chain = []
@@ -272,10 +277,12 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
                 return _refusal(
                     point,
                     "the requested operation is not one of the partition verbs "
-                    "ClickHouse's ALTER TABLE reference contains.",
+                    "ClickHouse's ALTER TABLE reference contains. Use "
+                    "detach/attach/freeze/unfreeze/optimize; re-create the table "
+                    "with the new PARTITION BY expression.",
                     (
-                        "use detach/attach/freeze/unfreeze/optimize",
-                        "re-create the table with the new PARTITION BY expression",
+                        ChangePointFallback.OTHER_CLAUSE,
+                        ChangePointFallback.REBUILD,
                     ),
                 )
             if name in _DATA_CHANGING_OPERATIONS:
@@ -288,27 +295,31 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
                 return _refusal(
                     point,
                     "an attach must name a partition id this chain detached; a detach "
-                    "needs a non-empty partition id.",
+                    "needs a non-empty partition id. Pair each detach with an attach "
+                    "of the same id; supply the required partition_id.",
                     (
-                        "pair each detach with an attach of the same id",
-                        "supply the required partition_id",
+                        ChangePointFallback.SUPPLY_DECLARATION,
+                        ChangePointFallback.SUPPLY_FIELD,
                     ),
                 )
             probe, factory = _OPERATIONS[name]
             if not bool(probe(self)):
                 return _refusal(
                     point,
-                    f"this dialect reports that it cannot {name} a partition.",
-                    ("re-create the table with the new PARTITION BY expression",),
+                    f"this dialect reports that it cannot {name} a partition. "
+                    "Re-create the table with the new PARTITION BY expression.",
+                    (ChangePointFallback.REBUILD,),
                 )
             node = factory(self, table_name, params)
             if not isinstance(node, BaseExpression):
                 return _refusal(
                     point,
-                    f"the {name} request is missing or has malformed parameters.",
+                    f"the {name} request is missing or has malformed parameters. "
+                    "Supply the parameters the operation requires; re-create the "
+                    "table with the new PARTITION BY expression.",
                     (
-                        "supply the parameters the operation requires",
-                        "re-create the table with the new PARTITION BY expression",
+                        ChangePointFallback.SUPPLY_DECLARATION,
+                        ChangePointFallback.REBUILD,
                     ),
                 )
             if name == "detach":
@@ -321,10 +332,11 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
             return _refusal(
                 point,
                 "a detach without a matching attach leaves the partition's rows "
-                "outside the table.",
+                "outside the table. Add an attach for every detached partition "
+                "id; re-create the table with the new PARTITION BY expression.",
                 (
-                    "add an attach for every detached partition id",
-                    "re-create the table with the new PARTITION BY expression",
+                    ChangePointFallback.SUPPLY_DECLARATION,
+                    ChangePointFallback.REBUILD,
                 ),
             )
         return PartitionSchemeChangeSuggestion(operations=tuple(chain))

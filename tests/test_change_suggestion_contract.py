@@ -32,6 +32,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
 )
 from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.suggestion.definitions import (
+    ChangePointFallback,
     ColumnReorderSuggestion,
     PartitionSchemeChangeSuggestion,
     TableConstraintChangeSuggestion,
@@ -130,6 +131,154 @@ def _assert_refusal_report(answer, point_type, table_name):
     for report in answer.property_reports:
         if not report.honoured:
             assert report.reason
+
+
+# -- Closed-vocabulary alternatives -----------------------------------------
+
+
+def test_refusal_alternatives_are_fallback_members_not_prose(dialect):
+    """A refusal names ``ChangePointFallback`` kinds; the words stay in ``reason``."""
+    frozen_constraint = ("params", (("name", "ck"),))
+    answers = [
+        dialect.suggest_column_reorder(ColumnReorderSuggestion(table_name="events")),
+        dialect.suggest_table_constraint_change(
+            TableConstraintChangeSuggestion(
+                table_name="events", old_constraints=(), new_constraints=(frozen_constraint,)
+            )
+        ),
+        dialect.suggest_table_index_change(
+            TableIndexChangeSuggestion(
+                table_name="events", old_indexes=(), new_indexes=(_frozen(),)
+            )
+        ),
+        dialect.suggest_partition_scheme_change(_scheme(None, {"key": "a"})),
+    ]
+    for answer in answers:
+        assert answer.alternatives, answer
+        assert all(
+            isinstance(alternative, ChangePointFallback) for alternative in answer.alternatives
+        ), answer.alternatives
+
+
+def test_column_reorder_names_rebuild_and_keeps_the_words_in_reason(dialect):
+    answer = dialect.suggest_column_reorder(ColumnReorderSuggestion(table_name="events"))
+    assert answer.alternatives == (ChangePointFallback.REBUILD,)
+    assert "Re-create the table with the columns in the desired order and copy its rows" in (
+        answer.reason
+    )
+
+
+def test_missing_table_names_supply_field(dialect):
+    answer = dialect.suggest_table_constraint_change(
+        TableConstraintChangeSuggestion(new_constraints=(_check(dialect),))
+    )
+    assert answer.alternatives == (ChangePointFallback.SUPPLY_FIELD,)
+    assert "Name the table explicitly." in answer.reason
+
+    answer = dialect.suggest_table_index_change(
+        TableIndexChangeSuggestion(
+            new_indexes=(_frozen(),), new_index_declarations=(_index(dialect),)
+        )
+    )
+    assert answer.alternatives == (ChangePointFallback.SUPPLY_FIELD,)
+    assert "Name the table explicitly." in answer.reason
+
+
+def test_unaddressed_declarations_name_supply_field_then_rebuild(dialect):
+    answer = dialect.suggest_table_constraint_change(
+        TableConstraintChangeSuggestion(
+            table_name="events", old_constraints=("then",), new_constraints=("then", "now")
+        )
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.SUPPLY_FIELD,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Give each constraint a unique name" in answer.reason
+    assert "re-create the table with the constraint declarations" in answer.reason
+
+    answer = dialect.suggest_table_index_change(
+        TableIndexChangeSuggestion(
+            table_name="events", old_indexes=("old",), new_indexes=("old", "new")
+        )
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.SUPPLY_FIELD,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Give each index a unique name" in answer.reason
+    assert "re-create the table with the index declarations" in answer.reason
+
+
+def test_unrebuildable_add_names_supply_declaration_then_rebuild(dialect):
+    answer = dialect.suggest_table_constraint_change(
+        TableConstraintChangeSuggestion(
+            table_name="events",
+            old_constraints=(),
+            new_constraints=(("params", (("name", "ck"),)),),
+        )
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.SUPPLY_DECLARATION,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Supply the constraint as a live CHECK TableConstraint" in answer.reason
+    assert "re-create the table with the constraint declarations" in answer.reason
+
+    answer = dialect.suggest_table_index_change(
+        TableIndexChangeSuggestion(
+            table_name="events", old_indexes=(_frozen("old"),), new_indexes=(_frozen(),)
+        )
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.SUPPLY_DECLARATION,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Supply the index as a live IndexDefinition declaration" in answer.reason
+    assert "re-create the table with the index declarations" in answer.reason
+
+
+def test_bare_partition_declaration_change_names_rebuild(dialect):
+    point = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
+    answer = dialect.suggest_partition_scheme_change(point)
+    assert answer.alternatives == (ChangePointFallback.REBUILD,)
+    assert "Re-create the table with the new PARTITION BY expression and copy the rows" in (
+        answer.reason
+    )
+
+
+def test_data_changing_operation_needs_an_authorised_plan(dialect):
+    answer = dialect.suggest_partition_scheme_change(
+        _scheme(None, {"operations": [{"operation": "drop", "partition_id": "202601"}]})
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.AUTHORISED_PLAN,
+        ChangePointFallback.REBUILD,
+    )
+    assert "data-preserving detach/freeze/attach/optimize sequence" in answer.reason
+    assert "re-create the table with the new PARTITION BY expression" in answer.reason
+
+
+def test_unknown_partition_verb_names_other_clause_then_rebuild(dialect):
+    answer = dialect.suggest_partition_scheme_change(
+        _scheme(None, {"operations": [{"operation": "vacuum"}]})
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.OTHER_CLAUSE,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Use detach/attach/freeze/unfreeze/optimize" in answer.reason
+
+
+def test_unmatched_detach_names_the_missing_declaration(dialect):
+    answer = dialect.suggest_partition_scheme_change(
+        _scheme(None, {"operations": [{"operation": "detach", "partition_id": "202601"}]})
+    )
+    assert answer.alternatives == (
+        ChangePointFallback.SUPPLY_DECLARATION,
+        ChangePointFallback.REBUILD,
+    )
+    assert "Add an attach for every detached partition id" in answer.reason
 
 
 # -- Column reorder ---------------------------------------------------------

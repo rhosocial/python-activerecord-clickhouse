@@ -17,8 +17,10 @@ and the honest tri-state answer is ``False`` (explicitly unaddressable), not
 """
 
 from dataclasses import replace
+from typing import Tuple
 
 from ....suggestion.definitions import (
+    ChangePointFallback,
     ColumnReorderSuggestion,
     suggestion_property_reports,
 )
@@ -32,10 +34,12 @@ _REQUESTED = ("table_name", "old_fields", "new_fields")
 
 _REASON = (
     "ClickHouse has no ALTER action that repositions an existing column by "
-    "name; ADD COLUMN ... AFTER/FIRST positions only a new column."
+    "name; ADD COLUMN ... AFTER/FIRST positions only a new column. Re-create "
+    "the table with the columns in the desired order and copy its rows."
 )
 
-_ALTERNATIVES = ("re-create the table with the columns in the desired order and copy its rows",)
+#: The refusal names the route kind; the words stay in ``reason``.
+_ALTERNATIVES: Tuple[ChangePointFallback, ...] = (ChangePointFallback.REBUILD,)
 
 
 def _refusal(point: ColumnReorderSuggestion) -> ColumnReorderSuggestion:

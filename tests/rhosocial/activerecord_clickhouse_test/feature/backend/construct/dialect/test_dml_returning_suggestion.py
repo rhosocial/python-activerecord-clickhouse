@@ -26,6 +26,7 @@ from rhosocial.activerecord.backend.suggestion import (
     ReturningResult,
     ReturningScope,
 )
+from rhosocial.activerecord.backend.suggestion.definitions import DMLReturningFallback
 from rhosocial.activerecord.backend.suggestion.protocols import (
     DMLReturningSuggestionSupport,
 )
@@ -86,7 +87,12 @@ def _assert_no_mechanism(suggestion):
     assert suggestion.scope is ReturningScope.NONE
     assert suggestion.follow_up is None
     assert suggestion.reason
-    assert suggestion.alternatives
+    # The route kinds, never the words: supply the key, read the row back
+    # separately. The prose stays in ``reason``.
+    assert suggestion.alternatives == (
+        DMLReturningFallback.SUPPLY_KEY,
+        DMLReturningFallback.FOLLOW_UP_READ,
+    )
 
 
 def test_dialect_implements_dml_returning_suggestion(dialect):
@@ -124,6 +130,9 @@ def test_view_is_never_writable(dialect, operation, natural_key, caller_key, bul
     assert suggestion.columns is ReturningColumns.NONE
     assert suggestion.scope is ReturningScope.NONE
     assert suggestion.follow_up is None
+    # A writable object is the only route kind; its words stay in the reason.
+    assert suggestion.alternatives == (DMLReturningFallback.WRITABLE_OBJECT,)
+    assert "Write the row to a MergeTree table instead of a view" in suggestion.reason
 
 
 @pytest.mark.parametrize("bulk", [False, True])
@@ -136,6 +145,11 @@ def test_insert_without_a_key_has_no_mechanism(dialect, bulk, primary_key):
     assert suggestion.columns is ReturningColumns.NONE
     assert suggestion.scope is ReturningScope.NONE
     assert suggestion.follow_up is None
+    _assert_no_mechanism(suggestion)
+    # The two route kinds carry the wording only in the reason.
+    assert "declare a natural key or supply the primary key" in suggestion.reason
+    assert "read the row back in a separate statement" in suggestion.reason
+    assert "no transaction or lock keeps that read stable" in suggestion.reason
 
 
 @pytest.mark.parametrize("bulk", [False, True])
@@ -152,6 +166,8 @@ def test_insert_with_a_key_is_writable_but_returns_none(dialect, bulk, natural_k
     # A key the caller knows is not enough: without a transaction or a lock the
     # re-read cannot be tied to this write, so no recipe is offered.
     assert suggestion.follow_up is None
+    assert "Read the row back in a later statement by the key you supplied" in suggestion.reason
+    assert "no transaction or lock keeps it stable" in suggestion.reason
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
@@ -187,6 +203,10 @@ def test_update_is_writable_but_returns_none(dialect, bulk, caller_key, primary_
     _assert_no_mechanism(suggestion)
     # A generated key does not grant last_insert_id on an UPDATE.
     assert suggestion.follow_up is None
+    assert "Read the row with a separate SELECT by the key or the write predicate" in (
+        suggestion.reason
+    )
+    assert "concurrent writes are not excluded" in suggestion.reason
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
@@ -205,6 +225,10 @@ def test_delete_is_writable_but_returns_none(dialect, bulk, caller_key, primary_
     _assert_no_mechanism(suggestion)
     # The delete is an asynchronous mutation; there is no lock for a pre-read.
     assert suggestion.follow_up is None
+    assert "Read the row by key or by the delete predicate before issuing the DELETE" in (
+        suggestion.reason
+    )
+    assert "no lock or transaction keeps it stable" in suggestion.reason
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
 
 
@@ -241,7 +265,10 @@ def test_an_absent_mechanism_explains_itself(dialect):
     assert suggestion.mechanism is ReturningMechanism.NONE
     assert suggestion.state == "absent"
     assert suggestion.reason
-    assert suggestion.alternatives
+    assert suggestion.alternatives == (
+        DMLReturningFallback.SUPPLY_KEY,
+        DMLReturningFallback.FOLLOW_UP_READ,
+    )
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
     primary_key = next(
         report for report in suggestion.property_reports if report.name == "primary_key"
@@ -255,7 +282,7 @@ def test_a_view_refusal_explains_itself(dialect):
     assert suggestion.mechanism is ReturningMechanism.NONE
     assert suggestion.state == "absent"
     assert suggestion.reason
-    assert suggestion.alternatives
+    assert suggestion.alternatives == (DMLReturningFallback.WRITABLE_OBJECT,)
     assert [report.name for report in suggestion.property_reports] == list(REQUEST_ATTRIBUTES)
     object_kind = next(
         report for report in suggestion.property_reports if report.name == "object_kind"
