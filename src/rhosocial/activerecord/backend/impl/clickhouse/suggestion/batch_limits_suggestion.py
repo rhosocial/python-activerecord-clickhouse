@@ -25,6 +25,14 @@ outside ``max_query_size`` -- so a row count derived here could not be a
 portable fact. Turning any of the settings into a row limit would therefore be
 a guess presented as a contract, so the answer is ``None`` in every dimension
 and the caller keeps its own default.
+
+The absence of a ceiling is not advice to write one row per statement. A part
+is this engine's write unit, so a multi-row statement produces fewer and
+fuller parts than the same rows issued one at a time, and the backend
+generates a batch's ids as one consecutive sequence, so batching costs the
+caller nothing in id handling. Row-at-a-time writes multiply round trips and
+part count together. That write shape is the caller's to choose; it is not a
+row or parameter limit, which is why it is not reported here.
 """
 
 from rhosocial.activerecord.backend.suggestion import BatchLimitsSuggestion

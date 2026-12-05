@@ -10,7 +10,9 @@ There is one module per partition-lifecycle point, mirroring the SQLite
 suggestion package, plus one module for each of the four migration change
 points (column reorder, table constraint change, table index change and
 partition scheme change). Shared plan-reading helpers and their common base
-live in ``_common.py``.
+live in ``_common.py``. The ``olap_*`` modules are a separate, proprietary
+family: ClickHouse's storage-model advice, owned and exported here and never
+consumed by AR core (see ``olap_common``).
 """
 
 from ._common import ClickHousePartitionSuggestionBase
@@ -27,24 +29,13 @@ from .general_suggestions import (
     ClickHouseStringConcatenationSuggestionMixin,
 )
 from .generated_key_suggestion import ClickHouseGeneratedKeySuggestionMixin
-from .olap_batch_insert_suggestion import (
-    ClickHouseOLAPBatchInsertSuggestionMixin,
-    ClickHouseOLAPBatchInsertSuggestionSupport,
-)
 from .olap_common import (
     OLAP_SUGGESTION_TARGETS,
     OLAPAdvice,
     OLAPAdviceAction,
     OLAPAdviceRequest,
-    suggest_olap,
-)
-from .olap_fail_fast_suggestion import (
-    ClickHouseOLAPFailFastSuggestionMixin,
-    ClickHouseOLAPFailFastSuggestionSupport,
-)
-from .olap_final_consistency_suggestion import (
-    ClickHouseOLAPFinalConsistencySuggestionMixin,
-    ClickHouseOLAPFinalConsistencySuggestionSupport,
+    OLAPAdviceTarget,
+    suggest_clickhouse_olap,
 )
 from .olap_materialized_view_suggestion import (
     ClickHouseOLAPMaterializedViewSuggestionMixin,
@@ -54,17 +45,9 @@ from .olap_mutation_cost_suggestion import (
     ClickHouseOLAPMutationCostSuggestionMixin,
     ClickHouseOLAPMutationCostSuggestionSupport,
 )
-from .olap_null_cardinality_suggestion import (
-    ClickHouseOLAPNullCardinalitySuggestionMixin,
-    ClickHouseOLAPNullCardinalitySuggestionSupport,
-)
 from .olap_partition_order_suggestion import (
     ClickHouseOLAPPartitionOrderSuggestionMixin,
     ClickHouseOLAPPartitionOrderSuggestionSupport,
-)
-from .olap_settings_suggestion import (
-    ClickHouseOLAPSettingsSuggestionMixin,
-    ClickHouseOLAPSettingsSuggestionSupport,
 )
 from .partition_add_suggestion import ClickHousePartitionAddSuggestionMixin
 from .partition_build_suggestion import ClickHousePartitionBuildSuggestionMixin
@@ -114,21 +97,12 @@ __all__ = [
     "ClickHouseOLAPPartitionOrderSuggestionSupport",
     "ClickHouseOLAPMutationCostSuggestionMixin",
     "ClickHouseOLAPMutationCostSuggestionSupport",
-    "ClickHouseOLAPNullCardinalitySuggestionMixin",
-    "ClickHouseOLAPNullCardinalitySuggestionSupport",
-    "ClickHouseOLAPSettingsSuggestionMixin",
-    "ClickHouseOLAPSettingsSuggestionSupport",
-    "ClickHouseOLAPBatchInsertSuggestionMixin",
-    "ClickHouseOLAPBatchInsertSuggestionSupport",
-    "ClickHouseOLAPFinalConsistencySuggestionMixin",
-    "ClickHouseOLAPFinalConsistencySuggestionSupport",
-    "ClickHouseOLAPFailFastSuggestionMixin",
-    "ClickHouseOLAPFailFastSuggestionSupport",
     "ClickHouseOLAPMaterializedViewSuggestionMixin",
     "ClickHouseOLAPMaterializedViewSuggestionSupport",
     "OLAPAdvice",
     "OLAPAdviceAction",
     "OLAPAdviceRequest",
+    "OLAPAdviceTarget",
     "OLAP_SUGGESTION_TARGETS",
-    "suggest_olap",
+    "suggest_clickhouse_olap",
 ]

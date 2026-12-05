@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/olap_common.py
-"""The OLAP usage-advice family: value shapes and one discovery entry point.
+"""The proprietary OLAP usage-advice family: value shapes and one discovery entry point.
 
 This family answers a different question from the rest of the suggestion
 package. The others answer "how does *this backend* spell a thing" -- a
@@ -7,19 +7,28 @@ declaration, a clause, an action chain. These answer "how should a **user**
 use this engine for this table" -- advice about modelling and query shape,
 where the backend is the authority and the caller supplies the facts.
 
-The shape follows the same contract as every other suggestion here: frozen
-value objects, one action per protocol, and a context passed as a **typed
-request** rather than a bag of keys. A backend that does not implement a
-target is structurally skipped -- :func:`suggest_olap` returns ``None`` and
-the caller moves on, exactly as the core's ``isinstance`` gating does.
+The points are ClickHouse's own: a partition-key shape, a merge-engine choice,
+a materialized-view pairing and the cost of an edit are storage-model
+decisions another backend would answer differently or not at all. Their
+proprietary status is a **difference, not a declaration**: the shared
+suggestion surface declares no OLAP protocol, so generic ∩ specific is empty
+and this family is the specific-only remainder. Ownership is read from the
+module that declares the protocol (``impl.clickhouse``), never stored as a
+flag on a registry entry. These points are never consumed by AR core.
 
-An advice carries no executable SQL and no SQL text of any kind. It feeds
-**expression nodes and typed construct names** the caller can already build
-and render; a string of SQL would be exactly the caller-vouched text the
-framework refuses to carry.
+The shape follows the same contract as every other suggestion in this package:
+frozen value objects, one protocol per target, and a context passed as a
+**typed request** rather than a bag of keys. A backend that does not implement
+a target is structurally skipped -- :func:`suggest_clickhouse_olap` returns
+``None`` and the caller moves on, exactly as the core's ``isinstance`` gating
+does.
+
+An advice carries no executable SQL and no SQL text of any kind. Actions name
+**constructs** -- a partition key, a sorting key, an engine, a view refresh --
+and carry their pieces in separate fields, never a clause or statement string.
 """
-from dataclasses import dataclass
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Dict, Optional, Tuple
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -29,23 +38,30 @@ __all__ = [
     "OLAPAdviceAction",
     "OLAPAdviceRequest",
     "OLAPAdvice",
+    "OLAPAdviceTarget",
     "OLAP_SUGGESTION_TARGETS",
-    "suggest_olap",
+    "suggest_clickhouse_olap",
 ]
 
 
 @dataclass(frozen=True)
 class OLAPAdviceAction:
-    """One thing the advice asks the caller to do or avoid.
+    """One construct the advice asks the caller to use or avoid.
 
-    ``kind`` is a closed vocabulary so a consumer can group without parsing
-    prose: ``use-type`` (declare this column as that type), ``use-Expression``
-    (a type node name, never SQL text), ``use-setting`` (a ClickHouse
-    setting/value), ``avoid`` (a shape this engine punishes), ``see-docs``.
+    ``intent`` is ``use`` or ``avoid``. ``kind`` names the *construct itself*
+    in this backend's vocabulary -- ``partition_key``, ``sorting_key``,
+    ``table_engine``, ``view_refresh``, ``row_at_a_time_update`` -- never a
+    clause or a statement. The pieces travel in separate fields
+    (``column`` / ``columns`` / ``function`` / ``engine``), so a consumer can
+    group actions without parsing prose or SQL.
     """
 
+    intent: str
     kind: str
-    value: str
+    column: str = ""
+    columns: Tuple[str, ...] = ()
+    function: str = ""
+    engine: str = ""
     detail: str = ""
 
 
@@ -68,15 +84,20 @@ class OLAPAdviceRequest:
 
 @dataclass(frozen=True)
 class OLAPAdvice:
-    """The answer: what to do, why, and an optional worked shape.
+    """The answer: what to do, why, and the facts that qualify it.
 
     ``status`` keeps the three states distinct, as every other suggestion
     does: ``advice`` (there is an answer), ``unsupported`` (this backend
     cannot answer for the facts given -- say why), ``no-action`` (the facts
     given need nothing special).
 
+    ``reasons`` justify the advice; ``facts`` are neutral statements about
+    how the engine behaves that a caller may need to interpret the answer
+    (for example what an ``affected_rows`` count means for a mutation). A
+    fact is not a justification and does not change what the advice asks for.
+
     There is deliberately **no SQL field**. An advice names constructs --
-    types, settings, expression nodes the caller can already build -- and a
+    types, engines, expression nodes the caller can already build -- and a
     string of SQL would be exactly the caller-vouched text the framework
     refuses to carry. Everything an advice asks for is either a typed action
     or a pointer to the node that renders it.
@@ -86,73 +107,87 @@ class OLAPAdvice:
     status: str
     summary: str
     reasons: Tuple[str, ...] = ()
+    facts: Tuple[str, ...] = ()
     actions: Tuple[OLAPAdviceAction, ...] = ()
 
 
-#: target id -> (protocol class name, method name). The registry is the one
-#: place that pairs them, so a target cannot exist with a name that no
-#: protocol declares.
-_OLAP_TARGETS: Dict[str, Tuple[str, str]] = {
-    "partition_order": (
-        "ClickHouseOLAPPartitionOrderSuggestionSupport",
-        "suggest_olap_partition_order",
+@dataclass(frozen=True)
+class OLAPAdviceTarget:
+    """One point in this backend's proprietary OLAP family.
+
+    The point is proprietary because it exists only here: the shared
+    suggestion surface declares no OLAP protocol, so the difference between
+    the generic surface and this backend's own surface is exactly this tuple.
+    Ownership is inferred from the ``impl.clickhouse`` module that declares
+    the protocol, not stored as a field on the entry.
+
+    The entry pairs a target id with the protocol class and method that
+    answer it, so a target cannot exist with a name no protocol declares.
+    """
+
+    target: str
+    protocol: str
+    method: str
+
+    def ask(self, dialect: "SQLDialectBase", request: OLAPAdviceRequest) -> Optional[OLAPAdvice]:
+        """Ask *dialect* for this target, or return ``None`` when it is absent.
+
+        Gated exactly the way the core gates every optional protocol: the
+        dialect must *be* the protocol, and a dialect that is not is skipped
+        rather than asked. That is what keeps a caller's one code path working
+        across backends that implement different subsets.
+        """
+        import rhosocial.activerecord.backend.impl.clickhouse.suggestion as _pkg
+
+        protocol = getattr(_pkg, self.protocol, None)
+        if protocol is None or not isinstance(dialect, protocol):
+            return None
+        method = getattr(dialect, self.method, None)
+        if method is None:
+            return None
+        return method(request)
+
+
+#: The three points this backend owns, in documented order. Membership is the
+#: whole classification: each protocol lives in this implementation package
+#: and none in the shared suggestion package, so the specific-only remainder
+#: of the two surfaces is exactly this family.
+OLAP_SUGGESTION_TARGETS: Tuple[OLAPAdviceTarget, ...] = (
+    OLAPAdviceTarget(
+        target="partition_order",
+        protocol="ClickHouseOLAPPartitionOrderSuggestionSupport",
+        method="suggest_clickhouse_olap_partition_order",
     ),
-    "mutation_cost": (
-        "ClickHouseOLAPMutationCostSuggestionSupport",
-        "suggest_olap_mutation_cost",
+    OLAPAdviceTarget(
+        target="mutation_cost",
+        protocol="ClickHouseOLAPMutationCostSuggestionSupport",
+        method="suggest_clickhouse_olap_mutation_cost",
     ),
-    "null_cardinality": (
-        "ClickHouseOLAPNullCardinalitySuggestionSupport",
-        "suggest_olap_null_cardinality",
+    OLAPAdviceTarget(
+        target="materialized_view",
+        protocol="ClickHouseOLAPMaterializedViewSuggestionSupport",
+        method="suggest_clickhouse_olap_materialized_view",
     ),
-    "settings": (
-        "ClickHouseOLAPSettingsSuggestionSupport",
-        "suggest_olap_settings",
-    ),
-    "batch_insert": (
-        "ClickHouseOLAPBatchInsertSuggestionSupport",
-        "suggest_olap_batch_insert",
-    ),
-    "final_consistency": (
-        "ClickHouseOLAPFinalConsistencySuggestionSupport",
-        "suggest_olap_final_consistency",
-    ),
-    "fail_fast": (
-        "ClickHouseOLAPFailFastSuggestionSupport",
-        "suggest_olap_fail_fast",
-    ),
-    "materialized_view": (
-        "ClickHouseOLAPMaterializedViewSuggestionSupport",
-        "suggest_olap_materialized_view",
-    ),
+)
+
+#: target id -> registry entry, so the dispatcher indexes without scanning.
+_OLAP_TARGET_BY_ID: Dict[str, OLAPAdviceTarget] = {
+    entry.target: entry for entry in OLAP_SUGGESTION_TARGETS
 }
 
-#: The public view of the registry: the ids, in the order they are documented.
-OLAP_SUGGESTION_TARGETS: Tuple[str, ...] = tuple(_OLAP_TARGETS)
 
-
-def suggest_olap(
+def suggest_clickhouse_olap(
     dialect: "SQLDialectBase", target: str, request: "OLAPAdviceRequest"
 ) -> Optional["OLAPAdvice"]:
     """Ask *dialect* for one OLAP advice, or ``None`` when it has no such target.
 
-    Gated exactly the way the core gates every optional protocol: the dialect
-    must *be* the protocol, and a dialect that is not is skipped rather than
-    asked. That is what keeps a caller's one code path working across
-    backends that implement different subsets.
+    The structural skip itself lives in :meth:`OLAPAdviceTarget.ask`, so this
+    dispatcher only resolves the target id and delegates: an id no registry
+    entry names is a caller error and raises, rather than turning into a
+    silent absence.
     """
-    entry = _OLAP_TARGETS.get(target)
+    entry = _OLAP_TARGET_BY_ID.get(target)
     if entry is None:
-        raise ValueError(
-            f"unknown OLAP advice target {target!r}; known: {', '.join(OLAP_SUGGESTION_TARGETS)}"
-        )
-    protocol_name, method_name = entry
-    import rhosocial.activerecord.backend.impl.clickhouse.suggestion as _pkg
-
-    protocol = getattr(_pkg, protocol_name, None)
-    if protocol is None or not isinstance(dialect, protocol):
-        return None
-    method = getattr(dialect, method_name, None)
-    if method is None:
-        return None
-    return method(request)
+        known = ", ".join(target_entry.target for target_entry in OLAP_SUGGESTION_TARGETS)
+        raise ValueError(f"unknown OLAP advice target {target!r}; known: {known}")
+    return entry.ask(dialect, request)

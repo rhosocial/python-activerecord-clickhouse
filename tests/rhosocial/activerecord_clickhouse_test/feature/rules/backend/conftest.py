@@ -50,11 +50,6 @@ SUGGESTION_BASELINE = {
             "protocols/type.py::suggest_substitute_types",
         }
     ),
-    "SUG-08": frozenset(
-        {
-            "suggestion/olap_common.py::suggest_olap->None",
-        }
-    ),
 }
 
 

@@ -148,14 +148,9 @@ from .suggestion import (
     ClickHouseDataTypeSuggestionsMixin,
     ClickHouseDMLReturningSuggestionMixin,
     ClickHouseGeneratedKeySuggestionMixin,
-    ClickHouseOLAPBatchInsertSuggestionMixin,
-    ClickHouseOLAPFailFastSuggestionMixin,
-    ClickHouseOLAPFinalConsistencySuggestionMixin,
     ClickHouseOLAPMaterializedViewSuggestionMixin,
     ClickHouseOLAPMutationCostSuggestionMixin,
-    ClickHouseOLAPNullCardinalitySuggestionMixin,
     ClickHouseOLAPPartitionOrderSuggestionMixin,
-    ClickHouseOLAPSettingsSuggestionMixin,
     ClickHousePartitionAddSuggestionMixin,
     ClickHousePartitionBuildSuggestionMixin,
     ClickHousePartitionDropSuggestionMixin,
@@ -360,13 +355,11 @@ class ClickHouseDialect(
     # mixin that supplies the DataType defaults, so this dialect's answers win
     # the C3 lookup instead of core's NotImplementedError.
     ClickHouseDataTypeSuggestionsMixin,
+    # The three proprietary OLAP advice points: storage-model decisions this
+    # backend owns. No core mixin answers these, so their position here is a
+    # readability choice rather than a C3 override.
     ClickHouseOLAPPartitionOrderSuggestionMixin,
     ClickHouseOLAPMutationCostSuggestionMixin,
-    ClickHouseOLAPNullCardinalitySuggestionMixin,
-    ClickHouseOLAPSettingsSuggestionMixin,
-    ClickHouseOLAPBatchInsertSuggestionMixin,
-    ClickHouseOLAPFinalConsistencySuggestionMixin,
-    ClickHouseOLAPFailFastSuggestionMixin,
     ClickHouseOLAPMaterializedViewSuggestionMixin,
     ClickHouseTypeSupportMixin,
     UserDefinedTypeMixin,
