@@ -12,8 +12,11 @@ the plan does carry one. No live server is needed, so it runs under
 import pytest
 from rhosocial.activerecord.backend.expression import Column, DropTableStatement
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
-from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
-from rhosocial.activerecord.backend.suggestion import PartitionRequest
+from rhosocial.activerecord.backend.suggestion import (
+    PartitionProperty,
+    PartitionRequest,
+    PartitionStrategy,
+)
 from rhosocial.activerecord.backend.suggestion.protocols import (
     PartitionAddSuggestionSupport,
     PartitionBuildSuggestionSupport,
@@ -43,9 +46,9 @@ from rhosocial.activerecord.backend.impl.clickhouse.suggestion import (
 )
 
 
-def _strategy(dialect):
-    """A RANGE strategy expressed as an expression node (ClickHouse ignores it)."""
-    return PartitionByRangeClause(dialect, [Column(dialect, "created_at")])
+#: ClickHouse has no declarative strategy to choose from: a partition is an
+#: inline ``PARTITION BY <expr>`` clause, which is what ``EXPRESSION`` says.
+STRATEGY = PartitionStrategy.EXPRESSION
 
 
 CASES = [
@@ -94,14 +97,26 @@ PARTITION_SUGGESTION_MIXINS = [
 # reads; a caller may narrow ``requested``, so the contract tests keep the
 # same request set the pre-request API reported.
 REQUESTED_PROPERTIES = {
-    "build": ("strategy", "keys", "definitions"),
-    "add": ("strategy", "table"),
-    "drop": ("table", "names"),
-    "split": ("table", "source", "target"),
-    "retention": ("strategy", "cutoff", "table"),
-    "table_alter": ("table", "strategy"),
-    "table_drop": ("table",),
-    "merge": ("strategy",),
+    "build": (
+        PartitionProperty.STRATEGY,
+        PartitionProperty.KEYS,
+        PartitionProperty.DEFINITIONS,
+    ),
+    "add": (PartitionProperty.STRATEGY, PartitionProperty.TABLE),
+    "drop": (PartitionProperty.TABLE, PartitionProperty.NAMES),
+    "split": (
+        PartitionProperty.TABLE,
+        PartitionProperty.SOURCE,
+        PartitionProperty.TARGET,
+    ),
+    "retention": (
+        PartitionProperty.STRATEGY,
+        PartitionProperty.CUTOFF,
+        PartitionProperty.TABLE,
+    ),
+    "table_alter": (PartitionProperty.TABLE, PartitionProperty.STRATEGY),
+    "table_drop": (PartitionProperty.TABLE,),
+    "merge": (PartitionProperty.STRATEGY,),
 }
 
 REQUEST_FACTORIES = {
@@ -120,7 +135,7 @@ def _request(name, dialect, *, requested=None, **fields):
     """Build the explicit request for one lifecycle point."""
     if requested is None:
         requested = REQUESTED_PROPERTIES[name]
-    return REQUEST_FACTORIES[name](_strategy(dialect), requested=requested, **fields)
+    return REQUEST_FACTORIES[name](STRATEGY, requested=requested, **fields)
 
 
 TRISTATE_CASES = [(name, method) for name, _protocol, method in CASES]
@@ -291,7 +306,7 @@ def test_no_report_for_an_unrequested_property(dialect):
 
 
 def test_reports_follow_the_requested_set_on_a_default_request(dialect):
-    request = PartitionRequest.for_merge(_strategy(dialect), table="visits")
+    request = PartitionRequest.for_merge(STRATEGY, table="visits")
     suggestion = dialect.suggest_partition_merge(request)
     assert [report.name for report in suggestion.property_reports] == list(request.requested)
     assert request.requested == ("strategy", "table", "source", "target")

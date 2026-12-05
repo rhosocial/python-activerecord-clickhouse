@@ -9,6 +9,7 @@ declined (``False``). Never SQL text.
 
 from ....suggestion import (
     PartitionDropSuggestion,
+    PartitionProperty,
     PartitionRequest,
     partition_property_reports,
 )
@@ -26,19 +27,21 @@ class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())
-        honoured = ["table", "names"] if usable else []
+        honoured = [PartitionProperty.TABLE, PartitionProperty.NAMES] if usable else []
         reasons = {}
         if not table:
-            reasons["table"] = "no table is named in the plan"
+            reasons[PartitionProperty.TABLE] = "no table is named in the plan"
         elif not usable:
-            reasons["table"] = "the table is not targeted; no usable partition id was supplied"
+            reasons[PartitionProperty.TABLE] = (
+                "the table is not targeted; no usable partition id was supplied"
+            )
         if partition_id is None:
-            reasons["names"] = (
+            reasons[PartitionProperty.NAMES] = (
                 "no partition id is supplied; ClickHouse addresses partitions "
                 "by server-assigned id"
             )
         elif not usable:
-            reasons["names"] = "partition identifiers must be non-empty strings"
+            reasons[PartitionProperty.NAMES] = "partition identifiers must be non-empty strings"
         property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not usable:
             return PartitionDropSuggestion(

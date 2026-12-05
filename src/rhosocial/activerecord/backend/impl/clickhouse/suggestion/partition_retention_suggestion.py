@@ -10,6 +10,8 @@ malformed list is declined rather than turned into SQL text.
 """
 
 from ....suggestion import (
+    PartitionFallback,
+    PartitionProperty,
     PartitionRequest,
     PartitionRetentionSuggestion,
     partition_property_reports,
@@ -47,18 +49,20 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
             and all(isinstance(pid, str) and bool(pid.strip()) for pid in normalized)
         )
         reasons = {
-            "strategy": (
+            PartitionProperty.STRATEGY: (
                 "ClickHouse has no cutoff-based retention; the strategy word is not consulted"
             ),
-            "cutoff": (
+            PartitionProperty.CUTOFF: (
                 "the suggestion layer never reads live state; supply explicit partition_ids"
             ),
         }
-        honoured = ["table"] if (table and valid_ids) else []
+        honoured = [PartitionProperty.TABLE] if (table and valid_ids) else []
         if not table:
-            reasons["table"] = "no table is named in the plan"
+            reasons[PartitionProperty.TABLE] = "no table is named in the plan"
         elif not valid_ids:
-            reasons["table"] = "the table is not targeted; no usable partition id list was supplied"
+            reasons[PartitionProperty.TABLE] = (
+                "the table is not targeted; no usable partition id list was supplied"
+            )
         property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not ids:
             return PartitionRetentionSuggestion(
@@ -67,7 +71,7 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
                     "ClickHouse has no cutoff-based retention and the plan names "
                     "no explicit partition ids"
                 ),
-                alternatives=("TTL",),
+                alternatives=(PartitionFallback.TTL,),
                 property_reports=property_reports,
             )
         if not table:

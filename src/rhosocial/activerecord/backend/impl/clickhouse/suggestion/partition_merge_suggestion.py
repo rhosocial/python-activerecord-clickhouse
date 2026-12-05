@@ -7,6 +7,7 @@ merged. The mechanism is declined unconditionally (``False``).
 
 from ....suggestion import (
     PartitionMergeSuggestion,
+    PartitionProperty,
     PartitionRequest,
     partition_property_reports,
 )
@@ -21,7 +22,7 @@ class ClickHousePartitionMergeSuggestionMixin(ClickHousePartitionSuggestionBase)
     def suggest_partition_merge(self, request: PartitionRequest) -> PartitionMergeSuggestion:
         """ClickHouse has no COALESCE / MERGE PARTITION, so partitions cannot be merged."""
         reasons = {
-            "strategy": (
+            PartitionProperty.STRATEGY: (
                 "ClickHouse has no COALESCE / MERGE PARTITION verb; "
                 "the strategy word is not consulted"
             )

@@ -6,6 +6,7 @@ The mechanism is declined unconditionally (``False``).
 """
 
 from ....suggestion import (
+    PartitionProperty,
     PartitionRequest,
     PartitionSplitSuggestion,
     partition_property_reports,
@@ -21,9 +22,15 @@ class ClickHousePartitionSplitSuggestionMixin(ClickHousePartitionSuggestionBase)
     def suggest_partition_split(self, request: PartitionRequest) -> PartitionSplitSuggestion:
         """ClickHouse has no REORGANIZE PARTITION, so a partition cannot be split."""
         reasons = {
-            "table": "ClickHouse has no SPLIT PARTITION verb; the table cannot be split",
-            "source": "ClickHouse has no SPLIT PARTITION verb; no source partition is read",
-            "target": "ClickHouse has no SPLIT PARTITION verb; no target partition is produced",
+            PartitionProperty.TABLE: (
+                "ClickHouse has no SPLIT PARTITION verb; the table cannot be split"
+            ),
+            PartitionProperty.SOURCE: (
+                "ClickHouse has no SPLIT PARTITION verb; no source partition is read"
+            ),
+            PartitionProperty.TARGET: (
+                "ClickHouse has no SPLIT PARTITION verb; no target partition is produced"
+            ),
         }
         return PartitionSplitSuggestion(
             False,

@@ -7,6 +7,8 @@ declaration in ClickHouse, so the mechanism is declined unconditionally
 """
 
 from ....suggestion import (
+    PartitionFallback,
+    PartitionProperty,
     PartitionRequest,
     PartitionTableAlterSuggestion,
     partition_property_reports,
@@ -24,12 +26,14 @@ class ClickHousePartitionTableAlterSuggestionMixin(ClickHousePartitionSuggestion
     ) -> PartitionTableAlterSuggestion:
         """There is no single ALTER verb to add/remove/reorganise partitioning."""
         reasons = {
-            "table": "no ALTER verb can change partitioning; the table must be rebuilt",
-            "strategy": "ClickHouse has no per-strategy ALTER for partitioning",
+            PartitionProperty.TABLE: (
+                "no ALTER verb can change partitioning; the table must be rebuilt"
+            ),
+            PartitionProperty.STRATEGY: "ClickHouse has no per-strategy ALTER for partitioning",
         }
         return PartitionTableAlterSuggestion(
             False,
-            alternatives=("REBUILD",),
+            alternatives=(PartitionFallback.REBUILD,),
             reason=(
                 "ClickHouse has no single ALTER verb to add, remove or reorganise "
                 "a partition declaration; rebuild the table instead"

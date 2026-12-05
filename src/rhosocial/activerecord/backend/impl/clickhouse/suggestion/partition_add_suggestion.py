@@ -8,6 +8,7 @@ PARTITION`` verb. This lifecycle point is a genuine no-op, so the answer is
 
 from ....suggestion import (
     PartitionAddSuggestion,
+    PartitionProperty,
     PartitionRequest,
     partition_property_reports,
 )
@@ -24,13 +25,13 @@ class ClickHousePartitionAddSuggestionMixin(ClickHousePartitionSuggestionBase):
         honoured = []
         reasons = {}
         if request.strategy is not None:
-            honoured.append("strategy")
+            honoured.append(PartitionProperty.STRATEGY)
         else:
-            reasons["strategy"] = "no partition strategy was supplied"
+            reasons[PartitionProperty.STRATEGY] = "no partition strategy was supplied"
         if self._suggestion_table_name(request) is not None:
-            honoured.append("table")
+            honoured.append(PartitionProperty.TABLE)
         else:
-            reasons["table"] = "no table is named in the plan"
+            reasons[PartitionProperty.TABLE] = "no table is named in the plan"
         return PartitionAddSuggestion(
             None,
             reason=(

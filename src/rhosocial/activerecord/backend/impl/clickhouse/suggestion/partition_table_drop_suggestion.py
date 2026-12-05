@@ -9,6 +9,7 @@ the answer is a real ``DropTableStatement``; otherwise it is declined
 
 from ....expression import DropTableStatement
 from ....suggestion import (
+    PartitionProperty,
     PartitionRequest,
     PartitionTableDropSuggestion,
     partition_property_reports,
@@ -26,8 +27,8 @@ class ClickHousePartitionTableDropSuggestionMixin(ClickHousePartitionSuggestionB
     ) -> PartitionTableDropSuggestion:
         """Suggest dropping the whole table (ClickHouse has no REMOVE PARTITIONING)."""
         table = self._suggestion_table(request)
-        honoured = ["table"] if table is not None else []
-        reasons = {"table": "no table is named in the plan"}
+        honoured = [PartitionProperty.TABLE] if table is not None else []
+        reasons = {PartitionProperty.TABLE: "no table is named in the plan"}
         property_reports = partition_property_reports(request.requested, honoured, reasons)
         if table is None:
             return PartitionTableDropSuggestion(

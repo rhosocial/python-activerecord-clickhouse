@@ -9,6 +9,7 @@ is a ``ClickHouseTableStorageOption``; otherwise the mechanism is declined
 
 from ....suggestion import (
     PartitionBuildSuggestion,
+    PartitionProperty,
     PartitionRequest,
     partition_property_reports,
 )
@@ -27,14 +28,14 @@ class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase)
         honoured = []
         reasons = {}
         if request.strategy is not None:
-            honoured.append("strategy")
+            honoured.append(PartitionProperty.STRATEGY)
         else:
-            reasons["strategy"] = "no partition strategy was supplied"
+            reasons[PartitionProperty.STRATEGY] = "no partition strategy was supplied"
         if expressions is not None:
-            honoured.append("keys")
+            honoured.append(PartitionProperty.KEYS)
         else:
-            reasons["keys"] = "the plan carries no partition-key expression nodes"
-        reasons["definitions"] = (
+            reasons[PartitionProperty.KEYS] = "the plan carries no partition-key expression nodes"
+        reasons[PartitionProperty.DEFINITIONS] = (
             "ClickHouse declares partitioning inline by expression; "
             "boundary definitions are not consumed"
         )
