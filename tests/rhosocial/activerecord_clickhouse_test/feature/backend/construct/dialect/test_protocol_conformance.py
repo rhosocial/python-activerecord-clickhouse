@@ -96,17 +96,20 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.MergeSupport,
     dialect_protocols.OrderedSetAggregationSupport,
     dialect_protocols.PartitionSupport,
-    # Partition-lifecycle backend suggestions: ClickHouse supplies all eight
-    # ``suggest_partition_*`` answers via its eight per-lifecycle suggestion
-    # mixins, so these belong in the positive list (and in no negative list).
+    # Partition-lifecycle backend suggestions: ClickHouse supplies its
+    # per-operation ``suggest_partition_*`` answers via one suggestion mixin
+    # per operation, so these belong in the positive list (and in no negative
+    # list).
     suggestion_protocols.PartitionBuildSuggestionSupport,
     suggestion_protocols.PartitionTableDropSuggestionSupport,
-    suggestion_protocols.PartitionTableAlterSuggestionSupport,
+    suggestion_protocols.PartitionRemovePartitioningSuggestionSupport,
     suggestion_protocols.PartitionAddSuggestionSupport,
     suggestion_protocols.PartitionDropSuggestionSupport,
     suggestion_protocols.PartitionSplitSuggestionSupport,
     suggestion_protocols.PartitionMergeSuggestionSupport,
     suggestion_protocols.PartitionRetentionSuggestionSupport,
+    suggestion_protocols.CreateTableSuggestionSupport,
+    suggestion_protocols.DropTableSuggestionSupport,
     # Migration change points: the dialect implements all four through
     # backend-local suggestion mixins (a real chain where one is honest, an
     # explicit False where the engine or this backend's node set cannot act).
@@ -282,6 +285,13 @@ CLICKHOUSE_NOT_IMPLEMENTED = [
     # Every ClickHouse DDL statement auto-commits, so DDL cannot participate in
     # a surrounding transaction and the dialect has no atomicity to report.
     dialect_protocols.TransactionalDDLSupport,
+    # ClickHouse's partition mixin answers the maintenance probes it really has,
+    # but the exchange validation pair has no ClickHouse spelling, so the full
+    # parent-maintenance protocol is not implemented.
+    dialect_protocols.PartitionMaintenanceSupport,
+    # ClickHouse has no subpartitioning: PARTITION BY takes one expression and
+    # the grammar has no nested partition definition.
+    dialect_protocols.SubpartitionMaintenanceSupport,
     # ClickHouse namespaces objects with databases only. There is no inner
     # schema, so it qualifies a name with the catalog slot and reports a
     # carried schema rather than rendering a namespace the server has not got.

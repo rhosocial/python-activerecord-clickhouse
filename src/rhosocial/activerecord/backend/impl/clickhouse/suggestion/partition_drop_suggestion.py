@@ -4,17 +4,18 @@
 ClickHouse drops a partition by its server-assigned id via ``ALTER TABLE ...
 DROP PARTITION ID '<id>'``. When the plan names a table and carries a partition
 id the answer is a real ``ClickHouseDropPartitionStatement``; otherwise it is
-declined (``False``). Never SQL text.
+refused with the corrected request as the alternative. Never SQL text.
 """
+
+from __future__ import annotations
 
 from ....suggestion import (
     PartitionDropSuggestion,
     PartitionProperty,
     PartitionRequest,
-    partition_property_reports,
 )
 from ..expression import ClickHouseDropPartitionStatement
-from ._common import ClickHousePartitionSuggestionBase
+from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
 
 __all__ = ["ClickHousePartitionDropSuggestionMixin"]
 
@@ -23,7 +24,6 @@ class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... DROP PARTITION ID '<id>'``."""
 
     def suggest_partition_drop(self, request: PartitionRequest) -> PartitionDropSuggestion:
-        """Suggest ``ALTER TABLE ... DROP PARTITION ID '<id>'``."""
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())
@@ -41,15 +41,15 @@ class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
                 "by server-assigned id"
             )
         elif not usable:
-            reasons[PartitionProperty.NAMES] = "partition identifiers must be non-empty strings"
-        property_reports = partition_property_reports(request.requested, honoured, reasons)
-        if not usable:
-            return PartitionDropSuggestion(
-                False,
-                reason="ClickHouse drops partitions by table name and partition id",
-                property_reports=property_reports,
+            reasons[PartitionProperty.NAMES] = (
+                "partition identifiers must be non-empty strings"
             )
-        return PartitionDropSuggestion(
+        if not usable:
+            return _refused(request, PartitionDropSuggestion, reasons=reasons)
+        return _valued(
+            request,
+            PartitionDropSuggestion,
             (ClickHouseDropPartitionStatement(self, table, partition_id),),
-            property_reports=property_reports,
+            honoured=honoured,
+            reasons=reasons,
         )

@@ -19,10 +19,12 @@ from ._common import ClickHousePartitionSuggestionBase
 from .batch_limits_suggestion import ClickHouseBatchLimitsSuggestionMixin
 from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
 from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
+from .create_table_suggestion import ClickHouseCreateTableSuggestionMixin
 from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
 from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
 from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
 from .dml_returning_suggestion import ClickHouseDMLReturningSuggestionMixin
+from .drop_table_suggestion import ClickHouseDropTableSuggestionMixin
 from .function_suggestion import ClickHouseFunctionSuggestionMixin
 from .general_suggestions import (
     ClickHouseCreateTableLayoutSuggestionMixin,
@@ -53,10 +55,12 @@ from .partition_add_suggestion import ClickHousePartitionAddSuggestionMixin
 from .partition_build_suggestion import ClickHousePartitionBuildSuggestionMixin
 from .partition_drop_suggestion import ClickHousePartitionDropSuggestionMixin
 from .partition_merge_suggestion import ClickHousePartitionMergeSuggestionMixin
+from .partition_remove_partitioning_suggestion import (
+    ClickHousePartitionRemovePartitioningSuggestionMixin,
+)
 from .partition_retention_suggestion import ClickHousePartitionRetentionSuggestionMixin
 from .partition_scheme_change_suggestion import ClickHousePartitionSchemeChangeSuggestionMixin
 from .partition_split_suggestion import ClickHousePartitionSplitSuggestionMixin
-from .partition_table_alter_suggestion import ClickHousePartitionTableAlterSuggestionMixin
 from .partition_table_drop_suggestion import ClickHousePartitionTableDropSuggestionMixin
 from .specific_column_type_suggestion import ClickHouseSpecificColumnTypeSuggestionMixin
 from .specific_data_adapter_suggestion import ClickHouseSpecificDataAdapterSuggestionMixin
@@ -91,8 +95,10 @@ __all__ = [
     "ClickHousePartitionMergeSuggestionMixin",
     "ClickHousePartitionRetentionSuggestionMixin",
     "ClickHousePartitionSplitSuggestionMixin",
-    "ClickHousePartitionTableAlterSuggestionMixin",
+    "ClickHousePartitionRemovePartitioningSuggestionMixin",
     "ClickHousePartitionTableDropSuggestionMixin",
+    "ClickHouseCreateTableSuggestionMixin",
+    "ClickHouseDropTableSuggestionMixin",
     "ClickHouseOLAPPartitionOrderSuggestionMixin",
     "ClickHouseOLAPPartitionOrderSuggestionSupport",
     "ClickHouseOLAPMutationCostSuggestionMixin",

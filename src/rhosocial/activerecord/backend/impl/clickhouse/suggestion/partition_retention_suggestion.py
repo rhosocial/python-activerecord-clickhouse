@@ -4,20 +4,20 @@
 Retire an explicit set of partition ids, one ``DROP PARTITION ID`` each.
 
 ClickHouse has no cutoff-based retention semantics and the suggestion layer
-never reads live state, so with no explicit id list there is no action to
-suggest (``None``). An id list without a table is answered ``False``; a
-malformed list is declined rather than turned into SQL text.
+never reads live state, so with no explicit id list there is nothing to do
+(``absent`` and satisfied). An id list without a table is refused; a malformed
+list is declined rather than turned into SQL text.
 """
 
+from __future__ import annotations
+
 from ....suggestion import (
-    PartitionFallback,
     PartitionProperty,
     PartitionRequest,
     PartitionRetentionSuggestion,
-    partition_property_reports,
 )
 from ..expression import ClickHouseDropPartitionStatement
-from ._common import ClickHousePartitionSuggestionBase
+from ._common import ClickHousePartitionSuggestionBase, _no_action, _refused, _valued
 
 __all__ = ["ClickHousePartitionRetentionSuggestionMixin"]
 
@@ -28,13 +28,6 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
     def suggest_partition_retention(
         self, request: PartitionRequest
     ) -> PartitionRetentionSuggestion:
-        """Retire an explicit set of partition ids, one ``DROP PARTITION ID`` each.
-
-        ClickHouse has no cutoff-based retention semantics and the suggestion
-        layer never reads live state, so with no explicit id list there is no
-        action to suggest (``None``). An id list without a table is answered
-        ``False``; a malformed list is declined rather than turned into SQL text.
-        """
         ids = request.definitions
         table = self._suggestion_table_name(request)
         if isinstance(ids, str):
@@ -63,34 +56,27 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
             reasons[PartitionProperty.TABLE] = (
                 "the table is not targeted; no usable partition id list was supplied"
             )
-        property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not ids:
-            return PartitionRetentionSuggestion(
-                None,
-                reason=(
-                    "ClickHouse has no cutoff-based retention and the plan names "
-                    "no explicit partition ids"
-                ),
-                alternatives=(PartitionFallback.TTL,),
-                property_reports=property_reports,
+            return _no_action(
+                request, PartitionRetentionSuggestion, honoured=honoured, reasons=reasons
             )
         if not table:
-            return PartitionRetentionSuggestion(
-                False,
-                reason="an explicit id list needs a table to drop partitions from",
-                property_reports=property_reports,
-            )
+            return _refused(request, PartitionRetentionSuggestion, reasons=reasons)
         if normalized is None or not normalized:
-            return PartitionRetentionSuggestion(
-                False,
-                reason="the explicit partition id list is empty or malformed",
-                property_reports=property_reports,
+            reasons[PartitionProperty.DEFINITIONS] = (
+                "the explicit partition id list is empty or malformed"
             )
+            return _refused(request, PartitionRetentionSuggestion, reasons=reasons)
         if not all(isinstance(pid, str) and pid.strip() for pid in normalized):
-            return PartitionRetentionSuggestion(
-                False,
-                reason="partition identifiers must be non-empty strings",
-                property_reports=property_reports,
+            reasons[PartitionProperty.DEFINITIONS] = (
+                "partition identifiers must be non-empty strings"
             )
+            return _refused(request, PartitionRetentionSuggestion, reasons=reasons)
         drops = tuple(ClickHouseDropPartitionStatement(self, table, pid) for pid in normalized)
-        return PartitionRetentionSuggestion(drops, property_reports=property_reports)
+        return _valued(
+            request,
+            PartitionRetentionSuggestion,
+            drops,
+            honoured=honoured,
+            reasons=reasons,
+        )

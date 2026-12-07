@@ -2,19 +2,21 @@
 """ClickHouse's partition build suggestion.
 
 A partition is declared inline on ``CREATE TABLE`` as a ``PARTITION BY <expr>``
-storage clause. When the plan carries real ``BaseExpression`` nodes the answer
-is a ``ClickHouseTableStorageOption``; otherwise the mechanism is declined
-(``False``). Never SQL text.
+storage clause. When the request carries real ``BaseExpression`` nodes the
+answer is a ``ClickHouseTableStorageOption``; otherwise the mechanism is
+refused with the operation that can still serve the intent.
 """
+
+from __future__ import annotations
 
 from ....suggestion import (
     PartitionBuildSuggestion,
+    PartitionOperation,
     PartitionProperty,
     PartitionRequest,
-    partition_property_reports,
 )
 from ..expression import ClickHouseStorageOptionKind, ClickHouseTableStorageOption
-from ._common import ClickHousePartitionSuggestionBase
+from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
 
 __all__ = ["ClickHousePartitionBuildSuggestionMixin"]
 
@@ -23,7 +25,6 @@ class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase)
     """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
 
     def suggest_partition_build(self, request: PartitionRequest) -> PartitionBuildSuggestion:
-        """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
         expressions = self._suggestion_expressions(request)
         honoured = []
         reasons = {}
@@ -34,21 +35,30 @@ class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase)
         if expressions is not None:
             honoured.append(PartitionProperty.KEYS)
         else:
-            reasons[PartitionProperty.KEYS] = "the plan carries no partition-key expression nodes"
+            reasons[PartitionProperty.KEYS] = (
+                "the plan carries no partition-key expression nodes"
+            )
         reasons[PartitionProperty.DEFINITIONS] = (
             "ClickHouse declares partitioning inline by expression; "
             "boundary definitions are not consumed"
         )
-        property_reports = partition_property_reports(request.requested, honoured, reasons)
         if not expressions:
-            return PartitionBuildSuggestion(
-                False,
-                reason="the plan carries no usable PARTITION BY expression nodes",
-                property_reports=property_reports,
+            return _refused(
+                request,
+                PartitionBuildSuggestion,
+                alternatives=(PartitionOperation.ADD,),
+                honoured=honoured,
+                reasons=reasons,
             )
         clause = ClickHouseTableStorageOption(
             self,
             ClickHouseStorageOptionKind.PARTITION_BY,
             value=expressions,
         )
-        return PartitionBuildSuggestion((clause,), property_reports=property_reports)
+        return _valued(
+            request,
+            PartitionBuildSuggestion,
+            (clause,),
+            honoured=honoured,
+            reasons=reasons,
+        )

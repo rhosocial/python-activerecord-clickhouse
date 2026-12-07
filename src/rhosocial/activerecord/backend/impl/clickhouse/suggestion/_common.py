@@ -16,8 +16,20 @@ from typing import Any, Optional, Tuple
 
 from ....expression.bases.bases import BaseExpression
 from ....expression.objects import Table
+from ....suggestion import (
+    PartitionOperation,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    partition_property_reports,
+)
 
-__all__ = ["ClickHousePartitionSuggestionBase", "_get"]
+__all__ = [
+    "ClickHousePartitionSuggestionBase",
+    "_get",
+    "_no_action",
+    "_refused",
+    "_valued",
+]
 
 
 def _get(plan: Any, name: str, default: Any = None) -> Any:
@@ -29,6 +41,64 @@ def _get(plan: Any, name: str, default: Any = None) -> Any:
     if isinstance(plan, (str, bytes, int, float, bool, list, tuple, set, frozenset)):
         return default
     return vars(plan).get(name, default)
+
+
+def _valued(
+    request: Any,
+    suggestion_class: Any,
+    operations: Any,
+    honoured: Any = (),
+    reasons: Any = None,
+) -> Any:
+    """Build one operation's satisfied, valued answer."""
+    return suggestion_class(
+        status=SuggestionAnswerStatus.SATISFIED,
+        state=SuggestionValueState.VALUED,
+        operations=tuple(operations),
+        property_reports=partition_property_reports(request.requested, honoured, reasons),
+    )
+
+
+def _no_action(
+    request: Any,
+    suggestion_class: Any,
+    honoured: Any = (),
+    reasons: Any = None,
+) -> Any:
+    """Build a satisfied answer for which no statement is necessary."""
+    return suggestion_class(
+        status=SuggestionAnswerStatus.SATISFIED,
+        state=SuggestionValueState.ABSENT,
+        property_reports=partition_property_reports(request.requested, honoured, reasons),
+    )
+
+
+def _refused(
+    request: Any,
+    suggestion_class: Any,
+    alternatives: Any = None,
+    honoured: Any = (),
+    reasons: Any = None,
+) -> Any:
+    """Build an absent refusal whose alternatives are partition operations.
+
+    Omitting ``alternatives`` means "ask for this operation again with the
+    missing or corrected input". A mixin passes an explicit tuple when
+    ClickHouse has a different operation to offer for the same intent.
+    """
+    if alternatives is None:
+        alternatives = (request.operation,)
+    report_reasons = {
+        name: "ClickHouse cannot honour this property for the requested operation"
+        for name in request.requested
+    }
+    report_reasons.update(reasons or {})
+    return suggestion_class(
+        status=SuggestionAnswerStatus.REFUSED,
+        state=SuggestionValueState.ABSENT,
+        alternatives=tuple(PartitionOperation(item) for item in alternatives),
+        property_reports=partition_property_reports(request.requested, honoured, report_reasons),
+    )
 
 
 class ClickHousePartitionSuggestionBase:

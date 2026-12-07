@@ -2,44 +2,31 @@
 """ClickHouse's partition table-drop suggestion.
 
 ClickHouse has no ``REMOVE PARTITIONING`` verb, so the only way to do away with a
-partition declaration is to drop the whole table. When the plan names a table
-the answer is a real ``DropTableStatement``; otherwise it is declined
-(``False``).
+partition declaration is to drop the whole table. The answer is this backend's
+DROP TABLE suggestion adapted to the partition operation value.
 """
 
-from ....expression import DropTableStatement
+from __future__ import annotations
+
 from ....suggestion import (
-    PartitionProperty,
-    PartitionRequest,
+    PartitionOperation,
     PartitionTableDropSuggestion,
-    partition_property_reports,
+    SuggestionAnswerStatus,
 )
-from ._common import ClickHousePartitionSuggestionBase
 
 __all__ = ["ClickHousePartitionTableDropSuggestionMixin"]
 
 
-class ClickHousePartitionTableDropSuggestionMixin(ClickHousePartitionSuggestionBase):
-    """Suggest dropping the whole table (ClickHouse has no REMOVE PARTITIONING)."""
+class ClickHousePartitionTableDropSuggestionMixin:
+    """Adapt this backend's DROP TABLE answer to the partition operation value."""
 
-    def suggest_partition_table_drop(
-        self, request: PartitionRequest
-    ) -> PartitionTableDropSuggestion:
-        """Suggest dropping the whole table (ClickHouse has no REMOVE PARTITIONING)."""
-        table = self._suggestion_table(request)
-        honoured = [PartitionProperty.TABLE] if table is not None else []
-        reasons = {PartitionProperty.TABLE: "no table is named in the plan"}
-        property_reports = partition_property_reports(request.requested, honoured, reasons)
-        if table is None:
-            return PartitionTableDropSuggestion(
-                False,
-                reason=(
-                    "ClickHouse has no REMOVE PARTITIONING verb; dropping the "
-                    "declaration needs the whole table"
-                ),
-                property_reports=property_reports,
-            )
+    def suggest_partition_table_drop(self, request) -> PartitionTableDropSuggestion:
+        answer = self.suggest_drop_table(request)
+        refused = answer.status is SuggestionAnswerStatus.REFUSED
         return PartitionTableDropSuggestion(
-            (DropTableStatement(self, table),),
-            property_reports=property_reports,
+            status=answer.status,
+            state=answer.state,
+            operations=answer.statements,
+            alternatives=(PartitionOperation.TABLE_DROP,) if refused else (),
+            property_reports=answer.property_reports,
         )
