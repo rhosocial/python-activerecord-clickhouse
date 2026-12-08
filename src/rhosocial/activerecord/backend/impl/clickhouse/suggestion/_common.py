@@ -117,7 +117,7 @@ class ClickHousePartitionSuggestionBase:
         """Return a plain table name for the ``PARTITION ID`` statements."""
         target = _get(plan, "table")
         if isinstance(target, Table):
-            name = vars(target).get("name", None)
+            name = getattr(target, "name", None)
             return name if isinstance(name, str) and name.strip() else None
         if isinstance(target, str) and target.strip():
             return target
