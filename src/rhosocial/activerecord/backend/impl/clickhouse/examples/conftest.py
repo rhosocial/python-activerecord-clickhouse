@@ -15,6 +15,14 @@ Feature notes:
 """
 
 EXAMPLES_META = {
+    "partition_maintenance_regression.py": {
+        "title": "Partition Maintenance Regression Walkthrough",
+        "dialect_protocols": ["PartitionSupport"],
+        "priority": 10,
+        "min_version": "21.1",
+        "max_version": "26.0",
+        "note": "Dry run by default; --apply executes on scratch tables and drops them.",
+    },
     "introspection_partitions.py": {
         "title": "Partitions and Table Engine (backend-specific introspection)",
         "dialect_protocols": [],
