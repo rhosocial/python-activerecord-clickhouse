@@ -8,6 +8,7 @@ specific behaviors and SQL dialect.
 """
 
 import logging
+import threading
 import time
 from typing import Any, List, Optional, Tuple
 
@@ -20,7 +21,11 @@ except ImportError:  # pragma: no cover
     clickhouse_connect_dbapi_connect = None  # type: ignore
     ClickHouseError = Exception
 
-from rhosocial.activerecord.backend.base import StorageBackend
+from rhosocial.activerecord.backend.base import (
+    StorageBackend,
+    ensure_reconnect_allowed,
+    retry_allowed,
+)
 from rhosocial.activerecord.backend.base.execution_logging import (
     log_batch_start,
     log_batch_summary,
@@ -107,6 +112,7 @@ class ClickHouseBackend(
                 "send_receive_timeout",
                 "compress",
                 "settings",
+                "options",
                 "dsn",
             ]
 
@@ -125,6 +131,14 @@ class ClickHouseBackend(
             kwargs["connection_config"] = ClickHouseConnectionConfig(**config_params)
 
         super().__init__(**kwargs)
+
+        # Serialises connect/disconnect/reconnect/ping. clickhouse-connect is
+        # not safe to share across threads (threadsafety=1), and without the
+        # lock concurrent callers each opened a connection and overwrote (and
+        # leaked) the previous one. Re-entrant because connect() initialises
+        # the session through helpers that may themselves reconnect, and ping()
+        # calls connect()/disconnect() while holding it.
+        self._connection_lock = threading.RLock()
 
         # Store the expected ClickHouse server version
         self._version = version
@@ -375,110 +389,119 @@ class ClickHouseBackend(
         """Establish connection to ClickHouse database.
 
         Uses clickhouse-connect's DB-API 2.0 layer (HTTP interface).
+
+        Concurrent callers are serialised: the first opens the connection and
+        the rest reuse it, so two threads that both saw "no connection" cannot
+        overwrite (and leak) each other's session.
         """
-        try:
-            # Prepare connection parameters from config
-            conn_params = {
-                "host": self.config.host,
-                "port": self.config.port if self.config.port else 8123,
-                "database": self.config.database,
-                "username": self.config.username,
-                "password": self.config.password or "",
-            }
+        with self._connection_lock:
+            if self._connection is not None:
+                return
+            try:
+                # Prepare connection parameters from config
+                conn_params = {
+                    "host": self.config.host,
+                    "port": self.config.port if self.config.port else 8123,
+                    "database": self.config.database,
+                    "username": self.config.username,
+                    "password": self.config.password or "",
+                }
 
-            # Enable HTTPS/TLS when SSL is requested. clickhouse-connect
-            # keys: secure (use https), verify (validate server cert incl.
-            # hostname), ca_cert (CA root path when verify=True), client_cert
-            # / client_cert_key (mTLS).
-            ssl_mode = vars(self.config).get("ssl_mode", None)
-            ssl_ca = vars(self.config).get("ssl_ca", None)
-            ssl_cert = vars(self.config).get("ssl_cert", None)
-            ssl_key = vars(self.config).get("ssl_key", None)
-            ssl_verify_cert = vars(self.config).get("ssl_verify_cert", False)
+                # Enable HTTPS/TLS when SSL is requested. clickhouse-connect
+                # keys: secure (use https), verify (validate server cert incl.
+                # hostname), ca_cert (CA root path when verify=True), client_cert
+                # / client_cert_key (mTLS).
+                ssl_mode = vars(self.config).get("ssl_mode", None)
+                ssl_ca = vars(self.config).get("ssl_ca", None)
+                ssl_cert = vars(self.config).get("ssl_cert", None)
+                ssl_key = vars(self.config).get("ssl_key", None)
+                ssl_verify_cert = vars(self.config).get("ssl_verify_cert", False)
 
-            # HTTPS is used for any explicit SSL mode other than disabled,
-            # or whenever CA/client-cert/verify flags are set.
-            use_tls = (ssl_mode and ssl_mode != "disabled") or bool(
-                ssl_ca or ssl_cert or ssl_verify_cert
-            )
-            if use_tls:
-                conn_params["secure"] = True
-            if ssl_ca:
-                conn_params["ca_cert"] = ssl_ca
-            if ssl_cert:
-                conn_params["client_cert"] = ssl_cert
-            if ssl_key:
-                conn_params["client_cert_key"] = ssl_key
-            # clickhouse-connect's verify is boolean: True validates the server
-            # certificate chain AND hostname; False disables all validation.
-            # (verify-ca — validate CA but not hostname — is not natively
-            # supported by clickhouse-connect; to validate without hostname
-            # mismatch, connect via the certificate's hostname or use a host
-            # alias that resolves to the server.)
-            if ssl_verify_cert:
-                conn_params["verify"] = True
+                # HTTPS is used for any explicit SSL mode other than disabled,
+                # or whenever CA/client-cert/verify flags are set.
+                use_tls = (ssl_mode and ssl_mode != "disabled") or bool(
+                    ssl_ca or ssl_cert or ssl_verify_cert
+                )
+                if use_tls:
+                    conn_params["secure"] = True
+                if ssl_ca:
+                    conn_params["ca_cert"] = ssl_ca
+                if ssl_cert:
+                    conn_params["client_cert"] = ssl_cert
+                if ssl_key:
+                    conn_params["client_cert_key"] = ssl_key
+                # clickhouse-connect's verify is boolean: True validates the server
+                # certificate chain AND hostname; False disables all validation.
+                # (verify-ca — validate CA but not hostname — is not natively
+                # supported by clickhouse-connect; to validate without hostname
+                # mismatch, connect via the certificate's hostname or use a host
+                # alias that resolves to the server.)
+                if ssl_verify_cert:
+                    conn_params["verify"] = True
 
-            # Add driver settings
-            connect_timeout = vars(self.config).get("connect_timeout", None)
-            if connect_timeout:
-                conn_params["connect_timeout"] = connect_timeout
-            send_receive_timeout = vars(self.config).get("send_receive_timeout", None)
-            if send_receive_timeout:
-                conn_params["send_receive_timeout"] = send_receive_timeout
-            compress = vars(self.config).get("compress", None)
-            if compress is not None:
-                conn_params["compress"] = compress
+                # Add driver settings
+                connect_timeout = vars(self.config).get("connect_timeout", None)
+                if connect_timeout:
+                    conn_params["connect_timeout"] = connect_timeout
+                send_receive_timeout = vars(self.config).get("send_receive_timeout", None)
+                if send_receive_timeout:
+                    conn_params["send_receive_timeout"] = send_receive_timeout
+                compress = vars(self.config).get("compress", None)
+                if compress is not None:
+                    conn_params["compress"] = compress
 
-            # Map generic options into driver settings
-            options = vars(self.config).get("options", None)
-            if options:
-                settings = dict(options.get("settings", {}))
-                if "settings" in options:
-                    conn_params["settings"] = settings
+                # Map generic options into driver settings
+                options = vars(self.config).get("options", None)
+                if options:
+                    settings = dict(options.get("settings", {}))
+                    if "settings" in options:
+                        conn_params["settings"] = settings
 
-            self._connection = clickhouse_connect_dbapi_connect(**conn_params)
+                self._connection = clickhouse_connect_dbapi_connect(**conn_params)
 
-            self.log(
-                logging.INFO,
-                f"Connected to ClickHouse database: {self.config.host}:{conn_params['port']}/{self.config.database}",
-            )
-            self._fetch_concurrency_hint()
-        except ClickHouseError as e:
-            self.log(
-                logging.DEBUG,
-                f"Failed to connect to ClickHouse database, exception will be re-raised: {str(e)}",
-            )
-            raise attach_diagnostics(
-                ConnectionError(f"Failed to connect to ClickHouse: {str(e)}"),
-                operation="connect",
-                driver_code=vars(e).get("code", None),
-                backend="clickhouse",
-                transient=False,
-            ) from e
+                self.log(
+                    logging.INFO,
+                    f"Connected to ClickHouse database: {self.config.host}:"
+                    f"{conn_params['port']}/{self.config.database}",
+                )
+                self._fetch_concurrency_hint()
+            except ClickHouseError as e:
+                self.log(
+                    logging.DEBUG,
+                    f"Failed to connect to ClickHouse database, exception will be re-raised: {str(e)}",
+                )
+                raise attach_diagnostics(
+                    ConnectionError(f"Failed to connect to ClickHouse: {str(e)}"),
+                    operation="connect",
+                    driver_code=vars(e).get("code", None),
+                    backend="clickhouse",
+                    transient=False,
+                ) from e
 
     def disconnect(self) -> None:
         """Close connection to ClickHouse database."""
-        if self._connection:
-            conn = self._connection
-            self._connection = None  # Clear reference first to prevent recursion
-            try:
-                # Rollback any active transaction
-                if self.in_transaction:
-                    try:
-                        self.transaction_manager.rollback()
-                    except Exception:
-                        pass  # Ignore rollback failure during disconnect
+        with self._connection_lock:
+            if self._connection:
+                conn = self._connection
+                self._connection = None  # Clear reference first to prevent recursion
+                try:
+                    # Rollback any active transaction
+                    if self.in_transaction:
+                        try:
+                            self.transaction_manager.rollback()
+                        except Exception:
+                            pass  # Ignore rollback failure during disconnect
 
-                conn.close()
-                self.log(logging.INFO, "Disconnected from ClickHouse database")
-            except (ClickHouseError, BrokenPipeError, OSError) as e:
-                # Closing a connection the server has already dropped (e.g. after
-                # KILL CONNECTION) writes to a socket the peer has closed, and
-                # the OS reports that as BrokenPipeError/OSError. That comes from
-                # the socket layer, not from a server release, so it is treated
-                # as expected at any version: disconnect is always successful
-                # since the reference is already cleared.
-                self.log(logging.WARNING, f"Error during disconnection (ignored): {str(e)}")
+                    conn.close()
+                    self.log(logging.INFO, "Disconnected from ClickHouse database")
+                except (ClickHouseError, BrokenPipeError, OSError) as e:
+                    # Closing a connection the server has already dropped (e.g. after
+                    # KILL CONNECTION) writes to a socket the peer has closed, and
+                    # the OS reports that as BrokenPipeError/OSError. That comes from
+                    # the socket layer, not from a server release, so it is treated
+                    # as expected at any version: disconnect is always successful
+                    # since the reference is already cleared.
+                    self.log(logging.WARNING, f"Error during disconnection (ignored): {str(e)}")
 
     def _get_cursor(self) -> Any:
         """Get a database cursor, ensuring connection is active.
@@ -486,7 +509,8 @@ class ClickHouseBackend(
         This method implements automatic connection health checking (Plan A):
         - Checks if connection object exists
         - Checks if connection is still valid using is_connected()
-        - Automatically reconnects if connection was lost
+        - Automatically reconnects if connection was lost -- but never while a
+          transaction owns the connection (see ``ensure_reconnect_allowed``)
         """
         if not self._connection:
             self.log(logging.DEBUG, "No connection, connecting...")
@@ -503,10 +527,13 @@ class ClickHouseBackend(
                 cursor.execute(probe_sql, probe_params)
                 cursor.fetchone()
                 cursor.close()
-            except (BrokenPipeError, OSError, ClickHouseError):
+            except (BrokenPipeError, OSError, ClickHouseError) as error:
                 self.log(logging.DEBUG, "Connection lost, reconnecting...")
-                self.disconnect()
-                self.connect()
+                ensure_reconnect_allowed(self, "reconnect after a lost connection")
+                if not self._reconnect():
+                    raise ConnectionError(
+                        "Failed to reconnect to ClickHouse after the connection was lost"
+                    ) from error
 
         return self._connection.cursor()
 
@@ -633,13 +660,24 @@ class ClickHouseBackend(
         Returns:
             True if the connection is alive (or was successfully reconnected),
             False if the connection is dead and reconnect is False or reconnection failed.
+
+        Raises:
+            ConnectionLostError: If a reconnect is needed while a transaction
+                is active. The transaction owns the connection; replacing it
+                would split the caller's work across two sessions.
         """
-        try:
+        with self._connection_lock:
             if not self._connection:
-                if reconnect:
+                self.log(logging.DEBUG, "No active connection during ping")
+                if not reconnect:
+                    return False
+                ensure_reconnect_allowed(self, "ping")
+                try:
+                    self.log(logging.INFO, "Reconnecting during ping")
                     self.connect()
                     return True
-                else:
+                except (ConnectionError, ClickHouseError, OSError) as e:
+                    self.log(logging.WARNING, f"Reconnection failed during ping: {str(e)}")
                     return False
 
             # Verify connection with the liveness probe
@@ -650,31 +688,22 @@ class ClickHouseBackend(
 
                 probe_sql, probe_params = ClickHouseConnectionProbeQuery(self.dialect).to_sql()
                 cursor = self._connection.cursor()
-                cursor.execute(probe_sql, probe_params)
-                cursor.fetchone()
-                cursor.close()
-                return True
-            except (BrokenPipeError, OSError, ClickHouseError):
-                if reconnect:
-                    self.disconnect()
-                    self.connect()
-                    return True
-                return False
-
-        except (ClickHouseError, OSError) as e:
-            self.log(logging.WARNING, f"ClickHouse connection ping failed: {str(e)}")
-            if reconnect:
                 try:
-                    self.disconnect()
-                    self.connect()
-                    return True
-                except Exception as connect_error:
-                    self.log(
-                        logging.ERROR,
-                        f"Failed to reconnect after ping failure: {str(connect_error)}",
-                    )
+                    cursor.execute(probe_sql, probe_params)
+                    cursor.fetchone()
+                finally:
+                    cursor.close()
+                return True
+            except (BrokenPipeError, OSError, ClickHouseError) as e:
+                self.log(logging.WARNING, f"Ping failed: {str(e)}")
+                if not reconnect:
                     return False
-            return False
+                # Raises ConnectionLostError instead of returning False when a
+                # transaction owns the connection.
+                if self._reconnect():
+                    return True
+                self.log(logging.WARNING, "Reconnection failed after ping")
+                return False
 
     def _reconnect(self) -> bool:
         """
@@ -685,16 +714,27 @@ class ClickHouseBackend(
 
         Returns:
             True if reconnection was successful, False otherwise
+
+        Raises:
+            ConnectionLostError: If a transaction owns the connection; the
+                caller must roll it back or abort it first.
         """
-        try:
-            self.log(logging.INFO, "Attempting to reconnect...")
-            self.disconnect()
-            self.connect()
-            self.log(logging.INFO, "Reconnection successful")
-            return True
-        except Exception as e:
-            self.log(logging.ERROR, f"Reconnection failed: {str(e)}")
-            return False
+        stale = self._connection
+        with self._connection_lock:
+            # Another thread may have replaced the connection while this one
+            # waited for the lock; reconnecting again would kill a healthy one.
+            if self._connection is not None and self._connection is not stale:
+                return True
+            ensure_reconnect_allowed(self, "reconnect")
+            try:
+                self.log(logging.INFO, "Attempting to reconnect...")
+                self.disconnect()
+                self.connect()
+                self.log(logging.INFO, "Reconnection successful")
+                return True
+            except Exception as e:
+                self.log(logging.ERROR, f"Reconnection failed: {str(e)}")
+                return False
 
     def _handle_auto_commit(self) -> None:
         """Commit the connection when autocommit is off and no transaction is active.
@@ -757,9 +797,11 @@ class ClickHouseBackend(
         1. Automatic ExecutionOptions construction when none is provided
         2. Retry logic for transient connection failures (Plan B error recovery)
 
-        Plan B: If a transient connection failure occurs during execution, it
-        will automatically attempt to reconnect and retry the query up to
-        ``max_retries`` times.
+        A transient connection failure is only replayed when the caller opted
+        in with ``retry_on_transient`` AND the statement is read-only; by
+        default the original error is re-raised unchanged (see
+        ``retry_allowed``). A write is never replayed, because it may already
+        have taken effect on the server before the connection died.
 
         Args:
             sql: The SQL statement to execute
@@ -810,21 +852,34 @@ class ClickHouseBackend(
         # ``_handle_error``, so the errors reaching this loop are framework
         # ``DatabaseError`` subclasses. Catching driver exception types here
         # never matched, and translating the framework error a second time
-        # rewrote a type that was already correct. Retry only when the
-        # framework error declares itself transient, and stop after the last
-        # attempt without touching the type.
+        # rewrote a type that was already correct.
+        #
+        # A replay is only safe when the caller opted in (``retry_allowed``)
+        # AND the statement is read-only. A lost connection says nothing about
+        # whether the statement's effects reached the server first: a killed
+        # INSERT ... SELECT has been observed running three times and
+        # duplicating its rows. Writes are therefore never replayed, even with
+        # the opt-in; the statement type comes from the execution options,
+        # never from guessing at the SQL text.
         for attempt in range(max_retries + 1):
             try:
                 return super().execute(sql, params, options=options)
             except (ConnectionError, OperationalError) as exc:
-                if exc.transient is True and attempt < max_retries and self._reconnect():
-                    self.log(
-                        logging.WARNING,
-                        f"Transient error on attempt {attempt + 1}/{max_retries + 1}, "
-                        f"reconnected and retrying: {str(exc)}",
-                    )
-                    continue
-                raise
+                if exc.transient is not True:
+                    raise
+                if attempt >= max_retries:
+                    raise
+                if not retry_allowed(self):
+                    raise
+                if options.stmt_type not in (StatementType.DQL, StatementType.SELECT):
+                    raise
+                if not self._reconnect():
+                    raise
+                self.log(
+                    logging.WARNING,
+                    f"Transient error on attempt {attempt + 1}/{max_retries + 1}, "
+                    f"reconnected and retrying: {str(exc)}",
+                )
 
         # Unreachable for max_retries >= 0 (the loop always returns or raises);
         # kept so a negative max_retries cannot turn a failure into ``None``.
