@@ -49,12 +49,20 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
                 "the suggestion layer never reads live state; supply explicit partition_ids"
             ),
         }
-        honoured = [PartitionProperty.TABLE] if (table and valid_ids) else []
+        honoured = (
+            [PartitionProperty.TABLE, PartitionProperty.DEFINITIONS]
+            if (table and valid_ids)
+            else []
+        )
         if not table:
             reasons[PartitionProperty.TABLE] = "no table is named in the plan"
         elif not valid_ids:
             reasons[PartitionProperty.TABLE] = (
                 "the table is not targeted; no usable partition id list was supplied"
+            )
+        if not valid_ids:
+            reasons[PartitionProperty.DEFINITIONS] = (
+                "no explicit partition id list was supplied"
             )
         if not ids:
             return _no_action(

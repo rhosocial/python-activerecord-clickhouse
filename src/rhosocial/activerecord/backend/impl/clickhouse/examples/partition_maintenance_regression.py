@@ -261,6 +261,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 2
 
+    backend.introspect_and_adapt()
     dialect = backend.dialect
     database = config.database or "default"
     print(f"connected: {config.host}:{config.port} database={database}")
@@ -284,8 +285,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         names = _live_names(backend, database) if args.apply else ["202601", "202602"]
         print(f"live partitions: {names or '<none>'}")
         table = Table(dialect, SCRATCH_TABLE)
-        summary = _run(backend, dialect, _steps(dialect, table, names), args.apply, database)
         _run_table_lifecycle(backend, dialect, args.apply)
+        summary = _run(backend, dialect, _steps(dialect, table, names), args.apply, database)
     finally:
         if args.apply:
             backend.execute(
