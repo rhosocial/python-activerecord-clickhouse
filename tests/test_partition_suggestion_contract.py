@@ -300,3 +300,33 @@ def test_reports_follow_the_requested_set_on_a_default_request(dialect):
     suggestion = dialect.suggest_partition_merge(request)
     assert [report.name for report in suggestion.property_reports] == list(request.requested)
     assert request.requested == ("strategy", "table", "source", "target")
+
+def test_detach_attach_and_move_render_real_statements(dialect):
+    from rhosocial.activerecord.backend.expression.objects import Table
+    from rhosocial.activerecord.backend.suggestion import PartitionMoveTarget
+
+    table = Table(dialect, "visits")
+    detach = dialect.suggest_partition_detach(
+        PartitionRequest.for_detach(STRATEGY, table=table, names=("202601",))
+    )
+    assert detach.operations[0].to_sql()[0] == (
+        "ALTER TABLE `visits` DETACH PARTITION ID '202601'"
+    )
+    attach = dialect.suggest_partition_attach(
+        PartitionRequest.for_attach(STRATEGY, table=table, names=("202601",))
+    )
+    assert attach.operations[0].to_sql()[0] == (
+        "ALTER TABLE `visits` ATTACH PARTITION ID '202601'"
+    )
+    move = dialect.suggest_partition_move(
+        PartitionRequest.for_move(
+            STRATEGY,
+            table=table,
+            names=("202601",),
+            destination="default",
+            destination_kind=PartitionMoveTarget.DISK,
+        )
+    )
+    assert move.operations[0].to_sql()[0] == (
+        "ALTER TABLE `visits` MOVE PARTITION ID '202601' TO DISK 'default'"
+    )

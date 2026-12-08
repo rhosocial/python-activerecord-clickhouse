@@ -52,9 +52,12 @@ from .olap_partition_order_suggestion import (
     ClickHouseOLAPPartitionOrderSuggestionSupport,
 )
 from .partition_add_suggestion import ClickHousePartitionAddSuggestionMixin
+from .partition_attach_suggestion import ClickHousePartitionAttachSuggestionMixin
 from .partition_build_suggestion import ClickHousePartitionBuildSuggestionMixin
+from .partition_detach_suggestion import ClickHousePartitionDetachSuggestionMixin
 from .partition_drop_suggestion import ClickHousePartitionDropSuggestionMixin
 from .partition_merge_suggestion import ClickHousePartitionMergeSuggestionMixin
+from .partition_move_suggestion import ClickHousePartitionMoveSuggestionMixin
 from .partition_remove_partitioning_suggestion import (
     ClickHousePartitionRemovePartitioningSuggestionMixin,
 )
@@ -90,9 +93,12 @@ __all__ = [
     "ClickHouseCreateTableLayoutSuggestionMixin",
     "ClickHouseStringConcatenationSuggestionMixin",
     "ClickHousePartitionAddSuggestionMixin",
+    "ClickHousePartitionAttachSuggestionMixin",
     "ClickHousePartitionBuildSuggestionMixin",
+    "ClickHousePartitionDetachSuggestionMixin",
     "ClickHousePartitionDropSuggestionMixin",
     "ClickHousePartitionMergeSuggestionMixin",
+    "ClickHousePartitionMoveSuggestionMixin",
     "ClickHousePartitionRetentionSuggestionMixin",
     "ClickHousePartitionSplitSuggestionMixin",
     "ClickHousePartitionRemovePartitioningSuggestionMixin",

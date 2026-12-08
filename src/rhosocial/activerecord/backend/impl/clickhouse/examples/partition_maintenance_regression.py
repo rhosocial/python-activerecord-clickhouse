@@ -36,6 +36,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConn
 from rhosocial.activerecord.backend.suggestion import (
     CreateTableRequest,
     DropTableRequest,
+    PartitionMoveTarget,
     PartitionProperty,
     PartitionRequest,
     PartitionStrategy,
@@ -54,6 +55,9 @@ STRATEGY = PartitionStrategy.EXPRESSION
 OPERATIONS: Tuple[Tuple[str, str, Optional[str]], ...] = (
     ("build", "suggest_partition_build", None),
     ("add", "suggest_partition_add", "supports_add_partition"),
+    ("detach", "suggest_partition_detach", "supports_detach_partition"),
+    ("attach", "suggest_partition_attach", "supports_attach_partition"),
+    ("move", "suggest_partition_move", "supports_move_partition"),
     ("drop", "suggest_partition_drop", "supports_drop_partition"),
     ("split", "suggest_partition_split", "supports_split_partition"),
     ("merge", "suggest_partition_merge", "supports_merge_partition"),
@@ -121,6 +125,15 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
         ),
         # A partition appears with its first row; there is no ADD PARTITION.
         "add": PartitionRequest.for_add(STRATEGY, table=table),
+        "detach": PartitionRequest.for_detach(STRATEGY, table=table, names=(last,)),
+        "attach": PartitionRequest.for_attach(STRATEGY, table=table, names=(last,)),
+        "move": PartitionRequest.for_move(
+            STRATEGY,
+            table=table,
+            names=(first,),
+            destination="default",
+            destination_kind=PartitionMoveTarget.DISK,
+        ),
         "drop": PartitionRequest.for_drop(STRATEGY, table=table, names=(last,)),
         "split": PartitionRequest.for_split(STRATEGY, table=table, source=last),
         "merge": PartitionRequest.for_merge(STRATEGY, table=table, names=(first, last)),
@@ -136,7 +149,10 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             method=method,
             probe=probe,
             request=requests[operation],
-            executable=operation != "build",
+            # ``build`` answers a CREATE TABLE clause, not a standalone
+            # statement; a MOVE target is deployment-specific (it needs a
+            # second configured disk/volume), so it is shown, not applied.
+            executable=operation not in ("build", "move"),
         )
         for operation, method, probe in OPERATIONS
     ]
