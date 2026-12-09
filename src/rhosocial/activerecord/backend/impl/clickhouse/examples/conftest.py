@@ -21,7 +21,7 @@ EXAMPLES_META = {
         "priority": 10,
         "min_version": "21.1",
         "max_version": "26.0",
-        "note": "Dry run by default; --apply executes on scratch tables and drops them.",
+        "note": "Dry run by default; --apply executes and drops scratch tables; prints CREATE/DROP plans.",
     },
     "introspection_partitions.py": {
         "title": "Partitions and Table Engine (backend-specific introspection)",

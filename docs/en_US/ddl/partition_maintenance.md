@@ -80,6 +80,55 @@ A caller that holds the verb as configuration can dispatch by name:
 service.execute("detach", "visits", "202601")
 ```
 
+## CREATE TABLE / DROP TABLE plans
+
+`suggest_create_table` and `suggest_drop_table` answer with an ordered plan as
+well as the flat statement chain. Both carry `steps`, `failure_policy` and
+`advisories`; the drop answer also carries `sequence_dispositions`.
+
+```python
+from rhosocial.activerecord.backend.suggestion import CreateTableRequest, DropTableRequest
+
+create = dialect.suggest_create_table(CreateTableRequest(table=table))
+drop = dialect.suggest_drop_table(
+    DropTableRequest(table=table, inbound_foreign_keys=("mv_visits.order_id",))
+)
+```
+
+Each step names a role from the closed `TableStepRole` vocabulary:
+
+| Role | ClickHouse's plan |
+|------|-------------------|
+| `GENERATED_KEY_OBJECT` | Never: an integer key is a client-generated snowflake id embedded in the storage type, not a server object. |
+| `TABLE` | The table itself; indexes, the table comment and `PARTITION BY` are all inside this one statement. |
+| `PARTITION_CHILD` | Never: ClickHouse partitions parts of one table, not child tables. |
+| `INDEX` / `COMMENT` | Only when the layout does not inline them. ClickHouse inlines data-skipping indexes and the table comment, so they stay in the `TABLE` step. |
+| `CONSTRAINT` | Never: ClickHouse does not enforce table constraints or foreign keys. A requested `constraints` property is reported unhonoured with that reason. |
+| `DEPENDENT_CONSTRAINT` | A dependent object named by the caller, planned before the table. |
+| `SEQUENCE` | Never planned: ClickHouse has no sequence object. |
+
+`failure_policy` follows the chain length. One step answers
+`SINGLE_STATEMENT`; a multi-step chain answers `STOP_AND_REPORT`, because
+ClickHouse has no ACID DDL and cannot roll the earlier steps back. Such a chain
+is still returned -- it runs -- and carries the three advisories:
+`NON_TRANSACTIONAL_CHAIN` (no rollback), `EXTERNAL_INTERFERENCE` (another
+session may see or change the half-applied schema) and `NO_SUCCESS_GUARANTEE`
+(a later step is not guaranteed by an earlier one). The drop plan is the
+reverse of the create order: dependent objects first, then the table.
+
+`sequence_dispositions` is reported even though ClickHouse has no sequences: a
+name passed as owned is `KEPT` (nothing is dropped with the table) and one
+passed as external is `EXTERNAL_OWNER`. No `DROP SEQUENCE` step is ever
+planned, because the engine has no such object.
+
+A refused answer carries `alternatives` and `reason`. Asking for an `IDENTITY`
+generated key, for example, answers `none / unsupported` with `CLIENT` as the
+only alternative, and explains that the id is assigned before the INSERT.
+
+The CLI exposes the same pair as `partition plan --op build` (the
+`PARTITION BY` clause) and `partition plan` / `partition apply --op table_drop`;
+see [CLI usage](../cli/README.md).
+
 ## What ClickHouse Does Not Have
 
 The verbs above are the complete inventory. `ADD PARTITION` does not exist

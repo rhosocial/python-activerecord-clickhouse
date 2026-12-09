@@ -145,7 +145,12 @@ try {
     # consumes; ClickHouse renders it as an inline PARTITION BY clause.
     Invoke-Cli @('plan', '--table', $scratch, '--op', 'build', '--key', 'created_at')
 
+    # The table-lifecycle pair: the DROP TABLE plan, in text and JSON, and the
+    # --yes gate. There is no separate create-table operation -- the table is
+    # created by the ``query`` calls above, and ``build`` is its partition clause.
     Invoke-Cli @('plan', '--table', $scratch, '--op', 'table_drop')
+    Invoke-Cli @('plan', '--table', $scratch, '--op', 'table_drop', '--format', 'json')
+    Invoke-Cli -Expect 4 @('apply', '--table', $scratch, '--op', 'table_drop')
 
     # ClickHouse has one namespace level: --schema is refused by name.
     Invoke-Cli -Expect 4 @('plan', '--table', $scratch, '--schema', 'public', '--op', 'drop', '--name', '202601')

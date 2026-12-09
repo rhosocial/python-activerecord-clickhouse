@@ -8,8 +8,13 @@ what the server's own catalogue actually holds.
 python -m rhosocial.activerecord.backend.impl.clickhouse --help
 ```
 
-Subcommands: `info`, `query`, `introspect`, `status`, `named-expression`,
-`named-procedure`, `named-procedure-graph`, `named-migration`, `named-connection`.
+Subcommands: `info`, `query`, `introspect`, `status`, `partition`,
+`named-expression`, `named-procedure`, `named-procedure-graph`,
+`named-migration`, `named-connection`.
+
+The `partition` group covers partition maintenance, including the CREATE-time
+partition clause and the DROP TABLE plan; its verbs and exit codes are in
+[CLI usage](cli/README.md#partition).
 
 ## `info`: no database needed
 

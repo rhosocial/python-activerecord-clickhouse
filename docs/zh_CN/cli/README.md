@@ -85,6 +85,35 @@ $ python -m rhosocial.activerecord.backend.impl.clickhouse status databases \
 
 专属参数：`-v`、`--rich-ascii`。
 
+## partition — 分区维护
+
+`partition` 汇总分区维护命令。共享动词为 `status`、`list`、`plan`、`apply`；
+ClickHouse 另有 `freeze`、`unfreeze`、`clear-in-partition`、`optimize-final`、`replace`。
+
+```bash
+# 能力矩阵与在线分区
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status --table visits
+python -m rhosocial.activerecord.backend.impl.clickhouse partition list --table visits --stats
+
+# 表生命周期的一对：CREATE 时的子句与 DROP 计划
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op table_drop
+python -m rhosocial.activerecord.backend.impl.clickhouse partition apply --table visits --op table_drop --yes
+
+# 单个维护意图，按服务器分配的分区 id 寻址
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op drop --name 202601
+```
+
+`--name` 即 `system.parts.partition_id`：由 ClickHouse 从键表达式推导，从不在 DDL 中声明。
+`--schema` 会按名字被拒绝——ClickHouse 只有一层命名空间，数据库用 `--catalog` 指定。
+`retention` 的 `--definition` 是显式的 id 列表。`apply` 只有在带 `--yes` 时才执行链。
+
+退出码：**0** 有值，**1** 被拒绝，**2** 无动作（命令行参数错误时 argparse 也返回 2），
+**3** 结构上不存在，**4** 用法错误（如 `apply` 缺少 `--yes`，或传了 `--schema`），
+**5** 执行失败。`build` 与 `table_drop` 没有自己的能力探测，因此 `direct_support` 为
+`null`，不会打印等价支持提示；当探测为 `False` 但答案仍通过等价机制有值时，才会出现该提示。
+
 ## named-connection — 管理命名连接
 
 列出/查看/预览命名连接配置（来自 Python 模块），**不连库**。

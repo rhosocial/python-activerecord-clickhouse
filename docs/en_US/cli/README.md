@@ -85,6 +85,41 @@ Positional argument (status type): `all` (default)/`config`/`performance`/`conne
 
 Specific arguments: `-v`, `--rich-ascii`.
 
+## partition
+
+`partition` groups partition maintenance. The shared verbs are `status`,
+`list`, `plan` and `apply`; ClickHouse adds `freeze`, `unfreeze`,
+`clear-in-partition`, `optimize-final` and `replace`.
+
+```bash
+# capability matrix and live partitions
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status --table visits
+python -m rhosocial.activerecord.backend.impl.clickhouse partition list --table visits --stats
+
+# the table-lifecycle pair: the CREATE-time clause and the DROP plan
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op table_drop
+python -m rhosocial.activerecord.backend.impl.clickhouse partition apply --table visits --op table_drop --yes
+
+# one maintenance intent, addressed by the server-assigned partition id
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op drop --name 202601
+```
+
+`--name` is `system.parts.partition_id`: ClickHouse derives it from the key
+expression, so it is never declared in DDL. `--schema` is refused by name --
+ClickHouse has one namespace level, and `--catalog` names the database. For
+`retention`, `--definition` is an explicit id list. `apply` runs the chain only
+with `--yes`.
+
+Exit codes: **0** valued, **1** refused, **2** no action (argparse also exits 2
+on a malformed command line), **3** structurally absent, **4** usage (for
+example `apply` without `--yes`, or `--schema`), **5** execution failed.
+`build` and `table_drop` have no capability probe of their own, so their
+`direct_support` is `null` and no equivalent-support note is printed; the note
+appears when a probe answers `False` but the answer is still valued through an
+equivalent mechanism.
+
 ## named-connection — manage named connections
 
 List/view/preview named connection configurations (from Python modules), **without connecting to the database**.

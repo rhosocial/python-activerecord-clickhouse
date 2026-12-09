@@ -74,6 +74,50 @@ service.attach("visits", "202601")   # 把分离的分区重新接回
 service.execute("detach", "visits", "202601")
 ```
 
+## CREATE TABLE / DROP TABLE 计划
+
+`suggest_create_table` 与 `suggest_drop_table` 除了扁平的语句链之外，还会返回一份有序计划。
+两者的答案都带 `steps`、`failure_policy`、`advisories`；DROP 答案还带
+`sequence_dispositions`。
+
+```python
+from rhosocial.activerecord.backend.suggestion import CreateTableRequest, DropTableRequest
+
+create = dialect.suggest_create_table(CreateTableRequest(table=table))
+drop = dialect.suggest_drop_table(
+    DropTableRequest(table=table, inbound_foreign_keys=("mv_visits.order_id",))
+)
+```
+
+每个步骤的 `role` 取自封闭的 `TableStepRole` 词表：
+
+| 角色 | ClickHouse 的计划 |
+|------|-------------------|
+| `GENERATED_KEY_OBJECT` | 从不出现：整数主键是客户端生成的 snowflake id，内嵌在存储类型中，不是服务器对象。 |
+| `TABLE` | 表本身；索引、表注释和 `PARTITION BY` 都在这一条语句里。 |
+| `PARTITION_CHILD` | 从不出现：ClickHouse 划分的是同一张表内的 part，不是子表。 |
+| `INDEX` / `COMMENT` | 仅在布局不内联时出现。ClickHouse 内联跳数索引和表注释，因此它们留在 `TABLE` 步骤中。 |
+| `CONSTRAINT` | 从不出现：ClickHouse 不强制表约束或外键。请求 `constraints` 属性会以该原因报告为未兑现。 |
+| `DEPENDENT_CONSTRAINT` | 调用方指名的依赖对象，排在表之前。 |
+| `SEQUENCE` | 从不规划：ClickHouse 没有 sequence 对象。 |
+
+`failure_policy` 取决于链的长度。单步答案是 `SINGLE_STATEMENT`；多步链答案是
+`STOP_AND_REPORT`，因为 ClickHouse 没有 ACID DDL，无法回滚先前的步骤。这样的链仍会返回
+——它会被执行——同时带三条提示：`NON_TRANSACTIONAL_CHAIN`（无法回滚）、
+`EXTERNAL_INTERFERENCE`（其它会话可能看到或改动半完成的 schema）和
+`NO_SUCCESS_GUARANTEE`（前面的步骤不保证后面的步骤成功）。DROP 计划是创建顺序的反向：
+先依赖对象，再删表。
+
+尽管 ClickHouse 没有 sequence，`sequence_dispositions` 仍会报告：以 owned 传入的名字为
+`KEPT`（不会随表删除），以 external 传入的为 `EXTERNAL_OWNER`。永远不会规划
+`DROP SEQUENCE` 步骤，因为引擎没有这个对象。
+
+被拒绝的答案不带语句，而是带 `alternatives` 与 `reason`。例如请求 `IDENTITY` 生成键会得到
+`none / unsupported`，唯一替代是 `CLIENT`，并说明 id 在 INSERT 之前就已赋值。
+
+CLI 以 `partition plan --op build`（`PARTITION BY` 子句）以及 `partition plan` /
+`partition apply --op table_drop` 暴露同一对能力，见 [CLI 用法](../cli/README.md)。
+
 ## ClickHouse 没有的能力
 
 上面的三个动词就是完整清单。不存在 `ADD PARTITION`，因为分区随第一条行
