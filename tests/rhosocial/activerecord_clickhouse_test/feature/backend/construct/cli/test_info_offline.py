@@ -225,29 +225,44 @@ class TestPartitionAndSuggestions:
 
     def test_suggestions_are_grouped_and_explained(self):
         payload = _json(["suggestions"])["suggestions"]
-        assert payload
-        for category, entries in payload.items():
+        families = payload["families"]
+        counts = payload["counts"]
+        assert families
+        for category, entries in families.items():
             assert category in info_cli.SUGGESTION_CATEGORY_ORDER
             assert entries
             for entry in entries:
+                assert set(entry) == {"protocol", "supported", "explanation"}
                 assert entry["explanation"]
                 assert "\n" not in entry["explanation"]
+            assert counts[category]["total"] == len(entries)
+            assert counts[category]["supported"] == sum(
+                1 for entry in entries if entry["supported"]
+            )
 
         code, text = _run(["suggestions"])
         assert code == info_cli.EXIT_ACTION
-        for category in payload:
-            assert category + ":" in text
+        for category in families:
+            assert category + " (" in text
 
-    def test_suggestions_list_only_implemented_protocols(self):
+    def test_suggestions_mark_every_protocol_supported_or_not(self):
+        """The list is complete: unsupported protocols stay visible, flagged."""
         dialect = ClickHouseDialect((25, 8, 0))
         implemented = {
             protocol.__name__
             for protocol in suggestion_protocols()
             if isinstance(dialect, protocol)
         }
-        payload = _json(["suggestions"])["suggestions"]
-        listed = {entry["protocol"] for entries in payload.values() for entry in entries}
-        assert listed == implemented
+        entries = [
+            entry
+            for family in _json(["suggestions"])["suggestions"]["families"].values()
+            for entry in family
+        ]
+        listed = {entry["protocol"] for entry in entries}
+        marked = {entry["protocol"] for entry in entries if entry["supported"]}
+        assert listed == {protocol.__name__ for protocol in suggestion_protocols()}
+        assert marked == implemented
+        assert any(not entry["supported"] for entry in entries)
 
 
 class TestConnectionBranches:
