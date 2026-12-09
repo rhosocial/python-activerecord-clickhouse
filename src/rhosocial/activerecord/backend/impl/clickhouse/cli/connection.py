@@ -4,6 +4,19 @@
 import os
 
 
+def _env_int(name: str, default: int) -> int:
+    """Read an integer environment variable, treating unset or blank as default.
+
+    A shell that exports a variable with an empty value (for example a
+    recording script assigning an unset variable) must not crash the parser:
+    ``int("")`` would raise before a single argument is read.
+    """
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    return int(value)
+
+
 def add_connection_args(parser):
     """Add ClickHouse connection arguments to a subcommand parser.
 
@@ -17,7 +30,7 @@ def add_connection_args(parser):
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.getenv("CLICKHOUSE_PORT", "8123")),
+        default=_env_int("CLICKHOUSE_PORT", 8123),
         help="Database port (env: CLICKHOUSE_PORT, default: 8123)",
     )
     parser.add_argument(
