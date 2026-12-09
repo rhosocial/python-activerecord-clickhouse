@@ -5,12 +5,13 @@ Split out of the former single-module ``clickhouse/protocols.py``; one
 concern per module so the protocol surface stays legible.
 """
 
-from typing import Protocol, runtime_checkable, Tuple, Any, TYPE_CHECKING
+from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.expression.statements import (
         InsertStatement,
         OnConflictClause,
+        UpdateStatement,
     )
     from rhosocial.activerecord.backend.impl.clickhouse.expression.statements import (
         ClickHouseLoadDataStatement,
@@ -87,6 +88,17 @@ class ClickHouseDMLOperationSupport(Protocol):
 
         Args:
             expr: InsertStatement instance
+
+        Returns:
+            Tuple of (SQL string, parameters tuple)
+        """
+        ...
+
+    def format_update_statement(self, expr: "UpdateStatement") -> Tuple[str, tuple]:
+        """Format UPDATE statement with ClickHouse's clause placement.
+
+        Args:
+            expr: UpdateStatement instance
 
         Returns:
             Tuple of (SQL string, parameters tuple)

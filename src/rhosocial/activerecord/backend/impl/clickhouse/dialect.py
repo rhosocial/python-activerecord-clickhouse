@@ -117,6 +117,7 @@ from .mixins import (
     ClickHouseNamespaceMixin,
     ClickHouseOptimizerHintMixin,
     ClickHousePartitionMixin,
+    ClickHousePartitionSelectionMixin,
     ClickHouseQualifyClauseMixin,
     ClickHouseQueryClauseMixin,
     ClickHouseRenameTableMixin,
@@ -334,6 +335,7 @@ class ClickHouseDialect(
     # order that keeps ClickHouseNamespaceMixin ahead of NamespaceMixin.
     IdentityColumnMixin,
     ClickHousePartitionMixin,
+    ClickHousePartitionSelectionMixin,
     PartitionMixin,
     ClickHouseTransactionMixin,
     ClickHouseTableMixin,

@@ -96,6 +96,16 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.MergeSupport,
     dialect_protocols.OrderedSetAggregationSupport,
     dialect_protocols.PartitionSupport,
+    # Partition selection: the ClickHouse mixin scopes UPDATE/DELETE with
+    # ``IN PARTITION ID`` and refuses SELECT/INSERT, so the protocol is claimed
+    # and its per-statement switches answer where the engine does.
+    dialect_protocols.PartitionSelectionSupport,
+    dialect_protocols.PartitionSelectionOptionsSupport,
+    dialect_protocols.PartitionSelectionSelectSupport,
+    dialect_protocols.PartitionSelectionInsertSupport,
+    dialect_protocols.PartitionSelectionUpdateSupport,
+    dialect_protocols.PartitionSelectionDeleteSupport,
+    dialect_protocols.PartitionSelectionMergeSupport,
     # Partition-lifecycle backend suggestions: ClickHouse supplies its
     # per-operation ``suggest_partition_*`` answers via one suggestion mixin
     # per operation, so these belong in the positive list (and in no negative

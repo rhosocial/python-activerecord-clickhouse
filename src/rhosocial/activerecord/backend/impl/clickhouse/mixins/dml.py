@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.statements import (
         InsertStatement,
         OnConflictClause,
+        UpdateStatement,
     )
 
 
@@ -95,6 +96,12 @@ class ClickHouseDMLOperationMixin:
         all_params: List[Any] = []
         table_sql, table_params = expr.into.to_sql()
         all_params.extend(table_params)
+        if expr.partition is not None:
+            partition_sql, partition_params = self.format_insert_partition_selection(
+                expr.partition
+            )
+            table_sql = f"{table_sql} {partition_sql}"
+            all_params.extend(partition_params)
 
         parts = ["INSERT INTO", table_sql]
 
@@ -141,3 +148,18 @@ class ClickHouseDMLOperationMixin:
             all_params.extend(returning_params)
 
         return sql, tuple(all_params)
+
+    def format_update_statement(self, expr: "UpdateStatement") -> Tuple[str, tuple]:
+        """Format UPDATE with the partition clause after the SET list.
+
+        ClickHouse spells ``UPDATE t SET ... IN PARTITION ... WHERE ...``. The
+        shared renderer takes the position as an argument; this override is the
+        backend-specific answer to where.
+
+        Args:
+            expr: The UpdateStatement to render.
+
+        Returns:
+            A ``(sql, params)`` tuple of the statement text and its bind parameters.
+        """
+        return self._format_update_statement(expr, partition_after_set=True)
