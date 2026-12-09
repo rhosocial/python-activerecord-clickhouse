@@ -220,16 +220,42 @@ class SnowflakeIDGenerator:
         return timestamp
 
 
-_generator = SnowflakeIDGenerator()
+class _GeneratorHolder:
+    """Process-wide generator, created on first use.
+
+    Claiming a machine slot touches the filesystem, so it must not happen at
+    import time: importing the backend (for a CLI ``info`` call, for instance,
+    which never generates an id) would otherwise create a claim file, and fail
+    the whole import if every slot were held.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.instance: Optional[SnowflakeIDGenerator] = None
+
+    def get(self) -> SnowflakeIDGenerator:
+        if self.instance is None:
+            with self._lock:
+                if self.instance is None:
+                    self.instance = SnowflakeIDGenerator()
+        return self.instance
+
+
+_generator_holder = _GeneratorHolder()
+
+
+def _get_generator() -> SnowflakeIDGenerator:
+    """Return the process-wide generator, claiming a machine slot on first use."""
+    return _generator_holder.get()
 
 
 def generate_id() -> int:
     """Generate a single snowflake-style 64-bit integer ID."""
-    return _generator.next_id()
+    return _get_generator().next_id()
 
 
 def generate_id_sequence(count: int) -> list:
     """Generate ``count`` consecutive snowflake-style integer IDs."""
     if count <= 0:
         return []
-    return _generator.next_sequence(count)
+    return _get_generator().next_sequence(count)
