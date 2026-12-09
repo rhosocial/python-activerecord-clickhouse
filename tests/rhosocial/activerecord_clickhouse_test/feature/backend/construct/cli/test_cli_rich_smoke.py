@@ -7,8 +7,9 @@ characters -- and nothing about what the render says. The content assertions
 live on the no-rich side, where the commands print JSON and the text is
 stable.
 
-Only ``info`` and ``status`` render rich output; ``query`` and the other
-subcommands only serialize rows, so they have no style to assert.
+Only ``status`` renders rich output now that ``info`` is the shared plain-text
+command; ``query`` and the other subcommands only serialize rows, so they have
+no style to assert.
 """
 
 import sys
@@ -16,7 +17,6 @@ import types
 
 import pytest
 
-from rhosocial.activerecord.backend.impl.clickhouse.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.clickhouse.cli import status as status_mod
 from rhosocial.activerecord.backend.introspection.status import (
     ServerOverview,
@@ -24,47 +24,6 @@ from rhosocial.activerecord.backend.introspection.status import (
     StatusItem,
 )
 from support.rich_env import requires_rich
-
-
-class _StyledConsole:
-    printed = []
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def print(self, *items, **kwargs):
-        _StyledConsole.printed.extend(str(item) for item in items)
-
-
-@pytest.fixture
-def styled_console():
-    console_mod = types.ModuleType("rich.console")
-    console_mod.Console = _StyledConsole
-    rich_mod = types.ModuleType("rich")
-    rich_mod.console = console_mod
-    _StyledConsole.printed = []
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(sys.modules, "rich", rich_mod)
-        patch.setitem(sys.modules, "rich.console", console_mod)
-        yield _StyledConsole.printed
-
-
-def _minimal_info():
-    return {
-        "clickhouse": {"type": "clickhouse", "version": "26.7", "connected": True},
-        "protocols": {
-            "Query Features": {
-                "SomeSupport": {"supported": 1, "total": 1, "percentage": 100.0},
-            }
-        },
-    }
-
-
-def test_info_drives_the_console_with_styled_markup(styled_console):
-    info_mod._display_info_rich(_minimal_info(), 0, "26.7", True)
-
-    assert styled_console
-    assert any("[bold" in line for line in styled_console)
 
 
 class _StyledTable:
@@ -122,15 +81,6 @@ def test_status_reaches_the_console_as_a_table_with_rows(table_console):
     assert table_console
     assert table_console[0].columns
     assert table_console[0].rows
-
-
-@requires_rich
-def test_info_renders_styled_output_with_real_rich(capsys):
-    info_mod._display_info_rich(_minimal_info(), 0, "26.7", True)
-
-    out = capsys.readouterr().out
-    assert out.strip()
-    assert "\x1b[" in out
 
 
 @requires_rich

@@ -1,601 +1,310 @@
 # tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/cli/test_info_offline.py
-"""Offline unit tests for the ClickHouse ``info`` CLI module.
+"""Offline contract for ClickHouse's ``info`` CLI adapter.
 
-All tests are pure-mock: no server, no socket.  The dialect, backend and rich
-console are fakes.  ClickHouse is synchronous only, so no async class is used.
+The section vocabulary, rendering and exit codes belong to the shared
+``rhosocial.activerecord.backend.cli.info`` module; this module asserts what
+ClickHouse supplies to it: the identity card, the simulated dialect and its
+version override, the capability family layout, the vendor protocols, the
+partition payload, and the grouped suggestions. Every backend boundary is a
+fake, so no server or socket is involved.
 """
 
 import argparse
+import io
 import json
-import sys
-import types
-from unittest.mock import MagicMock, patch
 
 import pytest
-from rhosocial.activerecord.backend.dialect.capability_surface import describe_dialect
-from support.rich_env import no_rich
 
-from rhosocial.activerecord.backend.impl.clickhouse.cli import info as mod
+from rhosocial.activerecord.backend.cli import info as info_cli
+from rhosocial.activerecord.backend.cli import partition as partition_cli
+from rhosocial.activerecord.backend.dialect.capabilities import suggestion_protocols
+from rhosocial.activerecord.backend.impl.clickhouse.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
-pytestmark = no_rich
+
+def _parser():
+    root = argparse.ArgumentParser()
+    sub = root.add_subparsers(dest="command")
+    info_mod.create_parser(sub)
+    return root
 
 
-def _make_parser():
-    subs = argparse.ArgumentParser(prog="clickhouse").add_subparsers(dest="command")
-    return mod.create_parser(subs)
+def _run(argv):
+    args = _parser().parse_args(["info", *argv])
+    out = io.StringIO()
+    code = info_cli.run(args, info_mod.ADAPTER, out=out)
+    return code, out.getvalue()
 
 
-# ---------------------------------------------------------------------------
-# create_parser
-# ---------------------------------------------------------------------------
+def _json(argv):
+    code, output = _run([*argv, "-o", "json"])
+    assert code == info_cli.EXIT_ACTION
+    return json.loads(output)
 
 
 class TestInfoParser:
     def test_defaults(self):
-        args = _make_parser().parse_args([])
-        assert args.output == "table"
+        args = _parser().parse_args(["info"])
+        assert args.format == "table"
         assert args.verbose == 0
-        assert args.rich_ascii is False
         assert args.version is None
+        assert args.port == 8123
         assert args.is_async is False
         assert args.named_connection is None
+        assert args.sections == []
+        assert args.all_sections is False
 
-    @pytest.mark.parametrize("fmt", mod.INFO_OUTPUT_CHOICES)
+    @pytest.mark.parametrize("fmt", ["table", "json"])
     def test_output_choices(self, fmt):
-        assert _make_parser().parse_args(["-o", fmt]).output == fmt
+        assert _parser().parse_args(["info", "-o", fmt]).format == fmt
 
     @pytest.mark.parametrize("fmt", ["csv", "tsv", "xml"])
     def test_output_rejects_unsupported(self, fmt):
         with pytest.raises(SystemExit):
-            _make_parser().parse_args(["-o", fmt])
+            _parser().parse_args(["info", "-o", fmt])
 
     def test_verbosity_is_counted(self):
-        assert _make_parser().parse_args(["-vv"]).verbose == 2
+        assert _parser().parse_args(["info", "-vv"]).verbose == 2
 
     def test_version_override(self):
-        assert _make_parser().parse_args(["--version", "26.7.1"]).version == "26.7.1"
-
-    def test_rich_ascii_flag(self):
-        assert _make_parser().parse_args(["--rich-ascii"]).rich_ascii is True
+        assert _parser().parse_args(["info", "--version", "26.7.1"]).version == "26.7.1"
 
     @pytest.mark.parametrize("mode", ["auto", "require", "verify-ca", "verify-full", "disabled"])
     def test_ssl_choices(self, mode):
-        assert _make_parser().parse_args(["--ssl", mode]).ssl == mode
+        assert _parser().parse_args(["info", "--ssl", mode]).ssl == mode
 
     def test_connection_flags(self):
-        args = _make_parser().parse_args(
-            ["--host", "h", "--port", "9000", "--database", "d", "--user", "u"]
+        args = _parser().parse_args(
+            ["info", "--host", "h", "--port", "9000", "--database", "d", "--user", "u"]
         )
         assert (args.host, args.port, args.database, args.user) == ("h", 9000, "d", "u")
 
-
-# ---------------------------------------------------------------------------
-# parse_version
-# ---------------------------------------------------------------------------
-
-
-class TestParseVersion:
-    @pytest.mark.parametrize(
-        "text,expected",
-        [
-            ("26.7.1", (26, 7, 1)),
-            ("26.7", (26, 7, 0)),
-            ("26", (26, 0, 0)),
-            ("1.2.3.4", (1, 2, 3)),
-        ],
-    )
-    def test_parse(self, text, expected):
-        assert mod.parse_version(text) == expected
-
-    def test_empty_string_raises(self):
-        with pytest.raises(ValueError):
-            mod.parse_version("")
+    @pytest.mark.parametrize("argv", (["bogus"], ["--bogus"]))
+    def test_unknown_section_or_flag_exits_two(self, argv):
+        with pytest.raises(SystemExit) as excinfo:
+            _parser().parse_args(["info", *argv])
+        assert excinfo.value.code == 2
 
 
-# ---------------------------------------------------------------------------
-# get_protocol_support_methods / check_protocol_support
-# ---------------------------------------------------------------------------
-
-
-class _Proto:
-    def supports_alpha(self):
-        return True
-
-    def supports_beta(self):
-        return False
-
-    def is_gamma_available(self):
-        return True
-
-    def unrelated(self):
-        return True
-
-    not_callable = "value"
-
-
-class _SupportProto:
-    def supports_yes(self):
-        return True
-
-    def supports_no(self):
-        return False
-
-    def supports_raises(self):
-        raise RuntimeError("boom")
-
-    def supports_unlisted(self, arg):
-        return True
-
-
-class _SupportDialect:
-    def supports_yes(self):
-        return True
-
-    def supports_no(self):
-        return False
-
-    def supports_raises(self):
-        raise RuntimeError("boom")
-
-    def supports_unlisted(self, arg):
-        return True
-
-
-class TestProtocolIntrospection:
-    def test_support_methods_detected_and_sorted(self):
-        assert mod.get_protocol_support_methods(_Proto) == [
-            "is_gamma_available",
-            "supports_alpha",
-            "supports_beta",
-        ]
-
-    def test_real_protocol_class_has_methods(self):
-        from rhosocial.activerecord.backend.dialect.protocols import WindowFunctionSupport
-
-        assert mod.get_protocol_support_methods(WindowFunctionSupport)
-
-    def test_check_support_bool_and_exceptions(self):
-        results = mod.check_protocol_support(_SupportDialect(), _SupportProto)
-        assert results["supports_yes"] is True
-        assert results["supports_no"] is False
-        assert results["supports_raises"] is False
-
-    def test_check_support_unlisted_param_method_is_false(self):
-        results = mod.check_protocol_support(_SupportDialect(), _SupportProto)
-        assert results["supports_unlisted"] is False
-
-    def test_check_support_missing_method_on_dialect_is_false(self):
-        class EmptyDialect:
-            pass
-
-        results = mod.check_protocol_support(EmptyDialect(), _Proto)
-        assert results == {
-            "is_gamma_available": False,
-            "supports_alpha": False,
-            "supports_beta": False,
-        }
-
-
-# ---------------------------------------------------------------------------
-# _calculate_protocol_stats
-# ---------------------------------------------------------------------------
-
-
-class TestCalculateProtocolStats:
-    @pytest.mark.parametrize(
-        "methods,expected",
-        [
-            ({}, (0, 0)),
-            ({"a": True, "b": False}, (1, 2)),
-            ({"a": {"supported": 2, "total": 5}}, (2, 5)),
-            ({"a": True, "b": {"supported": 1, "total": 3}, "c": False}, (2, 5)),
-        ],
-    )
-    def test_stats(self, methods, expected):
-        assert mod._calculate_protocol_stats(methods) == expected
-
-
-# ---------------------------------------------------------------------------
-# _build_protocol_info
-# ---------------------------------------------------------------------------
-
-
-class TestBuildProtocolInfo:
-    def _build(self, verbose):
-        with patch.object(
-            mod,
-            "check_protocol_support",
-            return_value={"m": True, "p": {"supported": 1, "total": 2}},
+class TestIdentityCard:
+    def test_card_is_short_and_identifies_the_backend(self):
+        code, output = _run([])
+        assert code == info_cli.EXIT_ACTION
+        lines = [line for line in output.splitlines() if line.strip()]
+        assert len(lines) <= 10
+        for label in (
+            "backend:",
+            "dialect:",
+            "version:",
+            "connection:",
+            "protocol families:",
+            "capability groups:",
+            "partition:",
         ):
-            return mod._build_protocol_info(object(), "Group", [_Proto], verbose)["_Proto"]
+            assert label in output
 
-    def test_stats_and_percentage(self):
-        info = self._build(0)
-        assert info["supported"] == 2
-        assert info["total"] == 3
-        assert info["percentage"] == 66.7
-
-    @pytest.mark.parametrize("verbose", [0, 1])
-    def test_methods_omitted_below_verbose_two(self, verbose):
-        assert "methods" not in self._build(verbose)
-
-    def test_methods_included_at_verbose_two(self):
-        info = self._build(2)
-        assert info["methods"] == {"m": True, "p": {"supported": 1, "total": 2}}
-
-    def test_all_supported_is_100(self):
-        with patch.object(mod, "check_protocol_support", return_value={"m": True}):
-            info = mod._build_protocol_info(object(), "g", [_Proto], 0)["_Proto"]
-        assert info["percentage"] == 100.0
-
-    def test_none_supported_is_zero(self):
-        with patch.object(mod, "check_protocol_support", return_value={}):
-            info = mod._build_protocol_info(object(), "g", [_Proto], 0)["_Proto"]
-        assert info["percentage"] == 0
-
-
-# ---------------------------------------------------------------------------
-# display helpers (fake console, no rich needed)
-# ---------------------------------------------------------------------------
-
-
-class TestDisplayHelpers:
-    @pytest.mark.parametrize(
-        "pct,expected",
-        [
-            (100, ("green", "[OK]")),
-            (75, ("yellow", "[~]")),
-            (50, ("yellow", "[~]")),
-            (25, ("red", "[~]")),
-            (0, ("red", "[X]")),
-        ],
-    )
-    def test_status_style(self, pct, expected):
-        assert mod._get_status_style(pct) == expected
-
-    @pytest.mark.parametrize(
-        "method,expected",
-        [
-            ("supports_window_functions", "window functions"),
-            ("supports_fulltext_search", "fulltext search"),
-            ("is_x_available", "is x available"),
-            ("supports_", ""),
-        ],
-    )
-    def test_format_method_display(self, method, expected):
-        assert mod._format_method_display(method) == expected
-
-    def test_method_details_bool(self):
-        console = MagicMock()
-        mod._display_method_details(console, "supports_alpha", True)
-        out = " ".join(str(c.args[0]) for c in console.print.call_args_list)
-        assert "[green][OK][/green]" in out
-        assert "alpha" in out
-
-    def test_method_details_dict(self):
-        console = MagicMock()
-        mod._display_method_details(
-            console,
-            "supports_thing",
-            {"supported": 1, "total": 2, "args": {"TEXT": True, "TREE": False}},
-        )
-        out = " ".join(str(c.args[0]) for c in console.print.call_args_list)
-        assert "TEXT" in out and "TREE" in out
-        assert "[green][OK][/green]" in out and "[red][X][/red]" in out
-
-    def test_protocol_item_progress_bar(self):
-        console = MagicMock()
-        mod._display_protocol_item(
-            console, "MyProto", {"percentage": 50, "supported": 1, "total": 2}, 0
-        )
-        out = str(console.print.call_args.args[0])
-        assert "##########----------" in out
-        assert "50% (1/2)" in out
-
-    def test_protocol_group_dialect_specific_label(self):
-        console = MagicMock()
-        mod._display_protocol_group(console, "ClickHouse-specific", {}, 0)
-        out = str(console.print.call_args.args[0])
-        assert "dialect-specific" in out
-
-    def test_protocol_group_plain_label(self):
-        console = MagicMock()
-        mod._display_protocol_group(console, "Query Features", {}, 0)
-        out = str(console.print.call_args.args[0])
-        assert "dialect-specific" not in out
-
-
-# ---------------------------------------------------------------------------
-# _display_info_rich (fake rich injected into sys.modules)
-# ---------------------------------------------------------------------------
-
-
-class FakeConsole:
-    printed = []
-
-    def __init__(self, *args, **kwargs):
-        pass
-
-    def print(self, *items, **kwargs):
-        FakeConsole.printed.extend(str(item) for item in items)
-
-
-@pytest.fixture
-def fake_rich():
-    console_mod = types.ModuleType("rich.console")
-    console_mod.Console = FakeConsole
-    rich_mod = types.ModuleType("rich")
-    rich_mod.console = console_mod
-    FakeConsole.printed = []
-    with patch.dict(sys.modules, {"rich": rich_mod, "rich.console": console_mod}):
-        yield FakeConsole.printed
-
-
-def _rich_info():
-    return {
-        "clickhouse": {"type": "clickhouse", "version": "26.7.1", "connected": True},
-        "protocols": {
-            "Query Features": {
-                "MyProto": {"supported": 1, "total": 1, "percentage": 100.0},
-            }
-        },
-    }
-
-
-class TestDisplayInfoRich:
-    def test_header_and_connected_label(self, fake_rich):
-        mod._display_info_rich(_rich_info(), 0, "26.7.1", True)
-        out = " ".join(fake_rich)
-        assert "ClickHouse Environment Information" in out
-        assert "from actual connection" in out
-        assert "Family Overview" in out
-
-    def test_disconnected_label(self, fake_rich):
-        mod._display_info_rich(_rich_info(), 0, "25.8.0", False)
-        out = " ".join(fake_rich)
-        assert "default value - no database connection" in out
-
-    def test_detailed_label_at_verbose_two(self, fake_rich):
-        mod._display_info_rich(_rich_info(), 2, "26.7.1", True)
-        assert "Detailed" in " ".join(fake_rich)
-
-    def test_group_and_protocol_rendered(self, fake_rich):
-        mod._display_info_rich(_rich_info(), 0, "26.7.1", True)
-        out = " ".join(fake_rich)
-        assert "Query Features" in out
-        assert "MyProto" in out
-
-
-# ---------------------------------------------------------------------------
-# capability surface (group-level report)
-# ---------------------------------------------------------------------------
-
-
-def _surface():
-    return {
-        "target": "clickhouse",
-        "dialect_class": "ClickHouseDialect",
-        "groups": {
-            "generic:cte": {
-                "layer": "generic",
-                "members": 1,
-                "reuse": 0,
-                "override": 1,
-                "proprietary": 0,
-                "absent": 0,
-                "switches": {"yes": 0, "no": 0, "unresolved": 0},
-            }
-        },
-        "generic_groups": ["generic:cte"],
-        "specific_groups": [],
-        "differences": {"generic:cte": ["supports_cte"]},
-        "totals": {
-            "groups": 1,
-            "generic_groups": 1,
-            "specific_groups": 0,
-            "members": 1,
-            "reuse": 0,
-            "override": 1,
-            "proprietary": 0,
-            "differences": 1,
-        },
-    }
-
-
-class TestCapabilitySurface:
-    def test_json_carries_the_surface(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args())
-
-        payload = json.loads(capsys.readouterr().out)
-        surface = payload["capability_surface"]
-        assert set(surface) >= {"target", "groups", "generic_groups", "differences", "totals"}
-        assert isinstance(surface["totals"]["groups"], int)
-
-    def test_json_summary_omits_member_rows(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            # A real dialect gives ``describe_dialect`` members to describe while
-            # the patched class seam keeps the command offline.
-            dialect_cls.side_effect = lambda version: ClickHouseDialect(version=version)
-            mod.handle(_args())
-
-        groups = json.loads(capsys.readouterr().out)["capability_surface"]["groups"]
-        assert all("member_detail" not in stats for stats in groups.values())
-
-    def test_vv_drives_the_cli_with_member_rows(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            dialect_cls.side_effect = lambda version: ClickHouseDialect(version=version)
-            mod.handle(_args(verbose=2))
-
-        groups = json.loads(capsys.readouterr().out)["capability_surface"]["groups"]
-        assert any("member_detail" in stats for stats in groups.values())
-
-    def test_member_detail_is_opt_in(self):
-        dialect = ClickHouseDialect(version=(26, 7, 0))
-        summary = describe_dialect(dialect)
-        detailed = describe_dialect(dialect, include_member_detail=True)
-
-        assert all("member_detail" not in stats for stats in summary["groups"].values())
-        assert all("member_detail" in stats for stats in detailed["groups"].values())
-        rows = next(iter(detailed["groups"].values()))["member_detail"]
-        assert all(set(row) >= {"role", "value", "support", "provider"} for row in rows.values())
-
-    def test_table_output_passes_the_surface_to_display(self):
-        p_provider, p_support, p_dialect = _patch_common()
-        with (
-            p_provider as provider,
-            p_support,
-            p_dialect as dialect_cls,
-            patch.object(mod, "RICH_AVAILABLE", True),
-            patch.object(mod, "_display_info_rich") as display,
-        ):
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args(output="table"))
-
-        provider.assert_called_once_with("table", ascii_borders=False)
-        legacy = display.call_args.args[0]
-        assert "capability_surface" in legacy
-        assert "target" in legacy["capability_surface"]
-
-    def test_rich_display_renders_the_group_layout(self, fake_rich):
-        info = _rich_info()
-        info["capability_surface"] = _surface()
-        mod._display_info_rich(info, 0, "25.8.0", False)
-        out = " ".join(fake_rich)
-        assert "Capability Groups (support degree):" in out
-        assert "1 groups (1 generic, 0 specific)" in out
-        assert "generic:cte (1)" in out
-        assert "Pass -v to list each differing member." in out
-
-    def test_verbose_lists_the_differing_members(self, fake_rich):
-        info = _rich_info()
-        info["capability_surface"] = _surface()
-        mod._display_info_rich(info, 1, "25.8.0", False)
-        out = " ".join(fake_rich)
-        assert "supports_cte" in out
-        assert "Pass -v" not in out
-
-    def test_absent_surface_adds_nothing(self, fake_rich):
-        mod._display_info_rich(_rich_info(), 0, "25.8.0", False)
-        assert "Capability Groups" not in " ".join(fake_rich)
-
-
-# ---------------------------------------------------------------------------
-# handle: dispatch / output
-# ---------------------------------------------------------------------------
-
-
-def _args(**overrides):
-    values = dict(
-        output="json",
-        verbose=0,
-        rich_ascii=False,
-        version=None,
-        database=None,
-        named_connection=None,
-        is_async=False,
-    )
-    values.update(overrides)
-    return MagicMock(**values)
-
-
-def _patch_common():
-    """Patch the seams shared by every handle test."""
-    return (
-        patch.object(mod, "create_provider"),
-        patch.object(mod, "check_protocol_support", return_value={"m": True}),
-        patch("rhosocial.activerecord.backend.impl.clickhouse.dialect.ClickHouseDialect"),
-    )
-
-
-class TestHandle:
-    def test_no_connection_uses_default_version(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args())
-
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"] == {
-            "type": "clickhouse",
+    def test_card_reports_the_simulated_default(self):
+        card = _json([])
+        assert set(card) == {"backend", "dialect", "version", "connection", "counts", "partition"}
+        assert card["backend"] == "ClickHouse"
+        assert card["version"] == {
             "version": "25.8.0",
-            "version_tuple": [25, 8, 0],
-            "connected": False,
+            "tuple": [25, 8, 0],
+            "source": "simulated",
         }
-        assert "Query Features" in payload["protocols"]
-        dialect_cls.assert_called_once_with(version=(25, 8, 0))
+        assert card["connection"]["target"] == "localhost:8123"
+        assert card["connection"]["connected"] is False
 
-    def test_version_override_used_when_offline(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            dialect_cls.return_value.version = (26, 7, 1)
-            mod.handle(_args(version="26.7.1"))
-
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["version"] == "26.7.1"
-        dialect_cls.assert_called_once_with(version=(26, 7, 1))
-
-    def test_connected_uses_server_version(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        backend_cls = patch(
-            "rhosocial.activerecord.backend.impl.clickhouse.backend.ClickHouseBackend"
+    def test_card_counts_match_the_adapter(self):
+        card = _json([])
+        families = len(info_mod.ADAPTER.protocol_families()) + (
+            1 if info_mod.ADAPTER.vendor_protocols() else 0
         )
-        with p_provider, p_support, p_dialect, backend_cls as b_cls:
-            backend = b_cls.return_value
-            backend.dialect.version = (26, 7, 1)
-            backend.get_server_version.return_value = (26, 7, 1)
-            mod.handle(_args(database="mydb"))
-
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["connected"] is True
-        assert payload["database"]["version"] == "26.7.1"
-        backend.connect.assert_called_once_with()
-        backend.introspect_and_adapt.assert_called_once_with()
-        backend.disconnect.assert_called_once_with()
-
-    def test_connection_failure_falls_back_to_defaults(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        backend_cls = patch(
-            "rhosocial.activerecord.backend.impl.clickhouse.backend.ClickHouseBackend"
+        assert card["counts"]["protocol_families"] == families
+        partition = _json(["partition"])["partition"]
+        assert card["partition"]["operations"] == len(partition["operations"])
+        assert card["partition"]["implemented"] == sum(
+            1 for row in partition["operations"] if row["implemented"]
         )
-        with p_provider, p_support, p_dialect as dialect_cls, backend_cls as b_cls:
-            b_cls.return_value.connect.side_effect = RuntimeError("no server")
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args(database="mydb"))
 
-        payload = json.loads(capsys.readouterr().out)
-        assert payload["database"]["connected"] is False
-        dialect_cls.assert_called_once()
 
-    def test_verbose_two_includes_methods(self, capsys):
-        p_provider, p_support, p_dialect = _patch_common()
-        with p_provider, p_support, p_dialect as dialect_cls:
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args(verbose=2))
+class TestSections:
+    @pytest.mark.parametrize("section", info_cli.SECTIONS)
+    def test_each_section_prints_something(self, section):
+        code, output = _run([section])
+        assert code == info_cli.EXIT_ACTION
+        assert output.strip()
 
-        payload = json.loads(capsys.readouterr().out)
-        proto = next(iter(payload["protocols"]["Query Features"].values()))
-        assert "methods" in proto
+    def test_version_section_reports_tuple_and_source(self):
+        section = _json(["version"])["version"]
+        assert section["source"] == "simulated"
+        assert len(section["tuple"]) == 3
+        assert section["version"] == ".".join(str(part) for part in section["tuple"])
 
-    def test_rich_output_uses_display_helper(self):
-        p_provider, p_support, p_dialect = _patch_common()
-        with (
-            p_provider as provider,
-            p_support,
-            p_dialect as dialect_cls,
-            patch.object(mod, "RICH_AVAILABLE", True),
-            patch.object(mod, "_display_info_rich") as display,
-        ):
-            dialect_cls.return_value.version = (25, 8, 0)
-            mod.handle(_args(output="table"))
+    def test_version_flag_simulates_a_server_version(self):
+        section = _json(["version", "--version", "26.7.1"])["version"]
+        assert section == {"version": "26.7.1", "tuple": [26, 7, 1], "source": "simulated"}
 
-        provider.assert_called_once_with("table", ascii_borders=False)
-        display.assert_called_once()
-        legacy, verbose, version, connected = display.call_args.args
-        assert legacy["clickhouse"]["version"] == "25.8.0"
-        assert verbose == 0 and version == "25.8.0" and connected is False
+    def test_version_flag_changes_dialect_capabilities(self):
+        old = _json(["protocols", "--version", "24.1.0"])["protocols"]["families"]
+        new = _json(["protocols", "--version", "26.7.0"])["protocols"]["families"]
+        assert old != new
+
+    def test_connection_section_reports_the_target_without_secrets(self):
+        connection = _json(["connection", "--password", "Password123!"])["connection"]
+        assert connection["target"] == "localhost:8123"
+        assert connection["connected"] is False
+        assert "password" not in connection
+        assert "password123" not in json.dumps(connection).lower()
+
+    def test_json_envelope_holds_only_the_requested_sections(self):
+        payload = _json(["connection", "version"])
+        assert list(payload) == ["version", "connection"]
+
+    @pytest.mark.parametrize("argv", (["all"], ["--all"]))
+    def test_all_expands_to_every_section(self, argv):
+        assert list(_json(argv)) == list(info_cli.SECTIONS)
+
+
+class TestCapabilities:
+    def test_a_group_can_be_selected(self):
+        full = _json(["capabilities"])["capabilities"]
+        group = next(iter(full["groups"]))
+        selected = _json(["capabilities", "--group", group])["capabilities"]
+        assert list(selected["groups"]) == [group]
+        assert selected["missing_groups"] == []
+        assert selected["totals"]["groups"] == 1
+
+    def test_an_unknown_group_is_reported_not_dropped(self):
+        code, output = _run(["capabilities", "--group", "generic:not-a-group"])
+        assert code == info_cli.EXIT_ACTION
+        assert "not supported by this backend: group generic:not-a-group" in output
+
+    def test_member_detail_needs_double_verbose(self):
+        plain = _json(["capabilities"])["capabilities"]
+        detailed = _json(["capabilities", "-vv"])["capabilities"]
+        assert all("member_detail" not in stats for stats in plain["groups"].values())
+        assert any("member_detail" in stats for stats in detailed["groups"].values())
+
+
+class TestProtocols:
+    def test_a_family_can_be_selected(self):
+        full = _json(["protocols"])["protocols"]
+        family = next(iter(full["families"]))
+        selected = _json(["protocols", "--family", family])["protocols"]
+        assert list(selected["families"]) == [family]
+        assert selected["missing_families"] == []
+
+    def test_an_unknown_family_is_reported_not_dropped(self):
+        code, output = _run(["protocols", "--family", "No Such Family"])
+        assert code == info_cli.EXIT_ACTION
+        assert "not supported by this backend: family No Such Family" in output
+
+    def test_vendor_protocols_get_their_own_family(self):
+        section = _json(["protocols"])["protocols"]
+        assert "ClickHouse-specific" in section["families"]
+        assert section["families"]["ClickHouse-specific"]
+
+    def test_member_detail_is_hidden_by_default(self):
+        plain = _json(["protocols"])["protocols"]
+        detailed = _json(["protocols", "-v"])["protocols"]
+        plain_entries = [
+            entry for family in plain["families"].values() for entry in family.values()
+        ]
+        detailed_entries = [
+            entry for family in detailed["families"].values() for entry in family.values()
+        ]
+        assert all("methods" not in entry for entry in plain_entries)
+        assert any("methods" in entry for entry in detailed_entries)
+
+
+class TestPartitionAndSuggestions:
+    def test_partition_equals_the_partition_cli_payload(self):
+        expected = partition_cli._status_payload(ClickHouseDialect((25, 8, 0)))
+        assert _json(["partition"])["partition"] == expected
+
+    def test_suggestions_are_grouped_and_explained(self):
+        payload = _json(["suggestions"])["suggestions"]
+        assert payload
+        for category, entries in payload.items():
+            assert category in info_cli.SUGGESTION_CATEGORY_ORDER
+            assert entries
+            for entry in entries:
+                assert entry["explanation"]
+                assert "\n" not in entry["explanation"]
+
+        code, text = _run(["suggestions"])
+        assert code == info_cli.EXIT_ACTION
+        for category in payload:
+            assert category + ":" in text
+
+    def test_suggestions_list_only_implemented_protocols(self):
+        dialect = ClickHouseDialect((25, 8, 0))
+        implemented = {
+            protocol.__name__
+            for protocol in suggestion_protocols()
+            if isinstance(dialect, protocol)
+        }
+        payload = _json(["suggestions"])["suggestions"]
+        listed = {entry["protocol"] for entries in payload.values() for entry in entries}
+        assert listed == implemented
+
+
+class TestConnectionBranches:
+    def test_connected_backend_reports_the_live_version(self, monkeypatch):
+        class ConnectedBackend:
+            instances = []
+
+            def __init__(self, connection_config=None):
+                self.config = connection_config
+                self._connection = object()
+                self.disconnected = False
+                type(self).instances.append(self)
+
+            def connect(self):
+                pass
+
+            def introspect_and_adapt(self):
+                pass
+
+            def get_server_version(self):
+                return (26, 7, 1)
+
+            def disconnect(self):
+                self.disconnected = True
+
+            @property
+            def dialect(self):
+                return ClickHouseDialect((26, 7, 1))
+
+        monkeypatch.setattr(info_mod, "ClickHouseBackend", ConnectedBackend)
+        payload = _json(["version", "connection", "--database", "mydb"])
+        assert payload["version"]["source"] == "adapted"
+        assert payload["version"]["version"] == "26.7.1"
+        assert payload["connection"]["connected"] is True
+        assert ConnectedBackend.instances[-1].disconnected is True
+
+    def test_connection_failure_falls_back_to_the_simulated_dialect(self, monkeypatch):
+        class RefusedBackend:
+            def __init__(self, connection_config=None):
+                pass
+
+            def connect(self):
+                raise RuntimeError("refused")
+
+        monkeypatch.setattr(info_mod, "ClickHouseBackend", RefusedBackend)
+        payload = _json(["version", "connection", "--database", "mydb"])
+        assert payload["version"] == {
+            "version": "25.8.0",
+            "tuple": [25, 8, 0],
+            "source": "simulated",
+        }
+        assert payload["connection"]["connected"] is False
+
+    def test_offline_backend_never_connects(self):
+        args = _parser().parse_args(["info"])
+        backend = info_mod.ADAPTER.open_backend(args)
+        assert isinstance(backend, info_mod._OfflineBackend)
+        assert backend._connection is None
+        backend.introspect_and_adapt()
+        assert backend.get_server_version() == ()

@@ -92,7 +92,7 @@ class TestInfoStatus:
     def test_info(self):
         out, _, exc = run_cli(["info", "-o", "json"])
         assert exc is None
-        assert json.loads(out)["database"]["type"] == "clickhouse"
+        assert json.loads(out)["backend"] == "ClickHouse"
 
     def test_status(self, conn_args):
         out, _, exc = run_cli(["status"] + conn_args + ["-o", "json"])
