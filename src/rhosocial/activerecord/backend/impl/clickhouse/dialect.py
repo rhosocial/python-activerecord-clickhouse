@@ -64,7 +64,6 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     TableObjectMixin,
     TemporalTableMixin,
     TransactionControlMixin,
-    TransactionalDDLMixin,
     TriggerMixin,
     TriggerObjectMixin,
     TrimMixin,
@@ -416,7 +415,6 @@ class ClickHouseDialect(
     ClickHouseReturningMixin,
     DMLMixin,
     TransactionControlMixin,
-    TransactionalDDLMixin,
     ClickHouseSetOperationMixin,
     SetOperationMixin,
     # Column types: core deleted the old column-type mixin, so this backend mixin now
