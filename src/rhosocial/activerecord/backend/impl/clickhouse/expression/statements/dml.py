@@ -1,12 +1,15 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/expression/statements/dml.py
 """ClickHouse-specific DML expression classes."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from rhosocial.activerecord.backend.expression.statements import InsertStatement
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
+    from rhosocial.activerecord.backend.expression.query_parts.partition_selection import (
+        PartitionSelection,
+    )
 
 
 class ClickHouseInsertExpression(InsertStatement):
@@ -27,6 +30,7 @@ class ClickHouseInsertExpression(InsertStatement):
         *,
         on_conflict=None,
         returning=None,
+        partition: Optional["PartitionSelection"] = None,
         replace: bool = False,
         ignore: bool = False,
     ):
@@ -37,6 +41,7 @@ class ClickHouseInsertExpression(InsertStatement):
             columns=columns,
             on_conflict=on_conflict,
             returning=returning,
+            partition=partition,
         )
         self.replace = replace
         self.ignore = ignore
