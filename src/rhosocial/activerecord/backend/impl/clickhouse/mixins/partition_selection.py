@@ -17,6 +17,9 @@ from rhosocial.activerecord.backend.dialect.mixins.partition_selection import (
 
 
 class ClickHousePartitionSelectionMixin(PartitionSelectionMixin):
+
+    #: No group-level master gate: every member answers its own question.
+    __capability_gate__ = False
     """ClickHouse scopes mutations with ``IN PARTITION ID '...'``."""
 
     def supports_partition_selection_update(self) -> bool:
