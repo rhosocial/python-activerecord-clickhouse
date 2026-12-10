@@ -64,6 +64,7 @@ from rhosocial.activerecord.backend.dialect.mixins import (
     TableObjectMixin,
     TemporalTableMixin,
     TransactionControlMixin,
+    TransactionalDDLMixin,
     TriggerMixin,
     TriggerObjectMixin,
     TrimMixin,
@@ -415,6 +416,7 @@ class ClickHouseDialect(
     ClickHouseReturningMixin,
     DMLMixin,
     TransactionControlMixin,
+    TransactionalDDLMixin,
     ClickHouseSetOperationMixin,
     SetOperationMixin,
     # Column types: core deleted the old column-type mixin, so this backend mixin now
@@ -543,10 +545,6 @@ class ClickHouseDialect(
         MRO, because placing it on a backend mixin below it would be dead code.
         """
         return True
-
-    def supports_transactional_ddl(self) -> bool:
-        """ClickHouse has no ACID DDL transaction."""
-        return False
 
     def supports_alter_column_type(self) -> bool:
         """ClickHouse supports in-place type changes via MODIFY COLUMN."""
