@@ -14,6 +14,7 @@ from ....suggestion import (
     chain_advisories,
     dependent_constraint_statements,
     drop_table_steps,
+    dialect_transactional_ddl,
     failure_policy,
     has_plan_facts,
     partition_property_reports,
@@ -70,17 +71,11 @@ class ClickHouseDropTableSuggestionMixin:
                 for name in request.requested
             },
         )
-        # The dialect does not compose the transactional-DDL probe: ClickHouse
-        # has no ACID DDL, which is the default the probe would report.
-        transactional = getattr(
-            self, "supports_transactional_ddl", lambda: False
-        )()
+        transactional = dialect_transactional_ddl(self)
         owned_sequences = tuple(getattr(request, "owned_sequences", ()) or ())
         external_sequences = tuple(getattr(request, "external_sequences", ()) or ())
         dispositions = (
-            sequence_dispositions(self, owned_sequences, external_sequences)
-            if supported
-            else ()
+            sequence_dispositions(self, owned_sequences, external_sequences) if supported else ()
         )
         steps = ()
         if supported and has_plan_facts(request):
@@ -99,9 +94,7 @@ class ClickHouseDropTableSuggestionMixin:
         )
         return DropTableSuggestion(
             status=(
-                SuggestionAnswerStatus.SATISFIED
-                if supported
-                else SuggestionAnswerStatus.REFUSED
+                SuggestionAnswerStatus.SATISFIED if supported else SuggestionAnswerStatus.REFUSED
             ),
             state=SuggestionValueState.VALUED if supported else SuggestionValueState.ABSENT,
             statements=statements,
