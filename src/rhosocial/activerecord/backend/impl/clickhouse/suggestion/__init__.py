@@ -20,6 +20,7 @@ from .batch_limits_suggestion import ClickHouseBatchLimitsSuggestionMixin
 from .column_reorder_suggestion import ClickHouseColumnReorderSuggestionMixin
 from .column_type_suggestion import ClickHouseColumnTypeSuggestionMixin
 from .create_table_suggestion import ClickHouseCreateTableSuggestionMixin
+from .alter_table_suggestion import ClickHouseAlterTableSuggestionMixin
 from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
 from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
 from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
@@ -104,6 +105,7 @@ __all__ = [
     "ClickHousePartitionRemovePartitioningSuggestionMixin",
     "ClickHousePartitionTableDropSuggestionMixin",
     "ClickHouseCreateTableSuggestionMixin",
+    "ClickHouseAlterTableSuggestionMixin",
     "ClickHouseDropTableSuggestionMixin",
     "ClickHouseOLAPPartitionOrderSuggestionMixin",
     "ClickHouseOLAPPartitionOrderSuggestionSupport",

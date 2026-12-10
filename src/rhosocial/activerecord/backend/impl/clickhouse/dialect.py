@@ -147,6 +147,7 @@ from .suggestion import (
     ClickHouseColumnReorderSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
     ClickHouseCreateTableSuggestionMixin,
+    ClickHouseAlterTableSuggestionMixin,
     ClickHouseDataTypeSuggestionsMixin,
     ClickHouseDMLReturningSuggestionMixin,
     ClickHouseDropTableSuggestionMixin,
@@ -217,6 +218,7 @@ class ClickHouseDialect(
     ClickHousePartitionMergeSuggestionMixin,
     ClickHousePartitionRetentionSuggestionMixin,
     ClickHouseCreateTableSuggestionMixin,
+    ClickHouseAlterTableSuggestionMixin,
     ClickHouseDropTableSuggestionMixin,
     # The bases below come in bundles: a backend mixin, then the core bundle
     # it stands in for. The backend's answer has to come first -- a mixin
@@ -541,6 +543,10 @@ class ClickHouseDialect(
         MRO, because placing it on a backend mixin below it would be dead code.
         """
         return True
+
+    def supports_transactional_ddl(self) -> bool:
+        """ClickHouse has no ACID DDL transaction."""
+        return False
 
     def supports_alter_column_type(self) -> bool:
         """ClickHouse supports in-place type changes via MODIFY COLUMN."""
