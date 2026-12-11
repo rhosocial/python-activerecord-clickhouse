@@ -142,11 +142,13 @@ class TestRegistration:
             "--user",
             "--password",
             "--ssl",
-            "--async",
             "--named-connection",
             "--conn-param",
         ):
             assert option in text, f"the explain parser omits {option}"
+        # The driver is synchronous-only, so --async stays parseable but is
+        # deliberately hidden from help.
+        assert "--async" not in text
 
 
 class TestAdapterFactories:
