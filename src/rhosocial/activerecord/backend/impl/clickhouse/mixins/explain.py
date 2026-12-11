@@ -102,12 +102,21 @@ class ClickHouseExplainMixin:
         parts = ["EXPLAIN"]
 
         if options is not None:
-            if options.analyze:
+            analyze = bool(options.analyze) or options.type == ExplainType.ANALYZE
+            if analyze:
                 if not self.supports_explain_analyze():
                     raise UnsupportedFeatureError(self.name, "EXPLAIN ANALYZE")
                 parts.append("ANALYZE")
 
             if options.format is not None:
+                if analyze and options.format is not ExplainFormat.TEXT:
+                    # EXPLAIN ANALYZE has its own report and accepts no
+                    # output-format setting; json=1/QUERY TREE would be
+                    # rejected by the server.
+                    raise UnsupportedFeatureError(
+                        self.name,
+                        f"EXPLAIN ANALYZE FORMAT {options.format.value}",
+                    )
                 probe = {
                     ExplainFormat.TEXT: self.supports_explain_format_text,
                     ExplainFormat.JSON: self.supports_explain_format_json,

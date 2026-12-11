@@ -304,12 +304,18 @@ class TestClickHouseExplainCapabilities:
         assert sql == f"EXPLAIN {_BASE_SELECT}"
         assert "QUERY_PLAN" not in sql
 
-    def test_analyze_and_format_combined(self, dialect: ClickHouseDialect) -> None:
+    def test_analyze_refuses_a_structured_format(self, dialect: ClickHouseDialect) -> None:
+        """EXPLAIN ANALYZE accepts no json=1 or QUERY TREE setting."""
+        for fmt in (ExplainFormat.JSON, ExplainFormat.TREE):
+            with pytest.raises(UnsupportedFeatureError):
+                _render(dialect, ExplainOptions(analyze=True, format=fmt))
+
+    def test_analyze_with_text_keeps_the_plain_report(self, dialect: ClickHouseDialect) -> None:
         sql, _ = _render(
             dialect,
-            ExplainOptions(analyze=True, format=ExplainFormat.JSON),
+            ExplainOptions(analyze=True, format=ExplainFormat.TEXT),
         )
-        assert sql == f"EXPLAIN ANALYZE json=1 {_BASE_SELECT}"
+        assert sql == f"EXPLAIN ANALYZE {_BASE_SELECT}"
 
     def test_render_preserves_inner_params(self, dialect: ClickHouseDialect) -> None:
         sql, params = _render(dialect, with_param=True)
