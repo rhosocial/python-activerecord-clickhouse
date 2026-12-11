@@ -23,7 +23,18 @@ __all__ = ["ClickHouseExplainCliAdapter", "create_parser", "handle"]
 
 
 class ClickHouseExplainCliAdapter:
-    """ClickHouse's half of the shared explain command."""
+    """ClickHouse's half of the shared explain command.
+
+    clickhouse-connect is synchronous-only, so the adapter declares async
+    unsupported and the shared command refuses ``--async`` with the refused
+    exit code instead of constructing the placeholder.
+    """
+
+    async_supported = False
+    async_unavailable_message = (
+        "--async is not supported by the ClickHouse backend. "
+        "clickhouse-connect is a synchronous-only library."
+    )
 
     def add_connection_args(self, parser: argparse.ArgumentParser) -> None:
         """Add the ClickHouse connection flags to *parser*."""
@@ -36,13 +47,7 @@ class ClickHouseExplainCliAdapter:
         )
 
     def open_async_backend(self, args: argparse.Namespace) -> Any:
-        """Return an unconnected asynchronous ClickHouse backend for *args*.
-
-        The placeholder refuses at construction because clickhouse-connect is
-        synchronous-only. Going through the factory rather than special-casing
-        here keeps the shared command's async branch uniform: the refusal is
-        reported as a printed error, not as a traceback out of the handler.
-        """
+        """Return the asynchronous placeholder (unused; async is declared off)."""
         return AsyncClickHouseBackend(
             connection_config=resolve_connection_config_from_args(args)
         )

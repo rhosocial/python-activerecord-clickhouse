@@ -181,6 +181,14 @@ class TestAdapterFactories:
         with pytest.raises(NotImplementedError, match="synchronous-only"):
             explain_mod._ADAPTER.open_async_backend(args)
 
+    def test_async_is_refused_with_the_refused_exit_code(self):
+        """The shared command never reaches the placeholder; it refuses first."""
+        out, err, exc = run_cli(["explain", "--async"] + CONNECTION + ["SELECT 1"])
+
+        assert exc is not None and exc.code == explain_cli.EXIT_REFUSED
+        assert "--async is not supported by the ClickHouse backend" in err
+        assert out == ""
+
 
 class TestDispatch:
     def test_raw_sql_is_explained_and_executed(self, monkeypatch):
