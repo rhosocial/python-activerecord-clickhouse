@@ -252,15 +252,22 @@ class TestClickHouseExplainCapabilities:
 
     def test_format_explain_statement_format_json(self, dialect: ClickHouseDialect) -> None:
         sql, _ = _render(dialect, ExplainOptions(format=ExplainFormat.JSON))
-        assert sql == f"EXPLAIN FORMAT=JSON {_BASE_SELECT}"
+        assert sql == f"EXPLAIN json=1 {_BASE_SELECT}"
 
-    @pytest.mark.parametrize("fmt", [ExplainFormat.TEXT, ExplainFormat.JSON, ExplainFormat.TREE])
-    def test_supported_formats_render_format_clause(
-        self, dialect: ClickHouseDialect, fmt: ExplainFormat
+    @pytest.mark.parametrize(
+        ("fmt", "fragment"),
+        [
+            (ExplainFormat.TEXT, ""),
+            (ExplainFormat.JSON, "json=1"),
+            (ExplainFormat.TREE, "QUERY TREE"),
+        ],
+    )
+    def test_supported_formats_render_clickhouse_spelling(
+        self, dialect: ClickHouseDialect, fmt: ExplainFormat, fragment: str
     ) -> None:
         assert getattr(dialect, f"supports_explain_format_{fmt.value.lower()}")() is True
         sql, _ = _render(dialect, ExplainOptions(format=fmt))
-        assert f"FORMAT={fmt.value}" in sql
+        assert f"EXPLAIN {fragment + ' ' if fragment else ''}{_BASE_SELECT}" == sql
 
     @pytest.mark.parametrize(
         "fmt",
@@ -302,7 +309,7 @@ class TestClickHouseExplainCapabilities:
             dialect,
             ExplainOptions(analyze=True, format=ExplainFormat.JSON),
         )
-        assert sql == f"EXPLAIN ANALYZE FORMAT=JSON {_BASE_SELECT}"
+        assert sql == f"EXPLAIN ANALYZE json=1 {_BASE_SELECT}"
 
     def test_render_preserves_inner_params(self, dialect: ClickHouseDialect) -> None:
         sql, params = _render(dialect, with_param=True)

@@ -54,35 +54,36 @@ class ClickHouseExplainMixin:
         return False
 
     def supports_explain_format_text(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=TEXT`` is supported."""
+        """Whether ClickHouse's default text plan is available."""
         return True
 
     def supports_explain_format_json(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=JSON`` is supported."""
+        """Whether ``EXPLAIN json=1`` is supported."""
         return True
 
     def supports_explain_format_xml(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=XML`` is supported."""
+        """ClickHouse has no XML explain format."""
         return False
 
     def supports_explain_format_yaml(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=YAML`` is supported."""
+        """ClickHouse has no YAML explain format."""
         return False
 
     def supports_explain_format_tree(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=TREE`` is supported."""
+        """Whether ``EXPLAIN QUERY TREE`` is supported."""
         return True
 
     def supports_explain_format_traditional(self) -> bool:
-        """Whether ``EXPLAIN ... FORMAT=TRADITIONAL`` is supported."""
+        """ClickHouse has no TRADITIONAL explain format."""
         return False
 
     def format_explain_statement(self, expr: "ExplainStatement") -> tuple:
         """Build the ClickHouse EXPLAIN SQL string and return (sql, params).
 
         ClickHouse syntax variants:
-        - ``EXPLAIN <stmt>``
-        - ``EXPLAIN <stmt> FORMAT=TEXT|JSON|TREE``
+        - ``EXPLAIN <stmt>`` (the default text plan)
+        - ``EXPLAIN json=1 <stmt>``
+        - ``EXPLAIN QUERY TREE <stmt>``
         - ``EXPLAIN ANALYZE <stmt>``
         - ``EXPLAIN PIPELINE <stmt>``
 
@@ -119,7 +120,13 @@ class ClickHouseExplainMixin:
                     raise UnsupportedFeatureError(
                         self.name, f"EXPLAIN FORMAT {options.format.value}"
                     )
-                parts.append(f"FORMAT={options.format.value}")
+                if options.format is ExplainFormat.JSON:
+                    # ClickHouse spells JSON output as an EXPLAIN setting.
+                    parts.append("json=1")
+                elif options.format is ExplainFormat.TREE:
+                    # ... and the tree view as the QUERY TREE explain type.
+                    parts.append("QUERY TREE")
+                # TEXT is the server's default spelling: no extra token.
             elif options.type is not None and options.type == ExplainType.QUERY_PLAN:
                 pass
 

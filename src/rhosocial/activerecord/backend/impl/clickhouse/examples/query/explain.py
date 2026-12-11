@@ -153,14 +153,14 @@ if __name__ == "__main__":
     for row in result.data:
         print(f"  {row}")
 
-    # 3. EXPLAIN with FORMAT=JSON for detailed analysis
+    # 3. EXPLAIN json=1 for structured analysis
     explain_json = ExplainStatement(
         dialect=dialect,
         statement=query2,
         options=ExplainOptions(format="JSON"),
     )
     sql, params = explain_json.to_sql()
-    print("\n3. EXPLAIN FORMAT=JSON:")
+    print("\n3. EXPLAIN json=1:")
     print(f"SQL: {sql}")
     result = backend.execute(sql, params)
     for row in result.data:
@@ -180,4 +180,4 @@ if __name__ == "__main__":
     # Key points:
     # 1. ClickHouse EXPLAIN shows execution plan without executing the query
     # 2. The output shows the query pipeline and steps
-    # 3. FORMAT=JSON provides structured output
+    # 3. json=1 provides structured output
