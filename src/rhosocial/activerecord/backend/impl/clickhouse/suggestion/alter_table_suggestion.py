@@ -26,6 +26,10 @@ from ....suggestion import (
     failure_policy,
     suggestion_property_reports,
 )
+from ..expression.statements.index import (
+    ClickHouseAddIndexStatement,
+    ClickHouseDropIndexStatement,
+)
 
 if TYPE_CHECKING:  # pragma: no cover
     from ....suggestion import AlterTableRequest
@@ -77,6 +81,7 @@ class ClickHouseAlterTableSuggestionMixin:
             AddColumnAction,
             AlterTableStatement,
             DropColumnAction,
+            ModifyColumnAction,
             RenameColumnAction,
             RenameTableAction,
         )
@@ -124,17 +129,68 @@ class ClickHouseAlterTableSuggestionMixin:
             elif column.operation is TableObjectOperation.REORDER:
                 changes.append(AlterStep(AlterStepRole.REORDER_COLUMN, target=column.name))
             else:
-                changes.append(AlterStep(AlterStepRole.MODIFY_COLUMN, target=column.name))
+                statement = None
+                if column.new_declaration is not None:
+                    statement = AlterTableStatement(
+                        self,
+                        table,
+                        ModifyColumnAction(self, column.new_declaration),
+                    )
+                changes.append(
+                    AlterStep(AlterStepRole.MODIFY_COLUMN, statement, target=column.name)
+                )
 
         for index in request.indexes:
             if index.operation is TableObjectOperation.DROP:
-                drops.append(AlterStep(AlterStepRole.DROP_INDEX, target=index.name))
+                drops.append(
+                    AlterStep(
+                        AlterStepRole.DROP_INDEX,
+                        ClickHouseDropIndexStatement(
+                            self,
+                            table.name,
+                            index.name,
+                            schema=table.schema_name,
+                            if_exists=bool(
+                                getattr(index.old_declaration, "if_exists", False)
+                            ),
+                        ),
+                        target=index.name,
+                    )
+                )
             elif index.operation is TableObjectOperation.CREATE:
-                additions.append(AlterStep(AlterStepRole.ADD_INDEX, target=index.name))
-            else:
-                drops.append(AlterStep(AlterStepRole.DROP_INDEX, target=index.name))
                 additions.append(
-                    AlterStep(AlterStepRole.ADD_INDEX, target=index.new_name or index.name)
+                    AlterStep(
+                        AlterStepRole.ADD_INDEX,
+                        ClickHouseAddIndexStatement.from_index_definition(
+                            self, table, index.declaration
+                        ),
+                        target=index.name,
+                    )
+                )
+            else:
+                drops.append(
+                    AlterStep(
+                        AlterStepRole.DROP_INDEX,
+                        ClickHouseDropIndexStatement(
+                            self,
+                            table.name,
+                            index.name,
+                            schema=table.schema_name,
+                            if_exists=bool(
+                                getattr(index.old_declaration, "if_exists", False)
+                            ),
+                        ),
+                        target=index.name,
+                    )
+                )
+                additions.append(
+                    AlterStep(
+                        AlterStepRole.ADD_INDEX,
+                        ClickHouseAddIndexStatement.from_index_definition(
+                            self, table, index.declaration
+                        ),
+                        target=index.new_name or index.name,
+                    )
                 )
 
         if request.partition is not None:
@@ -166,10 +222,19 @@ class ClickHouseAlterTableSuggestionMixin:
         )
         transactional = dialect_transactional_ddl(self)
         honoured = tuple(item.value for item in request.requested)
+        payload = tuple(step.statement for step in steps if step.statement is not None)
+        if len(payload) != len(steps):
+            return AlterTableSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=(ChangePointFallback.MIGRATION,),
+                reason="some planned steps have no expression payload",
+            )
         return AlterTableSuggestion(
             status=SuggestionAnswerStatus.SATISFIED,
-            state=SuggestionValueState.ABSORBED,
+            state=SuggestionValueState.VALUED,
             steps=steps,
+            statements=payload,
             ordered=True,
             failure_policy=failure_policy(transactional, len(steps) or 1),
             advisories=chain_advisories(transactional, len(steps) or 1),

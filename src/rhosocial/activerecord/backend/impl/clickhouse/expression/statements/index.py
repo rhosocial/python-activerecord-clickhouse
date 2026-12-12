@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
+from rhosocial.activerecord.backend.expression.column_types.column import Column
 
 
 __all__ = [
@@ -77,6 +78,40 @@ class ClickHouseAddIndexStatement(BaseExpression):
     def format_method(self) -> str:
         """The dialect formatting method that renders this statement."""
         return "format_clickhouse_add_index_statement"
+
+    @classmethod
+    def from_index_definition(
+        cls, dialect: Any, table: Any, declaration: Any
+    ) -> Optional["ClickHouseAddIndexStatement"]:
+        """Build one ADD INDEX node from a portable index declaration.
+
+        ClickHouse names an expression rather than a parenthesised column list.
+        A single column becomes ``<name>``; a multi-column declaration is not
+        representable in this production and yields ``None``.
+        """
+        if declaration is None:
+            return None
+        columns = list(declaration.columns or ())
+        if len(columns) != 1:
+            return None
+        column = columns[0]
+        if isinstance(column, str):
+            expression = Column(dialect, column)
+        elif isinstance(column, BaseExpression):
+            expression = column
+            expression.dialect = dialect
+        else:
+            return None
+        return cls(
+            dialect,
+            table.name,
+            declaration.name,
+            expression,
+            type=declaration.type or "minmax",
+            granularity=getattr(declaration, "granularity", None) or 1,
+            schema=table.schema_name,
+            if_not_exists=bool(declaration.if_not_exists),
+        )
 
 
 class ClickHouseDropIndexStatement(BaseExpression):

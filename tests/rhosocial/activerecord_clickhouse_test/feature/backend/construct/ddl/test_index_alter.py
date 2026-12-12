@@ -19,11 +19,19 @@ import pytest
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.objects import Table
+from rhosocial.activerecord.backend.expression.statements import IndexDefinition
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.index import (
     ClickHouseAddIndexStatement,
     ClickHouseDropIndexStatement,
+)
+from rhosocial.activerecord.backend.suggestion import (
+    AlterTableProperty,
+    AlterTableRequest,
+    IndexChangeShape,
+    TableObjectOperation,
 )
 
 
@@ -261,3 +269,84 @@ class TestProbeGating:
         monkeypatch.setattr(dialect, "supports_drop_index", lambda: False)
         with pytest.raises(UnsupportedFeatureError, match="ALTER TABLE DROP INDEX"):
             _drop(dialect).to_sql()
+
+
+class TestAlterSuggestion:
+    @staticmethod
+    def _request(dialect, **shape_kwargs):
+        shape = IndexChangeShape(**shape_kwargs)
+        return AlterTableRequest(
+            table=Table(dialect, "events"),
+            indexes=(shape,),
+            requested=(AlterTableProperty.INDEXES,),
+        )
+
+    def test_add_renders_the_expression_spelling(self, dialect):
+        declaration = IndexDefinition(
+            dialect, name="idx_val", columns=["val"], type="minmax"
+        )
+        answer = dialect.suggest_alter_table(
+            self._request(
+                dialect,
+                name="idx_val",
+                operation=TableObjectOperation.CREATE,
+                declaration=declaration,
+            )
+        )
+        assert answer.steps[0].role.value == "add_index"
+        assert answer.steps[0].statement.to_sql() == (
+            "ALTER TABLE `events` ADD INDEX `idx_val` `val` TYPE minmax GRANULARITY 1",
+            (),
+        )
+
+    def test_drop_renders_the_name_only(self, dialect):
+        declaration = IndexDefinition(
+            dialect, name="idx_val", columns=["val"], type="minmax"
+        )
+        answer = dialect.suggest_alter_table(
+            self._request(
+                dialect,
+                name="idx_val",
+                operation=TableObjectOperation.DROP,
+                old_declaration=declaration,
+            )
+        )
+        assert answer.steps[0].role.value == "drop_index"
+        assert answer.steps[0].statement.to_sql() == (
+            "ALTER TABLE `events` DROP INDEX `idx_val`",
+            (),
+        )
+
+    def test_redeclare_drops_then_adds(self, dialect):
+        old = IndexDefinition(dialect, name="idx_old", columns=["val"], type="minmax")
+        new = IndexDefinition(dialect, name="idx_new", columns=["val"], type="minmax")
+        answer = dialect.suggest_alter_table(
+            self._request(
+                dialect,
+                name="idx_old",
+                operation=TableObjectOperation.ALTER,
+                old_declaration=old,
+                declaration=new,
+            )
+        )
+        assert [step.role.value for step in answer.steps] == ["drop_index", "add_index"]
+        assert answer.steps[0].statement.to_sql()[0] == (
+            "ALTER TABLE `events` DROP INDEX `idx_old`"
+        )
+        assert answer.steps[1].statement.to_sql()[0] == (
+            "ALTER TABLE `events` ADD INDEX `idx_new` `val` TYPE minmax GRANULARITY 1"
+        )
+
+    def test_multi_column_add_is_left_unmaterialised(self, dialect):
+        declaration = IndexDefinition(
+            dialect, name="idx_ab", columns=["a", "b"], type="minmax"
+        )
+        answer = dialect.suggest_alter_table(
+            self._request(
+                dialect,
+                name="idx_ab",
+                operation=TableObjectOperation.CREATE,
+                declaration=declaration,
+            )
+        )
+        assert answer.steps[0].statement is None

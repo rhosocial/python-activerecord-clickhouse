@@ -568,5 +568,12 @@ class ClickHouseDialect(
         return False
 
     def supports_alter_table_index_actions(self) -> bool:
-        """No traditional indexes; skipping indexes cannot use ADD/DROP INDEX actions."""
+        """False for the shared AddIndexAction/DropIndexAction spelling.
+
+        ClickHouse has ``ALTER TABLE ... ADD/DROP INDEX``, but ADD takes an
+        expression plus TYPE/GRANULARITY rather than MySQL's ``name (columns)``
+        body. The alter-table suggestion supplies the dedicated
+        ``ClickHouseAddIndexStatement`` / ``ClickHouseDropIndexStatement``; the
+        shared action is not a spelling this backend accepts.
+        """
         return False
