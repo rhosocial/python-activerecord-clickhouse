@@ -545,8 +545,15 @@ class ClickHouseDialect(
         return True
 
     def supports_alter_column_type(self) -> bool:
-        """ClickHouse supports in-place type changes via MODIFY COLUMN."""
-        return True
+        """Whether ClickHouse accepts the SQL-standard ``ALTER COLUMN ... SET DATA TYPE``.
+
+        It does not: ClickHouse spells a type change as ``MODIFY COLUMN name
+        type``. The intent "a type can be changed" is answered True by
+        ``supports_modify_column``; this probe names the standard spelling the
+        shared ``AlterColumnAction`` node renders, so it answers False here and
+        the formatter refuses instead of emitting grammar ClickHouse rejects.
+        """
+        return False
 
     def supports_rename_column(self) -> bool:
         """``ALTER TABLE ... RENAME COLUMN`` exists from ClickHouse 21.1."""

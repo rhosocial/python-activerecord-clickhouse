@@ -2,6 +2,7 @@
 from enum import Enum
 from typing import TYPE_CHECKING, Tuple
 
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
 if TYPE_CHECKING:
@@ -242,5 +243,15 @@ class ClickHouseDDLColumnMixin:
                 value_sql, value_params = new_value.to_sql()
                 return f"ALTER COLUMN {col_name} DEFAULT {value_sql}", tuple(value_params)
             return f"ALTER COLUMN {col_name} DEFAULT {new_value}", ()
+
+        if operation == "SET DATA TYPE":
+            raise UnsupportedFeatureError(
+                self.name,
+                "ALTER COLUMN SET DATA TYPE",
+                "ClickHouse spells a type change as MODIFY COLUMN with the "
+                "column definition; ALTER COLUMN ... SET DATA TYPE is not "
+                "ClickHouse grammar. The alter-table suggestion emits "
+                "MODIFY COLUMN from the full declaration.",
+            )
 
         return super().format_alter_column_action(expr)
