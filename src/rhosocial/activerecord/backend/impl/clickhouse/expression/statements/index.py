@@ -102,13 +102,20 @@ class ClickHouseAddIndexStatement(BaseExpression):
             expression.dialect = dialect
         else:
             return None
+        from ..objects.index import ClickHouseIndexDefinition
+
+        granularity = (
+            declaration.granularity
+            if isinstance(declaration, ClickHouseIndexDefinition)
+            else 1
+        )
         return cls(
             dialect,
             table.name,
             declaration.name,
             expression,
             type=declaration.type or "minmax",
-            granularity=getattr(declaration, "granularity", None) or 1,
+            granularity=granularity or 1,
             schema=table.schema_name,
             if_not_exists=bool(declaration.if_not_exists),
         )

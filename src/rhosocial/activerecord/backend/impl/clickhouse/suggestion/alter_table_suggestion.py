@@ -150,8 +150,10 @@ class ClickHouseAlterTableSuggestionMixin:
                             table.name,
                             index.name,
                             schema=table.schema_name,
-                            if_exists=bool(
-                                getattr(index.old_declaration, "if_exists", False)
+                            if_exists=(
+                                bool(index.old_declaration.if_exists)
+                                if index.old_declaration is not None
+                                else False
                             ),
                         ),
                         target=index.name,
@@ -176,8 +178,10 @@ class ClickHouseAlterTableSuggestionMixin:
                             table.name,
                             index.name,
                             schema=table.schema_name,
-                            if_exists=bool(
-                                getattr(index.old_declaration, "if_exists", False)
+                            if_exists=(
+                                bool(index.old_declaration.if_exists)
+                                if index.old_declaration is not None
+                                else False
                             ),
                         ),
                         target=index.name,
