@@ -10,9 +10,12 @@ if TYPE_CHECKING:  # pragma: no cover
 class ClickHouseRenameTableMixin:
     """ClickHouse RENAME TABLE support.
 
-    ClickHouse supports atomic multi-table renames:
+    ClickHouse spells multi-table renames as one statement:
 
-        RENAME TABLE t1 TO t2 [, t3 TO t4, ...]
+        RENAME TABLE t1 TO t2 [, t3 TO t4, ...] [ON CLUSTER cluster]
+
+    A multi-table rename is documented as non-atomic; the suggestion layer
+    reports that window rather than claiming the pairs change together.
     """
     #: This module aggregates statement kinds; it answers no single question.
     __capability_kind__ = "container"
@@ -37,4 +40,7 @@ class ClickHouseRenameTableMixin:
                 f"{self.format_identifier(old_name)} TO {self.format_identifier(new_name)}"
             )
         parts.append(", ".join(pairs))
+        on_cluster = getattr(expr, "on_cluster", None)
+        if on_cluster:
+            parts.append(f"ON CLUSTER {self.format_identifier(on_cluster)}")
         return " ".join(parts), ()

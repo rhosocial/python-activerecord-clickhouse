@@ -6,11 +6,12 @@ ClickHouse supports atomic renaming of one or more tables in a single statement:
     RENAME TABLE t1 TO t2 [, t3 TO t4, ...]
 
 This is distinct from ``ALTER TABLE ... RENAME TO`` which only renames a
-single table. The statement is atomic: all renames either succeed or fail
-together.
+single table. The renames share one statement, but ClickHouse documents a
+multi-table rename as non-atomic: the statement may be applied partially, and
+other sessions can observe a removed name before its replacement appears.
 """
 
-from typing import List, Tuple, TYPE_CHECKING
+from typing import List, Optional, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression
 
@@ -19,7 +20,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class ClickHouseRenameTableStatement(BaseExpression):
-    """Represent a ClickHouse ``RENAME TABLE ...`` atomic multi-table statement.
+    """Represent a ClickHouse ``RENAME TABLE ...`` multi-table statement.
 
     Attributes:
         renames: Sequence of ``(old_name, new_name)`` table name pairs.
@@ -29,9 +30,16 @@ class ClickHouseRenameTableStatement(BaseExpression):
         self,
         dialect: "SQLDialectBase",
         renames: List[Tuple[str, str]],
+        *,
+        on_cluster: Optional[str] = None,
     ):
         super().__init__(dialect)
         self.renames: List[Tuple[str, str]] = list(renames)
+        if on_cluster is not None and (not isinstance(on_cluster, str) or not on_cluster.strip()):
+            raise TypeError(
+                f"on_cluster must be a non-empty string, got {type(on_cluster).__name__}"
+            )
+        self.on_cluster: Optional[str] = on_cluster
 
     def validate(self, strict: bool = True) -> None:
         """Validate the rename pair list.

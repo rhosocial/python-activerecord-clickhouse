@@ -170,6 +170,7 @@ from .suggestion import (
     ClickHouseStringConcatenationSuggestionMixin,
     ClickHouseTableConstraintChangeSuggestionMixin,
     ClickHouseTableIndexChangeSuggestionMixin,
+    ClickHouseTableReshapeSuggestionMixin,
 )
 
 
@@ -220,6 +221,10 @@ class ClickHouseDialect(
     ClickHouseCreateTableSuggestionMixin,
     ClickHouseAlterTableSuggestionMixin,
     ClickHouseDropTableSuggestionMixin,
+    # The reshape, swap and copy answers own ClickHouse's shadow-rebuild route.
+    # Listed here, ahead of every core mixin, because no core mixin supplies
+    # these methods and a backend placed after the class it overrides never wins.
+    ClickHouseTableReshapeSuggestionMixin,
     # The bases below come in bundles: a backend mixin, then the core bundle
     # it stands in for. The backend's answer has to come first -- a mixin
     # placed after the class it overrides never wins -- so a new mixin goes

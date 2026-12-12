@@ -72,6 +72,7 @@ from .specific_data_type_suggestion import ClickHouseSpecificDataTypeSuggestionM
 from .substitute_type_suggestion import ClickHouseSubstituteTypeSuggestionMixin
 from .table_constraint_change_suggestion import ClickHouseTableConstraintChangeSuggestionMixin
 from .table_index_change_suggestion import ClickHouseTableIndexChangeSuggestionMixin
+from .table_reshape_suggestion import ClickHouseTableReshapeSuggestionMixin
 
 __all__ = [
     "ClickHousePartitionSuggestionBase",
@@ -89,6 +90,7 @@ __all__ = [
     "ClickHousePartitionSchemeChangeSuggestionMixin",
     "ClickHouseTableConstraintChangeSuggestionMixin",
     "ClickHouseTableIndexChangeSuggestionMixin",
+    "ClickHouseTableReshapeSuggestionMixin",
     "ClickHouseGeneratedKeySuggestionMixin",
     "ClickHouseDMLReturningSuggestionMixin",
     "ClickHouseCreateTableLayoutSuggestionMixin",
