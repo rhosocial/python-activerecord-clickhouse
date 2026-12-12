@@ -349,4 +349,6 @@ class TestAlterSuggestion:
                 declaration=declaration,
             )
         )
-        assert answer.steps[0].statement is None
+        assert answer.status.value == "refused"
+        assert answer.state.value == "absent"
+        assert answer.steps == ()
