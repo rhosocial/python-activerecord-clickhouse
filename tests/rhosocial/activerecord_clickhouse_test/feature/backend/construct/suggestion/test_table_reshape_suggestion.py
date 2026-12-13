@@ -266,10 +266,11 @@ def test_split_answer_has_one_copy_per_target():
 
     assert answer.route is ReshapeRoute.SPLIT_MERGE
     assert len(answer.copies) == 2
-    assert len(answer.swaps) == 1
-    assert _sql(answer.statements)[-1] == (
-        "RENAME TABLE `t` TO `t__backup`, `ta__staging` TO `ta`, " "`tb__staging` TO `tb`"
-    )
+    assert len(answer.swaps) == 2
+    assert _sql(answer.swaps[0].statements) == [
+        "RENAME TABLE `t` TO `t__backup`, `ta__staging` TO `ta`"
+    ]
+    assert _sql(answer.swaps[1].statements) == ["RENAME TABLE `tb__staging` TO `tb`"]
 
 
 def test_merge_answer_has_one_copy_per_source_and_one_target():
@@ -309,8 +310,8 @@ def test_native_reshape_modifies_the_declared_columns_in_place():
     assert answer.native.atomic is False
     assert answer.swaps == () and answer.copies == ()
     assert _sql(answer.statements) == [
-        "ALTER TABLE `t` MODIFY COLUMN `id` Int64",
-        "ALTER TABLE `t` MODIFY COLUMN `code` String",
+        "ALTER TABLE `t` MODIFY COLUMN `id` Nullable(Int64)",
+        "ALTER TABLE `t` MODIFY COLUMN `code` Nullable(String)",
     ]
 
 
