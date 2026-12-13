@@ -1,11 +1,18 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/backend_mixin.py
 import logging
-from typing import Dict, List, Optional, Tuple, Type
+from typing import Dict, List, Optional, Tuple
 
 from rhosocial.activerecord.backend.type_adapter import SQLTypeAdapter
+from ..suggestion.data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
+from ..suggestion.specific_data_adapter_suggestion import (
+    ClickHouseSpecificDataAdapterSuggestionMixin,
+)
 
 
-class ClickHouseBackendMixin:
+class ClickHouseBackendMixin(
+    ClickHouseDataAdapterSuggestionMixin,
+    ClickHouseSpecificDataAdapterSuggestionMixin,
+):
     """ClickHouse backend common functionality."""
 
     def _register_clickhouse_adapters(self):
@@ -20,6 +27,7 @@ class ClickHouseBackendMixin:
             ClickHouseDecimalAdapter,
             ClickHouseEnumAdapter,
             ClickHouseGeometryAdapter,
+            ClickHouseIPAddressAdapter,
             ClickHouseJSONAdapter,
             ClickHouseMacAddressAdapter,
             ClickHouseRangeAdapter,
@@ -38,6 +46,7 @@ class ClickHouseBackendMixin:
             ClickHouseDecimalAdapter(),
             ClickHouseEnumAdapter(use_int_storage=False),
             ClickHouseGeometryAdapter(),
+            ClickHouseIPAddressAdapter(),
             ClickHouseJSONAdapter(),
             ClickHouseMacAddressAdapter(),
             ClickHouseRangeAdapter(),
@@ -82,15 +91,17 @@ class ClickHouseBackendMixin:
 
     def requires_manual_commit(self) -> bool:
         """Check if manual commit is required for this database."""
-        return not getattr(self.config, "autocommit", True)
+        return not vars(self.config).get("autocommit", True)
 
     def _check_returning_compatibility(self, _returning_clause):
         """Check if RETURNING clause is compatible with this ClickHouse version."""
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
-        if (self.dialect.supports_returning_insert() or
-                self.dialect.supports_returning_update() or
-                self.dialect.supports_returning_delete()):
+        if (
+            self.dialect.supports_returning_insert()
+            or self.dialect.supports_returning_update()
+            or self.dialect.supports_returning_delete()
+        ):
             return True
         else:
             raise UnsupportedFeatureError(
@@ -99,65 +110,6 @@ class ClickHouseBackendMixin:
                 "ClickHouse does not support RETURNING clause for UPDATE/DELETE.",
             )
 
-    def get_default_adapter_suggestions(self) -> Dict[Type, Tuple[SQLTypeAdapter, Type]]:
-        """Provides default type adapter suggestions for ClickHouse.
-
-        The framework defaults (:meth:`TypeAdaptionMixin.get_default_adapter_suggestions`)
-        are the base; ClickHouse merges its own pairs on top, including the
-        neutral families it carries as ``String`` text (or as a ``list`` for
-        native array columns). clickhouse-connect natively supports list/dict
-        (Array/Map/Tuple), bool, datetime, date, time, UUID and Decimal
-        parameters, so only the types that need Python-level conversion are
-        named here.
-        """
-        from datetime import date, datetime, time
-        from decimal import Decimal
-        from enum import Enum
-        from uuid import UUID
-
-        from rhosocial.activerecord.backend.adapters.bitstring import BitString
-        from rhosocial.activerecord.backend.adapters.geometry import Geometry
-        from rhosocial.activerecord.backend.adapters.network import MacAddress
-        from rhosocial.activerecord.backend.adapters.range import Multirange, Range
-        from rhosocial.activerecord.backend.adapters.vector import Vector
-        from rhosocial.activerecord.backend.base.type_adaption import (
-            merge_adapter_suggestions,
-        )
-
-        base = super().get_default_adapter_suggestions()
-
-        type_mappings = [
-            (bool, bool),
-            (datetime, datetime),
-            (date, date),
-            (time, time),
-            (Decimal, Decimal),
-            (UUID, str),
-            (Enum, str),
-            # dict -> JSON string; list/tuple -> ClickHouse array literal.
-            (dict, str),
-            (list, str),
-            (tuple, str),
-            # Neutral families: ClickHouse has no OGC geometry, range or MAC
-            # column, so those are carried as text; a vector is carried as
-            # JSON text on a String column and as a list on Array(Float32).
-            (Geometry, str),
-            (Vector, str),
-            (BitString, str),
-            (Range, str),
-            (Multirange, str),
-            (MacAddress, str),
-        ]
-
-        suggestions = merge_adapter_suggestions(base, type_mappings, self.adapter_registry)
-        for py_type, db_type in type_mappings:
-            if py_type not in suggestions:
-                self.log(
-                    logging.DEBUG,
-                    f"No adapter found for ({py_type.__name__}, {db_type.__name__}). "
-                    "Suggestion will not be provided for this type.",
-                )
-        return suggestions
 
     def get_type_adapters(self) -> List["SQLTypeAdapter"]:
         """Return the adapter instances this backend provides.
@@ -168,16 +120,13 @@ class ClickHouseBackendMixin:
         Two sources the backend already owns are combined: the adapter registry
         (every adapter registered for this backend, including ones that carry
         no default suggestion) and the adapters named by
-        :meth:`get_default_adapter_suggestions` (a suggestion may name an
-        adapter instance that is not in the registry). Instances are
-        deduplicated by class -- ``(module, qualname)`` -- and sorted by that
-        pair, so the order is deterministic and a new list is returned on every
-        call.
+        :meth:`suggest_data_adapters` (a suggestion may name an adapter instance
+        that is not in the registry). Instances are deduplicated by class --
+        ``(module, qualname)`` -- and sorted by that pair, so the order is
+        deterministic and a new list is returned on every call.
         """
         adapters = list(self.adapter_registry.get_all_adapters().values())
-        adapters.extend(
-            suggestion[0] for suggestion in self.get_default_adapter_suggestions().values()
-        )
+        adapters.extend(suggestion[0] for suggestion in self.suggest_data_adapters().table.values())
         unique: Dict[Tuple[str, str], SQLTypeAdapter] = {}
         for adapter in adapters:
             adapter_cls = type(adapter)
@@ -224,9 +173,9 @@ class ClickHouseBackendMixin:
 
     def _error_code(self, error: Exception) -> Optional[int]:
         """Return the ClickHouse server error code when the driver exposes one."""
-        code = getattr(error, "code", None)
+        code = vars(error).get("code", None)
         if code is None:
-            code = getattr(error, "errno", None)
+            code = vars(error).get("errno", None)
         return code
 
     def _is_connection_error(self, error: Exception) -> bool:
@@ -282,11 +231,13 @@ class ClickHouseBackendMixin:
         exhaustion (code 241) are infrastructure failures and are marked
         transient instead.
         """
+        from clickhouse_connect.driver.exceptions import DatabaseError as ClickHouseDatabaseError
+        from clickhouse_connect.driver.exceptions import Error as ClickHouseError
+        from clickhouse_connect.driver.exceptions import IntegrityError as ClickHouseIntegrityError
         from clickhouse_connect.driver.exceptions import (
-            DatabaseError as ClickHouseDatabaseError,
-            Error as ClickHouseError,
-            IntegrityError as ClickHouseIntegrityError,
             OperationalError as ClickHouseOperationalError,
+        )
+        from clickhouse_connect.driver.exceptions import (
             ProgrammingError as ClickHouseProgrammingError,
         )
         from rhosocial.activerecord.backend.errors import (

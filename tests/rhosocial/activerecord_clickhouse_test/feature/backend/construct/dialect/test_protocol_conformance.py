@@ -19,13 +19,22 @@ elif sys.version_info >= (3, 12):
 
 import pytest
 from rhosocial.activerecord.backend.dialect import protocols as dialect_protocols
+from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.suggestion import protocols as suggestion_protocols
+
 from rhosocial.activerecord.backend.impl.clickhouse import dialect as clickhouse_dialect
 from rhosocial.activerecord.backend.impl.clickhouse import mixins as clickhouse_mixins
 from rhosocial.activerecord.backend.impl.clickhouse import protocols as clickhouse_protocols
 
 
 def get_all_protocol_methods(proto: type) -> set:
-    """Extract all public method names from a protocol, including inherited."""
+    """Extract all public method names from a protocol, including inherited.
+
+    The capability markers (``__capability_gate__`` / ``__capability_group__``)
+    are declaration data every gated protocol carries, not members of its
+    interface, so they are dropped: two protocols sharing them are not sharing
+    an interface.
+    """
     members = set()
     if sys.version_info >= (3, 13):
         members = get_protocol_members(proto)
@@ -43,7 +52,7 @@ def get_all_protocol_methods(proto: type) -> set:
                 if callable(val) or isinstance(val, (property, classmethod, staticmethod)):
                     members.add(name)
             members.update(k for k in getattr(cls, "__annotations__", {}) if not k.startswith("_"))
-    return members
+    return {name for name in members if not name.startswith("__")}
 
 
 def get_own_protocol_methods(proto: type) -> set:
@@ -71,6 +80,14 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.WindowFunctionSupport,
     dialect_protocols.JSONSupport,
     dialect_protocols.ReturningSupport,
+    # The RETURNING split: the aggregate plus its option container and three
+    # gated statement domains. ClickHouse composes core's DMLMixin, and every
+    # RETURNING switch answers False because the engine has no RETURNING clause,
+    # but the members exist, so the structural protocols are claimed here.
+    dialect_protocols.ReturningOptionsSupport,
+    dialect_protocols.ReturningInsertSupport,
+    dialect_protocols.ReturningUpdateSupport,
+    dialect_protocols.ReturningDeleteSupport,
     dialect_protocols.AdvancedGroupingSupport,
     dialect_protocols.ArraySupport,
     dialect_protocols.ExplainSupport,
@@ -79,6 +96,43 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.MergeSupport,
     dialect_protocols.OrderedSetAggregationSupport,
     dialect_protocols.PartitionSupport,
+    # Partition selection: the ClickHouse mixin scopes UPDATE/DELETE with
+    # ``IN PARTITION ID`` and refuses SELECT/INSERT, so the protocol is claimed
+    # and its per-statement switches answer where the engine does.
+    dialect_protocols.PartitionSelectionSupport,
+    dialect_protocols.PartitionSelectionOptionsSupport,
+    dialect_protocols.PartitionSelectionSelectSupport,
+    dialect_protocols.PartitionSelectionInsertSupport,
+    dialect_protocols.PartitionSelectionUpdateSupport,
+    dialect_protocols.PartitionSelectionDeleteSupport,
+    dialect_protocols.PartitionSelectionMergeSupport,
+    # Partition-lifecycle backend suggestions: ClickHouse supplies its
+    # per-operation ``suggest_partition_*`` answers via one suggestion mixin
+    # per operation, so these belong in the positive list (and in no negative
+    # list).
+    suggestion_protocols.PartitionBuildSuggestionSupport,
+    suggestion_protocols.PartitionTableDropSuggestionSupport,
+    suggestion_protocols.PartitionRemovePartitioningSuggestionSupport,
+    suggestion_protocols.PartitionAddSuggestionSupport,
+    suggestion_protocols.PartitionDropSuggestionSupport,
+    suggestion_protocols.PartitionSplitSuggestionSupport,
+    suggestion_protocols.PartitionMergeSuggestionSupport,
+    suggestion_protocols.PartitionRetentionSuggestionSupport,
+    suggestion_protocols.CreateTableSuggestionSupport,
+    suggestion_protocols.DropTableSuggestionSupport,
+    # Migration change points: the dialect implements all four through
+    # backend-local suggestion mixins (a real chain where one is honest, an
+    # explicit False where the engine or this backend's node set cannot act).
+    suggestion_protocols.ColumnReorderSuggestionSupport,
+    suggestion_protocols.TableConstraintChangeSuggestionSupport,
+    suggestion_protocols.TableIndexChangeSuggestionSupport,
+    suggestion_protocols.PartitionSchemeChangeSuggestionSupport,
+    # CREATE TABLE layout: ClickHouse inlines both indexes and comments, so the
+    # dialect answers "single" via its layout suggestion mixin.
+    suggestion_protocols.CreateTableLayoutSuggestionSupport,
+    # Function catalogue: the dialect answers ``suggest_functions()`` with a
+    # ``FunctionSuggestion`` -- a value, not a ``supports_*`` switch.
+    suggestion_protocols.FunctionSuggestionSupport,
     dialect_protocols.QualifyClauseSupport,
     dialect_protocols.TemporalTableSupport,
     dialect_protocols.UpsertSupport,
@@ -99,9 +153,19 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.TypeObjectSupport,
     dialect_protocols.SynonymObjectSupport,
     dialect_protocols.ConstraintSupport,
-    dialect_protocols.IntrospectionSupport,
+    # Introspection is four families now, replacing the single
+    # ``IntrospectionSupport``; the async twins that used to sit beside each
+    # family are gone, because a second copy of the same members divided
+    # nothing. ClickHouse answers two of them -- structure and data profile --
+    # so those are claimed here; the two it is genuinely absent from
+    # (operational statistics and DDL extraction) are recorded in
+    # CLICKHOUSE_INTROSPECTION_REFUSED below rather than claimed. The container
+    # is structurally present too: it declares only the umbrella
+    # ``supports_introspection`` switch, which answers True here.
+    dialect_protocols.IntrospectionContainerSupport,
+    dialect_protocols.StructureIntrospectionSupport,
+    dialect_protocols.DataProfileIntrospectionSupport,
     dialect_protocols.TransactionControlSupport,
-    dialect_protocols.SQLFunctionSupport,
     # Generic protocols ClickHouse also satisfies (previously omitted from this list).
     dialect_protocols.AlterTableModifierSupport,
     dialect_protocols.DataTypeSupport,
@@ -148,12 +212,12 @@ CLICKHOUSE_PROTOCOLS = [
     # server rejects the clause with Code 62 (syntax error at GENERATED).
     dialect_protocols.IdentityColumnSupport,
     # The column-type table: `ClickHouseColumnTypeMixin` answers
-    # `suggested_column_types()` for all twenty-four Python types and
-    # `suggested_extra_column_types()` with nothing of its own, and the
+    # `suggest_column_types()` for all framework-committed Python types and
+    # `suggest_specific_column_types()` with nothing of its own, and the
     # dialect composes the mixin. The table is the model layer's source for
     # which column class a field's annotation resolves to, so ClickHouse
     # declares it rather than leaving it for another dialect to answer.
-    dialect_protocols.ColumnTypeSupport,
+    suggestion_protocols.ColumnTypeSuggestionSupport,
     # ClickHouse-specific protocols
     clickhouse_protocols.ClickHouseDMLOperationSupport,
     clickhouse_protocols.ClickHouseTriggerSupport,
@@ -174,6 +238,24 @@ CLICKHOUSE_PROTOCOLS = [
     clickhouse_protocols.ClickHouseAdminCommandSupport,
     # Note: ClickHouseSetTypeSupport is intentionally absent — the dialect no
     # longer provides MySQL-style SET type helpers (FIND_IN_SET / SET_CONTAINS).
+    # Family protocols added by the core refactor. ClickHouse composes the
+    # corresponding core mixins, so every one is satisfied structurally; they
+    # must be classified here or the partition test fails.
+    dialect_protocols.DDLColumnSupport,
+    dialect_protocols.DMLSupport,
+    dialect_protocols.DQLSupport,
+    dialect_protocols.DatabaseNameSupport,
+    dialect_protocols.DateTimeSupport,
+    dialect_protocols.ExpressionSupport,
+    dialect_protocols.FunctionCallSupport,
+    dialect_protocols.LpadSupport,
+    dialect_protocols.PredicateSupport,
+    dialect_protocols.PropertyGraphNameSupport,
+    dialect_protocols.RelationSourceSupport,
+    dialect_protocols.RepeatSupport,
+    dialect_protocols.RpadSupport,
+    dialect_protocols.SchemaNameSupport,
+    dialect_protocols.TrimSupport,
 ]
 
 
@@ -210,12 +292,16 @@ CLICKHOUSE_NOT_IMPLEMENTED = [
     # generates primary keys client-side (snowflake Int64), so no integer
     # column value is assigned by the database on INSERT.
     dialect_protocols.DatabaseAssignedColumnSupport,
-    # No integer auto-increment suggestion either: a generated key is a
-    # client-side snowflake Int64, never a server-assigned column value.
-    dialect_protocols.IntegerAutoIncrementColumnSuggestionSupport,
     # Every ClickHouse DDL statement auto-commits, so DDL cannot participate in
     # a surrounding transaction and the dialect has no atomicity to report.
     dialect_protocols.TransactionalDDLSupport,
+    # ClickHouse's partition mixin answers the maintenance probes it really has,
+    # but the exchange validation pair has no ClickHouse spelling, so the full
+    # parent-maintenance protocol is not implemented.
+    dialect_protocols.PartitionMaintenanceSupport,
+    # ClickHouse has no subpartitioning: PARTITION BY takes one expression and
+    # the grammar has no nested partition definition.
+    dialect_protocols.SubpartitionMaintenanceSupport,
     # ClickHouse namespaces objects with databases only. There is no inner
     # schema, so it qualifies a name with the catalog slot and reports a
     # carried schema rather than rendering a namespace the server has not got.
@@ -263,13 +349,145 @@ CLICKHOUSE_NOT_IMPLEMENTED = [
     # list rather than inherited and declined, and these three protocols each
     # name a formatter this dialect therefore does not have. Naming a sequence is
     # a different capability and is still met: SequenceObjectSupport above is
-    # satisfied by SequenceNameMixin, so a Sequence is accepted as an
+    # satisfied by SequenceObjectMixin, so a Sequence is accepted as an
     # identifier. ClickHouseSequenceMixin stays in the base list too, for the
     # two switches it answers itself.
     dialect_protocols.CreateSequenceSupport,
     dialect_protocols.AlterSequenceSupport,
     dialect_protocols.DropSequenceSupport,
 ]
+
+
+# The introspection families this backend is genuinely absent from.
+#
+# Core composes all four family mixins, so the protocols' members exist on the
+# dialect and ``isinstance`` is structurally true. That is not a capability
+# claim: every probe of these two families answers ``False`` and every formatter
+# refuses. Recording them apart from CLICKHOUSE_PROTOCOLS keeps "the member
+# exists and refuses" distinguishable from "the dialect declares the family".
+CLICKHOUSE_INTROSPECTION_REFUSED = [
+    dialect_protocols.OperationalStatsIntrospectionSupport,
+    dialect_protocols.DdlExtractionIntrospectionSupport,
+]
+
+
+#: Per-member classification of the four introspection families on this dialect.
+#:
+#: ``answered`` means the probe answers ``True`` (or the formatter is the one
+#: this backend renders); ``refused`` means the probe answers ``False`` and the
+#: formatter raises the named error. The sets together cover each protocol's
+#: members exactly, so a member added by core cannot land unclassified.
+INTROSPECTION_FAMILIES = {
+    "StructureIntrospectionSupport": {
+        "answered_probes": [
+            "supports_structure",
+            "supports_database_info",
+            "supports_table_introspection",
+            "supports_column_introspection",
+            "supports_index_introspection",
+            "supports_view_introspection",
+            "supports_table_storage_introspection",
+        ],
+        # The family exists, but these three members do not: this engine has
+        # neither foreign keys nor triggers, and no add-on-component catalogue.
+        "refused_probes": [
+            "supports_foreign_key_introspection",
+            "supports_trigger_introspection",
+            "supports_extensions",
+        ],
+        # Core's one-check validators (``(self, expr) -> True`` or raise) are
+        # classified by the probe they guard. They are kept apart from the
+        # probes because callers must pass a node, not because they answer
+        # a different question.
+        "answered_validators": [
+            "validate_structure_gate",
+            "validate_database_info_support",
+            "validate_table_introspection_support",
+            "validate_column_introspection_support",
+            "validate_index_introspection_support",
+            "validate_view_introspection_support",
+        ],
+        "refused_validators": [
+            "validate_foreign_key_introspection_support",
+            "validate_trigger_introspection_support",
+        ],
+        "answered_formatters": [
+            "format_database_info_query_statement",
+            "format_table_list_query_statement",
+            "format_column_info_query_statement",
+            "format_index_info_query_statement",
+            "format_view_list_query_statement",
+            "format_view_info_query_statement",
+        ],
+        "refused_formatters": {
+            # Single-table info is still core's base refusal: table information
+            # is answered through the list query, so the dedicated statement
+            # was never rendered here. Recorded, not papered over.
+            "format_table_info_query_statement": NotImplementedError,
+            "format_foreign_key_query_statement": UnsupportedFeatureError,
+            "format_trigger_list_query_statement": UnsupportedFeatureError,
+            "format_trigger_info_query_statement": UnsupportedFeatureError,
+        },
+    },
+    "OperationalStatsIntrospectionSupport": {
+        # No statistics collector and no dependency graph: the whole family is
+        # refused, so the CLI turns every one of these off before it connects.
+        "answered_probes": [],
+        "refused_probes": [
+            "supports_operational_stats",
+            "supports_runtime_stats",
+            "supports_index_stats",
+            "supports_table_stats",
+            "supports_unused_indexes_detection",
+            "supports_object_dependencies",
+        ],
+        "refused_validators": [
+            "validate_operational_stats_gate",
+        ],
+        "answered_formatters": [],
+        "refused_formatters": {
+            "format_unused_indexes_query_statement": UnsupportedFeatureError,
+            "format_table_usage_stats_query_statement": UnsupportedFeatureError,
+            "format_runtime_metrics_query_statement": UnsupportedFeatureError,
+            "format_index_usage_stats_query_statement": UnsupportedFeatureError,
+            "format_object_dependency_query_statement": UnsupportedFeatureError,
+        },
+    },
+    "DataProfileIntrospectionSupport": {
+        # The three row families are answered exactly, by aggregating the rows.
+        "answered_probes": [
+            "supports_data_profile",
+            "supports_column_data_profile",
+            "supports_column_value_sample",
+            "supports_join_coverage",
+        ],
+        "refused_probes": [],
+        "answered_validators": [
+            "validate_data_profile_gate",
+        ],
+        "answered_formatters": [
+            "format_column_data_profile_query_statement",
+            "format_column_value_sample_query_statement",
+            "format_join_coverage_query_statement",
+        ],
+        "refused_formatters": {},
+    },
+    "DdlExtractionIntrospectionSupport": {
+        # No reader for retained DDL text and no assembly path: refused whole.
+        "answered_probes": [],
+        "refused_probes": [
+            "supports_ddl_extraction",
+            "supports_ddl_extraction_native",
+        ],
+        "refused_validators": [
+            "validate_ddl_extraction_gate",
+        ],
+        "answered_formatters": [],
+        "refused_formatters": {
+            "format_ddl_statement_query_statement": UnsupportedFeatureError,
+        },
+    },
+}
 
 
 def get_all_generic_protocols() -> dict:
@@ -279,9 +497,6 @@ def get_all_generic_protocols() -> dict:
     discovered = {}
     for name, obj in inspect.getmembers(dialect_protocols, inspect.isclass):
         if Protocol not in getattr(obj, "__mro__", []) or not name.endswith("Support"):
-            continue
-        if name == "DDLTypeSupport":
-            assert obj is dialect_protocols.DataTypeSupport
             continue
         assert name == obj.__name__, f"unexpected protocol alias: {name}"
         discovered[name] = obj
@@ -312,14 +527,200 @@ class TestDialectNegativeProtocolConformance:
         # __module__ names that submodule and never the package.
         positive = {p.__name__ for p in CLICKHOUSE_PROTOCOLS if p in all_protos}
         negative = {p.__name__ for p in CLICKHOUSE_NOT_IMPLEMENTED if p in all_protos}
+        refused = {p.__name__ for p in CLICKHOUSE_INTROSPECTION_REFUSED if p in all_protos}
 
         overlap = positive & negative
-        assert not overlap, f"Protocols in BOTH lists: {sorted(overlap)}"
+        assert not overlap, f"Protocols in BOTH positive and negative lists: {sorted(overlap)}"
 
-        unclassified = {p.__name__ for p in all_protos} - positive - negative
+        # A refused family is structurally present (core composes its mixin),
+        # so it cannot live in the not-implemented list -- that list asserts
+        # ``not isinstance``. Nor is it a capability the dialect claims, so it
+        # cannot live in the positive list either. The third bucket is where
+        # "present but every probe answers False" is recorded.
+        assert refused.isdisjoint(positive), (
+            f"Refused introspection protocols also claimed as implemented: "
+            f"{sorted(refused & positive)}"
+        )
+        assert refused.isdisjoint(negative), (
+            f"Structurally present introspection protocols in the not-implemented list: "
+            f"{sorted(refused & negative)}"
+        )
+
+        unclassified = {p.__name__ for p in all_protos} - positive - negative - refused
         assert not unclassified, (
             f"Generic protocols not classified for ClickHouse: {sorted(unclassified)}. "
-            f"Add each to CLICKHOUSE_PROTOCOLS or CLICKHOUSE_NOT_IMPLEMENTED."
+            f"Add each to CLICKHOUSE_PROTOCOLS, CLICKHOUSE_NOT_IMPLEMENTED or "
+            f"CLICKHOUSE_INTROSPECTION_REFUSED."
+        )
+
+
+class TestIntrospectionFamilyClassification:
+    """Classify every member of the four introspection families.
+
+    The single ``IntrospectionSupport`` used to be one row in the positive
+    list. It is four families now, and this backend answers two of them, so
+    the classification is per member: a probe that answers ``True`` and a
+    formatter this backend renders are positive; a probe that answers ``False``
+    and a formatter that refuses is negative/refused, with the refusal asserted.
+    No implementation is flipped to satisfy a row -- an absent family stays
+    absent and says so.
+    """
+
+    @pytest.fixture
+    def dialect(self):
+        return clickhouse_dialect.ClickHouseDialect()
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_every_protocol_member_is_classified(self, family):
+        """Positive and refused sets partition the protocol's members exactly."""
+        protocol = getattr(dialect_protocols, family)
+        disposition = INTROSPECTION_FAMILIES[family]
+        answered = (
+            set(disposition["answered_probes"])
+            | set(disposition["answered_formatters"])
+            | set(disposition.get("answered_validators", []))
+        )
+        refused = (
+            set(disposition["refused_probes"])
+            | set(disposition["refused_formatters"])
+            | set(disposition.get("refused_validators", []))
+        )
+
+        assert answered.isdisjoint(
+            refused
+        ), f"{family} classifies the same member both ways: {sorted(answered & refused)}"
+        assert answered | refused == get_all_protocol_methods(protocol), (
+            f"{family} leaves members unclassified: "
+            f"{sorted(get_all_protocol_methods(protocol) - answered - refused)}"
+        )
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_the_async_twins_are_gone(self, family):
+        """Core deleted the async twin of every introspection family.
+
+        A twin restated the same members under an ``Async`` prefix, so it
+        divided nothing: it could not answer a different question, and it made
+        the family's member set look twice as large as it is. The name must
+        not come back.
+        """
+        assert not hasattr(dialect_protocols, "Async" + family)
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_answered_probes_answer_true(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family]["answered_probes"]:
+            assert getattr(dialect, name)() is True, f"{family}.{name} should answer True"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_refused_probes_answer_false(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family]["refused_probes"]:
+            assert getattr(dialect, name)() is False, f"{family}.{name} should answer False"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_answered_validators_answer_true(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family].get("answered_validators", []):
+            assert getattr(dialect, name)(None) is True, f"{family}.{name} should accept"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_refused_validators_raise(self, dialect, family):
+        for name in INTROSPECTION_FAMILIES[family].get("refused_validators", []):
+            with pytest.raises(UnsupportedFeatureError):
+                getattr(dialect, name)(None)
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_answered_formatters_are_rendered_here(self, dialect, family):
+        """A positive formatter is this backend's own, not core's refusing one."""
+        for name in INTROSPECTION_FAMILIES[family]["answered_formatters"]:
+            owner = getattr(type(dialect), name).__qualname__.split(".")[0]
+            assert (
+                owner == "ClickHouseIntrospectionMixin"
+            ), f"{family}.{name} resolves to {owner}, not the ClickHouse mixin"
+
+    @pytest.mark.parametrize("family", list(INTROSPECTION_FAMILIES))
+    def test_refused_formatters_raise(self, dialect, family):
+        """The refusal is explicit: calling the formatter raises, naming the work."""
+        for name, error in INTROSPECTION_FAMILIES[family]["refused_formatters"].items():
+            with pytest.raises(error):
+                getattr(dialect, name)(None)
+
+
+class TestIntrospectionProtocolSplit:
+    """Guard the four-family split itself against a silent rollback.
+
+    Core removed the single protocol and ``supports_partition_info`` with no
+    aliases. This backend must not reintroduce either name, must import each
+    family from the module core defines it in, and must point the CLI's
+    ``partitions`` family at the partition-metadata probe that exists here.
+    """
+
+    @pytest.fixture
+    def dialect(self):
+        return clickhouse_dialect.ClickHouseDialect()
+
+    def test_the_old_single_names_are_gone(self):
+        assert not hasattr(dialect_protocols, "IntrospectionSupport")
+        assert not hasattr(dialect_protocols, "AsyncIntrospectionSupport")
+        assert not hasattr(clickhouse_protocols, "IntrospectionSupport")
+        assert not hasattr(clickhouse_protocols, "AsyncIntrospectionSupport")
+
+    def test_the_four_families_come_from_their_core_modules(self):
+        """Each family is imported from the submodule that defines it."""
+        import importlib
+
+        module_by_family = {
+            "StructureIntrospectionSupport": "structure",
+            "OperationalStatsIntrospectionSupport": "operational_stats",
+            "DataProfileIntrospectionSupport": "data_profile",
+            "DdlExtractionIntrospectionSupport": "ddl_extraction",
+        }
+        for family, stem in module_by_family.items():
+            module = importlib.import_module(
+                "rhosocial.activerecord.backend.dialect.protocols.introspect." + stem
+            )
+            protocol = getattr(dialect_protocols, family)
+            assert (
+                getattr(module, family) is protocol
+            ), f"{family} is not the class exported by introspect.{stem}"
+            assert (
+                protocol.__module__ == module.__name__
+            ), f"{family} reports module {protocol.__module__}, expected {module.__name__}"
+
+    def test_supports_partition_info_is_absent(self, dialect):
+        """Core deleted the probe, and this backend never overrode it."""
+        assert not hasattr(dialect, "supports_partition_info")
+        assert not hasattr(type(dialect), "supports_partition_info")
+
+    def test_the_partitions_family_names_the_metadata_probe(self, dialect):
+        from rhosocial.activerecord.backend.impl.clickhouse.cli import introspect as introspect_cli
+
+        switch = introspect_cli._TYPE_CAPABILITIES["partitions"]
+        assert switch == "supports_partition_metadata_introspection"
+        assert (
+            getattr(dialect, switch)() is True
+        ), "partitions is offered only where system.parts answers the family"
+
+    def test_no_source_file_mentions_the_legacy_names(self):
+        """Neither name may survive in this backend's source, even in prose."""
+        import re
+        from pathlib import Path
+
+        import rhosocial.activerecord.backend.impl.clickhouse as clickhouse_pkg
+
+        root = Path(clickhouse_pkg.__path__[0])
+        patterns = {
+            "single introspection protocol": re.compile(r"\bIntrospectionSupport\b"),
+            "deleted partition probe": re.compile(r"\bsupports_partition_info\b"),
+        }
+        offenders = []
+        for path in root.rglob("*.py"):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for label, pattern in patterns.items():
+                if pattern.search(text):
+                    offenders.append(f"{path.relative_to(root)}: {label}")
+
+        assert (
+            not offenders
+        ), "legacy introspection names remain in the ClickHouse source:\n" + "\n".join(
+            f"  - {o}" for o in offenders
         )
 
 
@@ -341,7 +742,9 @@ class TestProtocolNonOverlap:
           exactly the design, so any pair of them may overlap on the namespace
           methods and nothing else.
         """
-        member_map = {proto.__name__: get_all_protocol_methods(proto) for proto in CLICKHOUSE_PROTOCOLS}
+        member_map = {
+            proto.__name__: get_all_protocol_methods(proto) for proto in CLICKHOUSE_PROTOCOLS
+        }
         proto_by_name = {proto.__name__: proto for proto in CLICKHOUSE_PROTOCOLS}
 
         for name, members in member_map.items():
@@ -349,10 +752,13 @@ class TestProtocolNonOverlap:
 
         # The methods every object protocol inherits from NamespaceSupport.
         namespace_members = get_all_protocol_methods(dialect_protocols.NamespaceSupport)
+        # ``issubclass`` refuses protocols carrying non-method members (core's
+        # named-object protocols gained ``separator``), so derive the object
+        # family through the MRO instead.
         object_protocol_names = {
             name
             for name, proto in proto_by_name.items()
-            if issubclass(proto, dialect_protocols.NamespaceSupport)
+            if dialect_protocols.NamespaceSupport in getattr(proto, "__mro__", [])
         }
 
         # A ClickHouse protocol often restates a *different* core protocol than
@@ -371,6 +777,13 @@ class TestProtocolNonOverlap:
             ("CreateTriggerSupport", "ClickHouseTriggerSupport"),
             ("DropTriggerSupport", "ClickHouseTriggerSupport"),
             ("FulltextIndexSupport", "ClickHouseFullTextSearchSupport"),
+            # Family protocols added by the core refactor deliberately restate
+            # members of the specialised ClickHouse protocols above; see
+            # test_introspection_protocol_split.py in core for the contract.
+            ("ClickHouseDMLOperationSupport", "DMLSupport"),
+            ("ClickHouseTableSupport", "DDLColumnSupport"),
+            ("ClickHouseModifyColumnSupport", "DDLColumnSupport"),
+            ("ClickHouseTableStatementSupport", "RelationSourceSupport"),
         }
 
         violations = []
@@ -380,9 +793,12 @@ class TestProtocolNonOverlap:
                 continue
             if (name_a, name_b) in intentional_restatements:
                 continue
-            if issubclass(proto_by_name[name_b], proto_by_name[name_a]) or issubclass(
-                proto_by_name[name_a], proto_by_name[name_b]
-            ):
+            # MRO membership, not issubclass: core's protocols now carry a
+            # non-method member (``separator``), which makes issubclass raise
+            # TypeError even for a genuine derivation.
+            if proto_by_name[name_a] in getattr(
+                proto_by_name[name_b], "__mro__", []
+            ) or proto_by_name[name_b] in getattr(proto_by_name[name_a], "__mro__", []):
                 continue
             if name_a in object_protocol_names and name_b in object_protocol_names:
                 assert overlap <= namespace_members, (
@@ -417,7 +833,11 @@ class TestProtocolDerivation:
         """Backend-specific protocol should derive from its generic counterpart."""
         clickhouse_proto = getattr(clickhouse_protocols, clickhouse_name)
         generic_proto = getattr(dialect_protocols, generic_name)
-        assert issubclass(clickhouse_proto, generic_proto), f"{clickhouse_name} does not derive from {generic_name}"
+        # issubclass refuses protocols carrying non-method members (core's
+        # TableObjectSupport gained ``separator``), so check the MRO directly.
+        assert (
+            generic_proto in clickhouse_proto.__mro__
+        ), f"{clickhouse_name} does not derive from {generic_name}"
 
     def test_dialect_satisfies_generic_protocols_via_derivation(self):
         """ClickHouseDialect should satisfy generic protocols through derived protocols."""
@@ -425,9 +845,9 @@ class TestProtocolDerivation:
         for clickhouse_name, generic_name in self.PROTOCOL_DERIVATIONS:
             generic_proto = getattr(dialect_protocols, generic_name)
             if getattr(generic_proto, "_is_runtime_protocol", False):
-                assert isinstance(dialect, generic_proto), (
-                    f"ClickHouseDialect does not satisfy {generic_name} (should be inherited via {clickhouse_name})"
-                )
+                assert isinstance(
+                    dialect, generic_proto
+                ), f"ClickHouseDialect does not satisfy {generic_name} (should be inherited via {clickhouse_name})"
 
 
 class TestExpressionDialectSeparation:
@@ -470,9 +890,9 @@ class TestExpressionDialectSeparation:
 
         # Verify the dialect has the corresponding format method
         dialect = clickhouse_dialect.ClickHouseDialect()
-        assert hasattr(dialect, format_method), (
-            f"ClickHouseDialect missing format method {format_method} for expression {expr_name}"
-        )
+        assert hasattr(
+            dialect, format_method
+        ), f"ClickHouseDialect missing format method {format_method} for expression {expr_name}"
 
 
 # ============================================================================
@@ -481,24 +901,55 @@ class TestExpressionDialectSeparation:
 
 # Map from ClickHouse-specific Protocol → corresponding Mixin class
 CLICKHOUSE_PROTOCOL_MIXIN_PAIRS = [
-    (clickhouse_protocols.ClickHouseDMLOperationSupport, clickhouse_mixins.ClickHouseDMLOperationMixin),
+    (
+        clickhouse_protocols.ClickHouseDMLOperationSupport,
+        clickhouse_mixins.ClickHouseDMLOperationMixin,
+    ),
     (clickhouse_protocols.ClickHouseTriggerSupport, clickhouse_mixins.ClickHouseTriggerMixin),
     (clickhouse_protocols.ClickHouseTableSupport, clickhouse_mixins.ClickHouseTableMixin),
-    (clickhouse_protocols.ClickHouseJSONFunctionSupport, clickhouse_mixins.ClickHouseJSONFunctionMixin),
+    (
+        clickhouse_protocols.ClickHouseJSONFunctionSupport,
+        clickhouse_mixins.ClickHouseJSONFunctionMixin,
+    ),
     (clickhouse_protocols.ClickHouseSpatialSupport, clickhouse_mixins.ClickHouseSpatialMixin),
-    (clickhouse_protocols.ClickHouseFullTextSearchSupport, clickhouse_mixins.ClickHouseFullTextSearchMixin),
+    (
+        clickhouse_protocols.ClickHouseFullTextSearchSupport,
+        clickhouse_mixins.ClickHouseFullTextSearchMixin,
+    ),
     (clickhouse_protocols.ClickHouseLockingSupport, clickhouse_mixins.ClickHouseLockingMixin),
-    (clickhouse_protocols.ClickHouseModifyColumnSupport, clickhouse_mixins.ClickHouseModifyColumnMixin),
-    (clickhouse_protocols.ClickHouseJsonDualityViewSupport, clickhouse_mixins.ClickHouseJsonDualityViewMixin),
-    (clickhouse_protocols.ClickHouseOptimizerHintSupport, clickhouse_mixins.ClickHouseOptimizerHintMixin),
+    (
+        clickhouse_protocols.ClickHouseModifyColumnSupport,
+        clickhouse_mixins.ClickHouseModifyColumnMixin,
+    ),
+    (
+        clickhouse_protocols.ClickHouseJsonDualityViewSupport,
+        clickhouse_mixins.ClickHouseJsonDualityViewMixin,
+    ),
+    (
+        clickhouse_protocols.ClickHouseOptimizerHintSupport,
+        clickhouse_mixins.ClickHouseOptimizerHintMixin,
+    ),
     (clickhouse_protocols.ClickHousePartitionSupport, clickhouse_mixins.ClickHousePartitionMixin),
-    (clickhouse_protocols.ClickHouseRenameTableSupport, clickhouse_mixins.ClickHouseRenameTableMixin),
-    (clickhouse_protocols.ClickHouseTableStatementSupport, clickhouse_mixins.ClickHouseTableStatementMixin),
-    (clickhouse_protocols.ClickHouseMaintenanceSupport, clickhouse_mixins.ClickHouseMaintenanceMixin),
+    (
+        clickhouse_protocols.ClickHouseRenameTableSupport,
+        clickhouse_mixins.ClickHouseRenameTableMixin,
+    ),
+    (
+        clickhouse_protocols.ClickHouseTableStatementSupport,
+        clickhouse_mixins.ClickHouseTableStatementMixin,
+    ),
+    (
+        clickhouse_protocols.ClickHouseMaintenanceSupport,
+        clickhouse_mixins.ClickHouseMaintenanceMixin,
+    ),
     (clickhouse_protocols.ClickHouseRoutineSupport, clickhouse_mixins.ClickHouseRoutineMixin),
     (clickhouse_protocols.ClickHouseLoadXMLSupport, clickhouse_mixins.ClickHouseLoadXMLLMixin),
-    (clickhouse_protocols.ClickHouseAdminCommandSupport, clickhouse_mixins.ClickHouseAdminCommandMixin),
+    (
+        clickhouse_protocols.ClickHouseAdminCommandSupport,
+        clickhouse_mixins.ClickHouseAdminCommandMixin,
+    ),
 ]
+
 
 class TestProtocolMethodSignatureConformance:
     """Verify ClickHouseDialect method signatures match Protocol declarations.
@@ -557,7 +1008,9 @@ class TestProtocolMethodSignatureConformance:
 
                     # Compare parameter names (excluding 'self')
                     proto_params = [p for p in proto_sig.parameters.values() if p.name != "self"]
-                    dialect_params = [p for p in dialect_sig.parameters.values() if p.name != "self"]
+                    dialect_params = [
+                        p for p in dialect_sig.parameters.values() if p.name != "self"
+                    ]
 
                     # Dialect must accept at least all required proto params
                     proto_required = [
@@ -581,7 +1034,9 @@ class TestProtocolMethodSignatureConformance:
                     pass  # Some protocol methods can't be inspected
 
         assert not missing, f"ClickHouseDialect missing methods for {protocol.__name__}: {missing}"
-        assert not signature_mismatch, f"Signature mismatches for {protocol.__name__}: {signature_mismatch}"
+        assert (
+            not signature_mismatch
+        ), f"Signature mismatches for {protocol.__name__}: {signature_mismatch}"
 
 
 class TestProtocolMixinForwardCoverage:
@@ -602,9 +1057,9 @@ class TestProtocolMixinForwardCoverage:
         proto_methods = get_own_protocol_methods(protocol)
         mixin_methods = {name for name in dir(mixin) if not name.startswith("_")}
         missing = proto_methods - mixin_methods
-        assert not missing, (
-            f"{mixin.__name__} does not implement these methods declared in {protocol.__name__}: {missing}"
-        )
+        assert (
+            not missing
+        ), f"{mixin.__name__} does not implement these methods declared in {protocol.__name__}: {missing}"
 
 
 class TestProtocolMixinReverseCoverage:
@@ -631,7 +1086,11 @@ class TestProtocolMixinReverseCoverage:
         for name in dir(mixin):
             if name.startswith("_"):
                 continue
-            if not (name.startswith("format_") or name.startswith("supports_") or name.startswith("get_")):
+            if not (
+                name.startswith("format_")
+                or name.startswith("supports_")
+                or name.startswith("get_")
+            ):
                 continue
             # Only include methods defined on the mixin itself, not inherited
             # from object or other generic bases
@@ -639,9 +1098,9 @@ class TestProtocolMixinReverseCoverage:
                 mixin_own_methods.add(name)
 
         undeclared = mixin_own_methods - proto_methods
-        assert not undeclared, (
-            f"{mixin.__name__} implements these methods not declared in {protocol.__name__}: {undeclared}"
-        )
+        assert (
+            not undeclared
+        ), f"{mixin.__name__} implements these methods not declared in {protocol.__name__}: {undeclared}"
 
 
 class TestTheBackendOwnAnswersAreTheEffectiveOnes:

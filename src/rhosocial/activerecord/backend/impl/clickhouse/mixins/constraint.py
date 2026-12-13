@@ -186,6 +186,8 @@ class ClickHouseConstraintMixin:
     the module docstring for the instance, for the constraint catalog shape,
     and for the three engine facts the individual docstrings assume.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     # ------------------------------------------------------------------
     # Constraint kinds
@@ -377,6 +379,20 @@ class ClickHouseConstraintMixin:
         """
         return False
 
+    def supports_foreign_key_on_delete(self) -> bool:
+        """False: the core spelling of :meth:`supports_fk_on_delete`.
+
+        Both names ask the same question, and both have to answer here: the
+        core ``ConstraintMixin`` defaults this one to True, so leaving it
+        undeclared advertised a referential action for an engine with no
+        foreign keys at all.
+        """
+        return False
+
+    def supports_foreign_key_on_update(self) -> bool:
+        """False: the core spelling of :meth:`supports_fk_on_update`."""
+        return False
+
     def supports_exclude_constraint(self) -> bool:
         """False: ``EXCLUDE`` is not among the two kinds ClickHouse has.
 
@@ -522,7 +538,7 @@ class ClickHouseConstraintMixin:
         ClickHouse has no generated-column clause; the nearest spellings are
         its own four default kinds -- ``MATERIALIZED`` / ``ALIAS`` /
         ``EPHEMERAL`` / ``DEFAULT`` -- which are rendered from
-        :class:`~rhosocial.activerecord.backend.impl.clickhouse.expression.column.ClickHouseColumnDefinition`
+        :class:`~rhosocial.activerecord.backend.impl.clickhouse.expression.column_types.column.ClickHouseColumnDefinition`
         rather than from a ``GENERATED`` constraint.  ``ALIAS`` in particular is
         not stored at all and ``EPHEMERAL`` is not visible after INSERT, so
         neither should be reached through a generic "generated column" request.
@@ -806,6 +822,39 @@ class ClickHouseConstraintMixin:
         is an ENGINE change, not a constraint drop.
         """
         return True
+
+    def supports_drop_constraint_by_kind(self) -> bool:
+        """False: there is no kind-based ``DROP``; a constraint drops by name.
+
+        ClickHouse 26.7.3.19 accepts exactly one spelling -- ``ALTER TABLE ...
+        DROP CONSTRAINT [IF EXISTS] <name>``, the one
+        :meth:`supports_drop_constraint` measured. The SQL kinds that other
+        dialects spell the drop by are not in this grammar::
+
+            ALTER TABLE probe_t DROP CONSTRAINT pk1 PRIMARY KEY
+            ALTER TABLE probe_t DROP CONSTRAINT uq1 UNIQUE (id)
+            ALTER TABLE probe_t DROP CONSTRAINT fk1 FOREIGN KEY (id)
+            -> Code: 62. DB::Exception: Syntax error: ... Expected one of:
+               CHECK, ASSUME. (SYNTAX_ERROR)
+
+        and ``DROP PRIMARY KEY`` has nothing to drop even if it parsed: the
+        primary key is an ``ENGINE = MergeTree PRIMARY KEY`` parameter, not a
+        constraint, so ``system.constraints`` holds none of it.
+
+        Declared here rather than inherited from core's ``False`` default so
+        the answer is this backend's own, like every other switch in this
+        mixin. The renderer resolves the address first: a declaration alone is
+        refused by this switch (``DROP CONSTRAINT by kind``), a declaration
+        beside a name only confirms it when it repeats that name, and a
+        differing or unnamed declaration is refused as an ambiguous address
+        (``DROP CONSTRAINT address``); see
+        :meth:`ClickHouseDDLColumnMixin.format_drop_table_constraint_action`.
+
+        The probe takes no argument (pattern 1): a probe answers whether the
+        capability family is present, and the kind is not part of that
+        question.
+        """
+        return False
 
     def supports_alter_constraint(self) -> bool:
         """False: SQL's ``ALTER CONSTRAINT`` verb is not in ClickHouse's grammar.

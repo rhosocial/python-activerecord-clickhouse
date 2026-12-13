@@ -68,7 +68,7 @@ from .output import OUTPUT_CHOICES, create_provider
 #: declares nor enforces foreign keys and has no triggers at all, so the
 #: question is not part of this backend's vocabulary: argparse refuses the word
 #: and the answer is "this backend does not ask" rather than "this server
-#: cannot answer". A capability switch is for the second case -- a family the
+#: cannot answer". A support switch is for the second case -- a family the
 #: dialect knows and a particular server version may lack. Mixing the two is
 #: what made an earlier attempt to arbitrate types in core unworkable.
 _TYPE_CAPABILITIES = {
@@ -76,7 +76,11 @@ _TYPE_CAPABILITIES = {
     "views": "supports_view_introspection",
     "columns": "supports_column_introspection",
     "indexes": "supports_index_introspection",
-    "partitions": "supports_partition_introspection",
+    # ClickHouse reports a table's parts in ``system.parts``, so the family is
+    # gated on the partition-surface switch core already declares. Core deleted
+    # its older partition probe and this backend never overrode it; the
+    # metadata probe is the one that answers here.
+    "partitions": "supports_partition_metadata_introspection",
     "table-engine": "supports_table_engine_introspection",
     "database": "supports_database_info",
     # ---- the server-wide catalogue families ----
@@ -184,9 +188,7 @@ _TYPE_OPTIONS = {
 
 #: Every option in ``_TYPE_OPTIONS``, by attribute, for the stray-flag check.
 _TYPE_OPTION_FLAGS = {
-    attribute: flag
-    for options in _TYPE_OPTIONS.values()
-    for attribute, flag, _required in options
+    attribute: flag for options in _TYPE_OPTIONS.values() for attribute, flag, _required in options
 }
 
 
@@ -201,10 +203,18 @@ def _require_capability(args, backend) -> None:
     switch = _TYPE_CAPABILITIES.get(args.type)
     if switch is None:
         return
-    dialect = getattr(backend, "dialect", None)
+    dialect = vars(backend).get("dialect")
+    if dialect is None:
+        dialect = vars(type(backend)).get("dialect")
     if dialect is None:
         return
-    supported = getattr(dialect, switch, None)
+    supported = vars(dialect).get(switch)
+    if supported is None:
+        declared = next(
+            (vars(cls)[switch] for cls in type(dialect).__mro__ if switch in vars(cls)),
+            None,
+        )
+        supported = declared.__get__(dialect, type(dialect)) if declared is not None else None
     if supported is None or supported():
         return
     print(
@@ -258,12 +268,11 @@ def _validate_options(args) -> None:
     missing = [
         flag
         for attribute, flag, required in options
-        if required and not getattr(args, attribute, None)
+        if required and not vars(args).get(attribute, None)
     ]
     if missing:
         print(
-            f"Error: {', '.join(missing)} is required for "
-            f"'{args.type}' introspection",
+            f"Error: {', '.join(missing)} is required for " f"'{args.type}' introspection",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -271,7 +280,7 @@ def _validate_options(args) -> None:
     for attribute, flag in _TYPE_OPTION_FLAGS.items():
         if attribute in accepted:
             continue
-        if getattr(args, attribute, None) not in (None, ""):
+        if vars(args).get(attribute, None) not in (None, ""):
             print(
                 f"Error: '{args.type}' introspection takes no {flag}",
                 file=sys.stderr,
@@ -288,7 +297,7 @@ def _value_sample_arguments(args) -> Dict[str, int]:
     number the signature already owns -- and a place no test could keep in
     step with it.
     """
-    limit = getattr(args, "limit", None)
+    limit = vars(args).get("limit", None)
     return {} if limit is None else {"limit": limit}
 
 
@@ -310,7 +319,8 @@ def create_parser(subparsers):
   # Get column details for a table
   %(prog)s columns users --database mydb
 
-  # List a table's partitions (from system.parts, grouped by partition_id)
+  # Show a table's partition scheme (from system.tables) and bounds
+  # (system.parts, grouped by partition_id)
   %(prog)s partitions events --database mydb
 
   # Show a table's engine and key expressions (from system.tables)
@@ -427,8 +437,7 @@ def create_parser(subparsers):
         type=int,
         default=None,
         help=(
-            "Maximum values to list for value-samples "
-            "(default: the introspector's own limit)."
+            "Maximum values to list for value-samples " "(default: the introspector's own limit)."
         ),
     )
     parser.add_argument(
@@ -447,7 +456,7 @@ def handle(args):
     _validate_name(args)
     _validate_options(args)
 
-    named_conn = getattr(args, "named_connection", None)
+    named_conn = vars(args).get("named_connection", None)
     if not named_conn and not args.database:
         print("Error: --database is required for introspection", file=sys.stderr)
         sys.exit(1)
@@ -483,7 +492,7 @@ def _serialize_for_output(obj: Any) -> Any:
     """Serialize object for JSON output, handling non-serializable types."""
     if obj is None:
         return None
-    if hasattr(obj, "model_dump"):
+    if callable(vars(type(obj)).get("model_dump")):
         try:
             result = obj.model_dump(mode="json")
             return _serialize_for_output(result)
@@ -550,11 +559,16 @@ def _handle_introspect_sync(args, backend: ClickHouseBackend, provider):
             provider.display_results(data, title=f"Indexes of {args.name}")
 
         elif args.type == "partitions":
-            # This backend has no schema layer, so the method's parameter is
-            # named ``database`` and ``None`` means the connected database.
-            partitions = introspector.list_partitions(args.name, database=None)
-            data = _serialize_for_output(partitions)
-            provider.display_results(data, title=f"Partitions of {args.name}")
+            # The neutral answer: the scheme and its bounds, not the backend's
+            # own aggregate row. ``schema`` is ClickHouse's database -- the
+            # only namespace level this engine has -- and ``None`` means the
+            # connected one.
+            state = introspector.get_partition_state(args.name, schema=None, include_stats=True)
+            if state is None:
+                print(f"Error: Table '{args.name}' not found", file=sys.stderr)
+                sys.exit(1)
+            data = _serialize_for_output(state)
+            provider.display_results([data], title=f"Partitions of {args.name}")
 
         elif args.type == "table-engine":
             engine = introspector.get_table_engine(args.name, database=None)
@@ -641,9 +655,7 @@ def _handle_introspect_sync(args, backend: ClickHouseBackend, provider):
             # A name narrows the graph to the edges that object carries --
             # "what breaks if I drop this" -- rather than asking a different
             # family, so it is optional here the way a view's name is.
-            dependencies = introspector.list_object_dependencies(
-                object_name=args.name, schema=None
-            )
+            dependencies = introspector.list_object_dependencies(object_name=args.name, schema=None)
             data = _serialize_for_output(dependencies)
             title = f"Dependencies of {args.name}" if args.name else "Object Dependencies"
             provider.display_results(data, title=title)
@@ -757,11 +769,16 @@ async def _handle_introspect_async(args, backend: AsyncClickHouseBackend, provid
             provider.display_results(data, title=f"Indexes of {args.name}")
 
         elif args.type == "partitions":
-            # This backend has no schema layer, so the method's parameter is
-            # named ``database`` and ``None`` means the connected database.
-            partitions = await introspector.list_partitions(args.name, database=None)
-            data = _serialize_for_output(partitions)
-            provider.display_results(data, title=f"Partitions of {args.name}")
+            # Same neutral answer as the synchronous branch: the scheme and
+            # its bounds, read through the core-shaped method.
+            state = await introspector.get_partition_state(
+                args.name, schema=None, include_stats=True
+            )
+            if state is None:
+                print(f"Error: Table '{args.name}' not found", file=sys.stderr)
+                sys.exit(1)
+            data = _serialize_for_output(state)
+            provider.display_results([data], title=f"Partitions of {args.name}")
 
         elif args.type == "table-engine":
             engine = await introspector.get_table_engine(args.name, database=None)
@@ -853,9 +870,7 @@ async def _handle_introspect_async(args, backend: AsyncClickHouseBackend, provid
                 "(source='aggregate') -- exact, and paid for with a full scan per column.",
                 file=sys.stderr,
             )
-            profiles = await introspector.list_column_data_profiles(
-                args.name, schema=None
-            )
+            profiles = await introspector.list_column_data_profiles(args.name, schema=None)
             data = _serialize_for_output(profiles)
             provider.display_results(data, title=f"Column profiles of {args.name}")
 

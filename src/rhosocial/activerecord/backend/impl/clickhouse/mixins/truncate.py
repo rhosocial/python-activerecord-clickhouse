@@ -5,7 +5,7 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.expression.objects import Table
 
 if TYPE_CHECKING:  # pragma: no cover
-    from rhosocial.activerecord.backend.expression.statements.ddl_truncate import (
+    from rhosocial.activerecord.backend.expression.statements import (
         TruncateStatement,
     )
 
@@ -17,8 +17,16 @@ class ClickHouseTruncateMixin:
     ClickHouse does not support RESTART IDENTITY, CONTINUE IDENTITY, CASCADE
     or RESTRICT; each is refused by name rather than dropped.
     """
+    #: The group's master gate is the probe whose name spells the group.
+    __capability_gate__ = True
 
     def supports_truncate(self) -> bool:
+        return True
+
+    def validate_truncate_gate(self, expr: "TruncateStatement") -> bool:
+        """One check: TRUNCATE is available. Returns True or raises."""
+        if not self.supports_truncate():
+            raise UnsupportedFeatureError(self.name, "TRUNCATE")
         return True
 
     def supports_truncate_table_keyword(self) -> bool:
@@ -44,6 +52,7 @@ class ClickHouseTruncateMixin:
             UnsupportedFeatureError: ``RESTART IDENTITY``, ``CONTINUE IDENTITY``,
                 ``CASCADE`` or ``RESTRICT``, none of which ClickHouse has.
         """
+        self.validate_truncate_gate(expr)
         if not isinstance(expr.table, Table):
             raise TypeError(
                 f"TruncateStatement.table must be a Table, "

@@ -1,4 +1,4 @@
-# 命令行（CLI）
+# 命令行界面
 
 本后端提供独立 CLI，通过 `python -m` 入口运行。所有子命令均**实测可行**（下文示例来自对 ClickHouse 26.7 的实际调用）。
 
@@ -64,11 +64,11 @@ $ python -m rhosocial.activerecord.backend.impl.clickhouse introspect views dail
     --host localhost --database test_db --user root --password password
 ```
 
-位置参数（自省类型）：`tables` / `views` / `columns` / `indexes` / `partitions` / `table-engine` / `database` / `functions` / `dictionaries` / `clusters` / `quotas` / `users` / `roles` / `unused-indexes` / `table-stats` / `runtime` / `index-stats` / `dependencies` / `column-profiles` / `value-samples` / `join-coverage`，共 21 个类型，`--help` 按此顺序列出。本 dialect 有十六个回答 `True`（七个表级 catalogue 家族、六个服务端级 catalogue 家族加三个读取行的家族），另外五个被提供但被能力开关拒绝（退出 2），而不是返回空清单。DDL 获取完全不提供：本 dialect 没有读取它的实现。
+位置参数（自省类型）：`tables` / `views` / `columns` / `indexes` / `partitions` / `table-engine` / `database` / `functions` / `dictionaries` / `clusters` / `quotas` / `users` / `roles` / `unused-indexes` / `table-stats` / `runtime` / `index-stats` / `dependencies` / `column-profiles` / `value-samples` / `join-coverage`，共 21 个类型，`--help` 按此顺序列出。本 dialect 有十六个回答 `True`（七个表级 catalogue 家族、六个服务端级 catalogue 家族加三个读取行的家族），另外五个被提供但被支持开关拒绝（退出 2），而不是返回空清单。DDL 获取完全不提供：本 dialect 没有读取它的实现。
 
 `NAME` 对 `columns` / `indexes` / `partitions` / `table-engine` / `column-profiles` / `value-samples` / `join-coverage` 是表名，对 `views` 是视图本身，对 `dependencies` 可选收窄到该对象的边，对六个服务端级 catalogue 家族（`functions` / `dictionaries` / `clusters` / `quotas` / `users` / `roles`）是可选成员名，用于收窄清单（集群名收窄到该集群的成员行）。`tables` / `database` 以及四个 operational 家族（`unused-indexes` / `table-stats` / `runtime` / `index-stats`）回答的是整个数据库，因此**拒绝**名字（退出 2），不会打印一份看起来被收窄过的列表。退出 1 表示运行失败——连接或查询出错，或指定的视图不存在。
 
-`foreign-keys` / `triggers` / `constraints` / `tablespaces` 根本不提供：ClickHouse 既没有外键也没有触发器，CHECK 约束是 DDL 声明而不是 `system.*` 目录，存储则是磁盘/part 加存储策略而非 SQL 表空间，所以这些类型不在本后端的词汇表里，而不是返回空列表。每个提供的类型都挂在 dialect 的能力开关上；服务端对该开关回答 `False` 时以退出 2 拒绝，并输出 `Error: <type> introspection is not supported by this server`。后端的 `show.*`（SHOW 直通）同样不从这里暴露：`SHOW` 与 `system.*` 并不等价，而所有自省类型都读 `system.*`。这些类型背后的家族、各自的数据来源与陷阱，见 [数据库自省](../introspection/README.md)。
+`foreign-keys` / `triggers` / `constraints` / `tablespaces` 根本不提供：ClickHouse 既没有外键也没有触发器，CHECK 约束是 DDL 声明而不是 `system.*` 目录，存储则是磁盘/part 加存储策略而非 SQL 表空间，所以这些类型不在本后端的词汇表里，而不是返回空列表。每个提供的类型都挂在 dialect 的支持开关上；服务端对该开关回答 `False` 时以退出 2 拒绝，并输出 `Error: <type> introspection is not supported by this server`。后端的 `show.*`（SHOW 直通）同样不从这里暴露：`SHOW` 与 `system.*` 并不等价，而所有自省类型都读 `system.*`。这些类型背后的家族、各自的数据来源与陷阱，见 [数据库自省](../introspection/README.md)。
 
 专属参数：`--include-system`（含系统表）。
 
@@ -84,6 +84,35 @@ $ python -m rhosocial.activerecord.backend.impl.clickhouse status databases \
 位置参数（状态类型）：`all`（默认）/`config`/`performance`/`connections`/`storage`/`databases`/`users`。数据来自 `system.metrics`/`system.processes` 等。
 
 专属参数：`-v`、`--rich-ascii`。
+
+## partition — 分区维护
+
+`partition` 汇总分区维护命令。共享动词为 `status`、`list`、`plan`、`apply`；
+ClickHouse 另有 `freeze`、`unfreeze`、`clear-in-partition`、`optimize-final`、`replace`。
+
+```bash
+# 能力矩阵与在线分区
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status --table visits
+python -m rhosocial.activerecord.backend.impl.clickhouse partition list --table visits --stats
+
+# 表生命周期的一对：CREATE 时的子句与 DROP 计划
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op table_drop
+python -m rhosocial.activerecord.backend.impl.clickhouse partition apply --table visits --op table_drop --yes
+
+# 单个维护意图，按服务器分配的分区 id 寻址
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op drop --name 202601
+```
+
+`--name` 即 `system.parts.partition_id`：由 ClickHouse 从键表达式推导，从不在 DDL 中声明。
+`--schema` 会按名字被拒绝——ClickHouse 只有一层命名空间，数据库用 `--catalog` 指定。
+`retention` 的 `--definition` 是显式的 id 列表。`apply` 只有在带 `--yes` 时才执行链。
+
+退出码：**0** 有值，**1** 被拒绝，**2** 无动作（命令行参数错误时 argparse 也返回 2），
+**3** 结构上不存在，**4** 用法错误（如 `apply` 缺少 `--yes`，或传了 `--schema`），
+**5** 执行失败。`build` 与 `table_drop` 没有自己的能力探测，因此 `direct_support` 为
+`null`，不会打印等价支持提示；当探测为 `False` 但答案仍通过等价机制有值时，才会出现该提示。
 
 ## named-connection — 管理命名连接
 

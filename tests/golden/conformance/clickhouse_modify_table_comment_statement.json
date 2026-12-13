@@ -1,0 +1,1 @@
+{"kind":"clickhouse_modify_table_comment_statement","params":{"table":"x","comment":"x","schema":null,"if_table_exists":false}}

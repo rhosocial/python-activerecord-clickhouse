@@ -18,8 +18,75 @@ permissions:
   contents: read
 
 jobs:
+  formal-rules-contracts:
+    name: Formal rules contracts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install activerecord and testsuite
+        run: |
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/activerecord-migration"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/activerecord-migration"  # NOSONAR
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Create ClickHouse scenario config
+        # ``tests/conftest.py`` loads this file at collection time, so it has to
+        # exist before pytest starts. Nothing here connects: the gate reads
+        # source only and no server is started in this job.
+        run: |
+          cat > clickhouse_scenarios.yaml << EOF
+          scenarios:
+            clickhouse_http:
+              host: 127.0.0.1
+              port: 8123
+              database: test_db
+              username: root
+              password: password
+              autocommit: true
+          EOF
+          echo "CLICKHOUSE_SCENARIOS_CONFIG_PATH=$(pwd)/clickhouse_scenarios.yaml" >> $GITHUB_ENV
+
+      - name: Formal rules contracts
+        # Pure source and signature assertions: no server, no service. Every
+        # database job needs this one, so a structural regression fails here in
+        # a minute instead of after a full matrix run. Isolated from the full
+        # suite because module-level global registries there can change what a
+        # contract test constructs.
+        run: |
+          export PYTHONPATH=src:tests
+          python -m pytest tests/rhosocial/activerecord_clickhouse_test/feature/rules -q -p no:warnings
+
+      - name: Rich rendering smoke
+        # rich is optional: the full suite runs without it and asserts content
+        # there. Install it in this connection-free job and run the style-only
+        # smoke tests that prove the rich path still renders, so neither
+        # environment can silently stop being tested.
+        run: |
+          python -m pip install rich
+          export PYTHONPATH=src:tests
+          python -m pytest tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/cli/test_cli_rich_smoke.py -q -p no:warnings
+
   test:
-    name: Python ${{ matrix.python-version }} / ClickHouse ${{ matrix.clickhouse-version }}
+    name: Run tests with Python ${{ matrix.python-version }} / ClickHouse ${{ matrix.clickhouse-version }}
+    needs: formal-rules-contracts
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -34,7 +101,7 @@ jobs:
           - { python-version: '3.11', clickhouse-version: '25.8', port: 3101, os: ubuntu-24.04 }
           - { python-version: '3.12', clickhouse-version: '26.3', port: 3102, os: ubuntu-24.04 }
           - { python-version: '3.13', clickhouse-version: '26.3', port: 3103, os: ubuntu-24.04 }
-          - { python-version: '3.14', clickhouse-version: '26.7', port: 3104, coverage: true, os: ubuntu-26.04 }
+          - { python-version: '3.14', clickhouse-version: '26.7', port: 3104, os: ubuntu-26.04 }
 
     services:
       clickhouse:
@@ -66,13 +133,27 @@ jobs:
 
       - name: Install activerecord and testsuite
         run: |
-          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@release/v1.0.0.dev30"  # NOSONAR
-          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@release/v1.0.0.dev17"  # NOSONAR
+          pip install "rhosocial-activerecord @ git+https://github.com/rhosocial/python-activerecord.git@feature/activerecord-migration"  # NOSONAR
+          pip install "rhosocial-activerecord-testsuite @ git+https://github.com/rhosocial/python-activerecord-testsuite.git@feature/activerecord-migration"  # NOSONAR
 
       - name: Install dependencies
         run: |
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
+
+      - name: Create ClickHouse scenario config
+        run: |
+          cat > clickhouse_scenarios.yaml << EOF
+          scenarios:
+            clickhouse_http:
+              host: 127.0.0.1
+              port: ${{ matrix.port }}
+              database: test_db
+              username: root
+              password: password
+              autocommit: true
+          EOF
+          echo "CLICKHOUSE_SCENARIOS_CONFIG_PATH=$(pwd)/clickhouse_scenarios.yaml" >> $GITHUB_ENV
 
       - name: Verify ClickHouse connectivity
         run: |
@@ -89,43 +170,19 @@ jobs:
           client.close()
           "
 
-      - name: Create ClickHouse scenario config
-        run: |
-          cat > clickhouse_scenarios.yaml << EOF
-          scenarios:
-            clickhouse_http:
-              host: 127.0.0.1
-              port: ${{ matrix.port }}
-              database: test_db
-              username: root
-              password: password
-              autocommit: true
-          EOF
-          echo "CLICKHOUSE_SCENARIOS_CONFIG_PATH=$(pwd)/clickhouse_scenarios.yaml" >> $GITHUB_ENV
-
       # Feature bridges and CLI blackbox live under tests/rhosocial;
       # tests/benchmark is excluded (benchmarks are not part of the
       # release gate, and several suites assume an async backend).
-      - name: Run tests with coverage (only for ClickHouse ${{ matrix.clickhouse-version }} / Python ${{ matrix.python-version }})
-        if: matrix.coverage
+      - name: Run tests
         run: |
           export PYTHONPATH=src:tests
-          coverage run --source=rhosocial.activerecord.backend.impl.clickhouse -m pytest tests/ --tb=short --ignore=tests/benchmark
-          coverage xml
-          coverage report
+          python -m pytest tests/ --tb=short --cov=rhosocial.activerecord.backend.impl.clickhouse --cov-branch --cov-report=xml:coverage-${{ matrix.python-version }}-${{ matrix.clickhouse-version }}.xml --ignore=tests/benchmark --ignore=tests/rhosocial/activerecord_clickhouse_test/feature/rules
 
       - name: Upload coverage to Codecov
-        if: matrix.coverage
         uses: codecov/codecov-action@v5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
+          files: ./coverage-${{ matrix.python-version }}-${{ matrix.clickhouse-version }}.xml
           flags: unittests,python-${{ matrix.python-version }},clickhouse-${{ matrix.clickhouse-version }}
           name: codecov-clickhouse-${{ matrix.python-version }}-${{ matrix.clickhouse-version }}
           fail_ci_if_error: false
-
-      - name: Run tests
-        if: '!matrix.coverage'
-        run: |
-          export PYTHONPATH=src:tests
-          python -m pytest tests/ --tb=short --ignore=tests/benchmark

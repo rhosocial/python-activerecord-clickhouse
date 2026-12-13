@@ -29,20 +29,18 @@ expression-to-formatter dispatch path is exercised.
 """
 
 import pytest
-
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.objects import (
     Function,
     Procedure,
     Table,
     Trigger,
 )
-from rhosocial.activerecord.backend.expression.core import Column
-from rhosocial.activerecord.backend.expression.statements import OnConflictClause
-from rhosocial.activerecord.backend.expression.statements.ddl_partition import (
-    PartitionClause,
-    PartitionDefinition,
-    PartitionStrategy,
+from rhosocial.activerecord.backend.expression.statements import (
+    OnConflictClause,
+    PartitionByRangeClause,
+    PartitionDefinitionExpression,
 )
 from rhosocial.activerecord.backend.expression.statements.ddl_trigger import (
     CreateTriggerStatement,
@@ -50,43 +48,44 @@ from rhosocial.activerecord.backend.expression.statements.ddl_trigger import (
     TriggerEvent,
     TriggerTiming,
 )
+
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
-from rhosocial.activerecord.backend.impl.clickhouse.expression.admin import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.admin import (
     ClickHouseFlushStatement,
     ClickHouseKillStatement,
     FlushOption,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.json_duality_view import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.json_duality_view import (
     ClickHouseCreateJsonDualityViewStatement,
     DualityObjectSpec,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.json_table import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.sources.json_table import (
     ClickHouseJSONTableExpression,
     JSONTableColumn,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.load_xml import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.load_xml import (
     ClickHouseLoadXMLStatement,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.maintenance import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.maintenance import (
     ClickHouseAnalyzeTableExpression,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.match_against import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.functions.match_against import (
     ClickHouseMatchAgainstExpression,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.optimizer_hint import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts.optimizer_hint import (
     ClickHouseOptimizerHintExpression,
     SetVarHint,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.routine import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.routine import (
     ClickHouseCallStatement,
     ClickHouseCreateProcedureStatement,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.spatial import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.functions.spatial import (
     ClickHouseCreateSpatialIndexStatement,
     ClickHouseSpatialLiteralExpression,
     ClickHouseSTGeomFromTextExpression,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.table_statement import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.table_statement import (
     ClickHouseTableStatement,
     ClickHouseValuesStatement,
 )
@@ -100,9 +99,13 @@ def dialect():
 class TestTriggerStub:
     def test_supports_flags(self, dialect):
         for m in (
-            "supports_trigger", "supports_create_trigger", "supports_drop_trigger",
-            "supports_instead_of_trigger", "supports_statement_trigger",
-            "supports_trigger_referencing", "supports_trigger_when",
+            "supports_trigger",
+            "supports_create_trigger",
+            "supports_drop_trigger",
+            "supports_instead_of_trigger",
+            "supports_statement_trigger",
+            "supports_trigger_referencing",
+            "supports_trigger_when",
             "supports_trigger_if_not_exists",
         ):
             assert getattr(dialect, m)() is False, m
@@ -120,14 +123,11 @@ class TestTriggerStub:
 
     def test_format_drop_trigger_raises(self, dialect):
         with pytest.raises(UnsupportedFeatureError):
-            DropTriggerStatement(
-                dialect, Trigger(dialect, "trg"), Table(dialect, "tbl")
-            ).to_sql()
+            DropTriggerStatement(dialect, Trigger(dialect, "trg"), Table(dialect, "tbl")).to_sql()
 
 
 class TestSpatialStub:
     def test_supports_flags(self, dialect):
-        assert dialect.supports_spatial_type("POINT") is False
         assert dialect.supports_spatial_index() is False
         assert dialect.supports_geojson() is False
         assert dialect.supports_geometry_type() is False
@@ -175,8 +175,10 @@ class TestTableStatementStub:
 class TestMaintenanceStub:
     def test_supports_flags(self, dialect):
         for m in (
-            "supports_analyze_table", "supports_check_table",
-            "supports_checksum_table", "supports_optimize_table",
+            "supports_analyze_table",
+            "supports_check_table",
+            "supports_checksum_table",
+            "supports_optimize_table",
             "supports_repair_table",
         ):
             assert getattr(dialect, m)() is False, m
@@ -222,12 +224,23 @@ class TestLoadXmlStub:
 class TestAdminCommandStub:
     def test_supports_flags(self, dialect):
         for m in (
-            "supports_flush", "supports_reset", "supports_cache_index",
-            "supports_install_component", "supports_install_plugin",
-            "supports_clone", "supports_restart", "supports_binlog",
-            "supports_handler", "supports_do", "supports_kill",
-            "supports_shutdown", "supports_help", "supports_create_user",
-            "supports_drop_user", "supports_grant", "supports_revoke",
+            "supports_flush",
+            "supports_reset",
+            "supports_cache_index",
+            "supports_install_component",
+            "supports_install_plugin",
+            "supports_clone",
+            "supports_restart",
+            "supports_binlog",
+            "supports_handler",
+            "supports_do",
+            "supports_kill",
+            "supports_shutdown",
+            "supports_help",
+            "supports_create_user",
+            "supports_drop_user",
+            "supports_grant",
+            "supports_revoke",
         ):
             assert getattr(dialect, m)() is False, m
 
@@ -247,9 +260,7 @@ class TestJsonDualityViewStub:
 
     def test_format_create_json_duality_view_raises(self, dialect):
         with pytest.raises(UnsupportedFeatureError):
-            ClickHouseCreateJsonDualityViewStatement(
-                dialect, "v", DualityObjectSpec()
-            ).to_sql()
+            ClickHouseCreateJsonDualityViewStatement(dialect, "v", DualityObjectSpec()).to_sql()
 
 
 class TestFullTextStub:
@@ -282,7 +293,7 @@ class TestUpsertStub:
 
     def test_format_on_conflict_raises(self, dialect):
         with pytest.raises(UnsupportedFeatureError):
-            OnConflictClause(dialect, None, do_nothing=True).to_sql()
+            OnConflictClause(dialect, ["id"], do_nothing=True).to_sql()
 
 
 class TestDeclarativePartitionStub:
@@ -290,8 +301,8 @@ class TestDeclarativePartitionStub:
 
     ClickHouse partitions a ``MergeTree`` table with ``PARTITION BY <expr>`` in
     ``CREATE TABLE`` — an arbitrary expression, not a chosen RANGE/LIST/HASH/KEY
-    strategy with ``VALUES`` boundaries — so a generic ``PartitionClause`` and
-    an inline ``PartitionDefinition`` both have nothing to render. What
+    strategy with ``VALUES`` boundaries — so a generic ``PartitionByRangeClause``
+    and an inline ``PartitionDefinitionExpression`` both have nothing to render. What
     ClickHouse *does* have is maintenance by partition id, which is covered by
     ``ClickHousePartitionMixin`` and
     ``tests/.../backend/expression/test_expression_signatures.py``.
@@ -299,13 +310,11 @@ class TestDeclarativePartitionStub:
 
     def test_partition_clause_raises(self, dialect):
         with pytest.raises(UnsupportedFeatureError) as excinfo:
-            PartitionClause(
-                dialect, PartitionStrategy.RANGE, [Column(dialect, "created_at")]
-            ).to_sql()
+            PartitionByRangeClause(dialect, [Column(dialect, "created_at")]).to_sql()
         # The refusal points at where PARTITION BY is actually written.
         assert "PARTITION BY <expr>" in excinfo.value.suggestion
 
     def test_inline_partition_definition_raises(self, dialect):
         with pytest.raises(UnsupportedFeatureError) as excinfo:
-            dialect.format_partition_definition(PartitionDefinition(name="p1"))
+            dialect._refuse_partition_definition(PartitionDefinitionExpression(dialect, name="p1"))
         assert "PARTITION BY <expr>" in excinfo.value.suggestion

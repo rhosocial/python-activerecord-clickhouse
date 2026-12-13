@@ -18,12 +18,12 @@ import pytest
 
 from rhosocial.activerecord.backend.expression import (
     Column,
-    Literal,
+    Parameter,
     QueryStatement,
     cast,
     seconds_between,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.types import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.types.types import (
     ClickHouseDateTime64Type,
 )
 from rhosocial.activerecord.backend.options import ExecutionOptions
@@ -38,7 +38,7 @@ def _millisecond_instant(dialect, value: str):
     """
     return cast(
         dialect,
-        Literal(dialect, value),
+        Parameter(dialect, value),
         ClickHouseDateTime64Type(dialect, precision=3),
     )
 

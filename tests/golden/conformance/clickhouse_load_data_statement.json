@@ -1,0 +1,1 @@
+{"kind":"clickhouse_load_data_statement","params":{"file_path":"x","table":"x","local":true,"replace":false,"ignore":false,"character_set":null,"fields_terminated_by":null,"fields_enclosed_by":null,"fields_escaped_by":null,"lines_starting_by":null,"lines_terminated_by":null,"ignore_lines":null,"column_list":null,"set_assignments":null}}

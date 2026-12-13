@@ -9,8 +9,12 @@ work, but ``begin()`` / ``commit()`` / ``rollback()`` still fail fast.
 
 import pytest
 
-from rhosocial.activerecord.backend.errors import TransactionError
+from rhosocial.activerecord.backend.errors import (
+    TransactionError,
+    UnsupportedIsolationLevelError,
+)
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.transaction import IsolationLevel
 
 
 class TestTransactions:
@@ -59,6 +63,22 @@ class TestTransactions:
         assert d.supports_savepoint() is False
         assert d.supports_read_only_transaction() is False
         assert d.supports_deferrable_transaction() is False
+
+    def test_setting_an_isolation_level_is_refused(self, clickhouse_backend):
+        """The manager refuses a level rather than recording one it cannot use."""
+        manager = clickhouse_backend.transaction_manager
+        original = manager.isolation_level
+        with pytest.raises(UnsupportedIsolationLevelError, match="READ_COMMITTED"):
+            manager.isolation_level = IsolationLevel.READ_COMMITTED
+        assert manager.isolation_level is original
+
+    def test_transaction_context_refuses_a_requested_level(self, clickhouse_backend):
+        """The no-op context manager refuses the level before it yields."""
+        manager = clickhouse_backend.transaction_manager
+        with pytest.raises(UnsupportedIsolationLevelError, match="SNAPSHOT"):
+            with manager.transaction(isolation_level=IsolationLevel.SNAPSHOT):
+                pass
+        assert manager.isolation_level is None
 
     def test_dialect_transaction_sql_raises(self, clickhouse_backend):
         """Transaction SQL generation must raise UnsupportedFeatureError."""

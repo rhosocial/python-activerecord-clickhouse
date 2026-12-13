@@ -10,8 +10,10 @@ from typing import Tuple
 
 import pytest
 
+from rhosocial.activerecord.backend.adapters.network import IPAddress
 from rhosocial.activerecord.backend.impl.clickhouse.adapters import (
     ClickHouseArrayAdapter,
+    ClickHouseIPAddressAdapter,
 )
 from rhosocial.activerecord.backend.impl.clickhouse.backend.backend import (
     ClickHouseBackend,
@@ -80,6 +82,31 @@ def test_inventory_includes_the_array_adapter(backend):
     assert any(isinstance(adapter, ClickHouseArrayAdapter) for adapter in adapters)
 
 
-def test_default_adapter_suggestions_is_unchanged(backend):
-    assert callable(backend.get_default_adapter_suggestions)
-    assert backend.get_default_adapter_suggestions()
+def test_adapter_suggestions_are_available(backend):
+    assert callable(backend.suggest_data_adapters)
+    suggestions = backend.suggest_data_adapters()
+    assert suggestions.table
+    assert callable(backend.suggest_specific_data_adapters)
+    assert backend.suggest_specific_data_adapters().table == {}
+
+
+def test_suggestion_maps_ip_address_to_str(backend):
+    """IPAddress values are converted to str before reaching clickhouse-connect."""
+    suggestions = backend.suggest_data_adapters()
+
+    assert IPAddress in suggestions.table
+    adapter, target_type = suggestions.table[IPAddress]
+    assert isinstance(adapter, ClickHouseIPAddressAdapter)
+    assert target_type is str
+
+
+def test_suggestion_keeps_native_bytes_out_of_the_table(backend):
+    """``bytes`` is native, so the adapter table stays sparse.
+
+    The driver binds a ``bytes`` payload itself; naming it here would contradict
+    the contract that a native type passes through untouched. The blob adapter
+    still owns the round trip through the registry, which is a different layer.
+    """
+    suggestions = backend.suggest_data_adapters()
+
+    assert bytes not in suggestions.table

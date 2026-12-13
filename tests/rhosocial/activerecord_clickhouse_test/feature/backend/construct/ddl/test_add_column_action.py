@@ -32,7 +32,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDia
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseAddColumnAction,
 )
-from rhosocial.activerecord.backend.impl.clickhouse.expression.types import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.types.types import (
     ClickHouseUInt32Type,
 )
 
@@ -43,7 +43,7 @@ def dialect():
 
 
 def _alter(dialect, action):
-    return AlterTableStatement(dialect, Table(dialect, "users"), [action]).to_sql()
+    return AlterTableStatement(dialect, Table(dialect, "users"), action).to_sql()
 
 
 def _action(dialect, cls, **kwargs):

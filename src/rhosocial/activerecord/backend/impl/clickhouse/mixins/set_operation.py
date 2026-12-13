@@ -17,6 +17,8 @@ _OP_SPELLINGS = {
 
 class ClickHouseSetOperationMixin:
     """ClickHouse set operation support (UNION, INTERSECT, EXCEPT)."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_union(self) -> bool:
         """UNION is supported."""

@@ -18,6 +18,9 @@ import json
 import pytest
 
 from rhosocial.activerecord.backend.impl.clickhouse.__main__ import main
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 
 @pytest.fixture
@@ -48,14 +51,15 @@ def _run_json(argv, capsys):
 
 class TestLiveInfo:
     def test_info_connects_and_reports_environment(self, conn_args, capsys):
-        """``info`` with no positional argument introspects the connected server."""
+        """``info`` with connection flags describes the connected server."""
         data = _run_json(["info"] + conn_args, capsys)
 
         assert isinstance(data, dict)
-        assert {"database", "features", "protocols"}.issubset(data)
-        assert data["database"]["type"] == "clickhouse"
-        assert data["database"]["connected"] is True
-        assert data["database"]["version"]
+        assert {"backend", "dialect", "version", "connection", "counts", "partition"} <= set(data)
+        assert data["backend"] == "ClickHouse"
+        assert data["connection"]["connected"] is True
+        assert data["version"]["source"] == "adapted"
+        assert data["version"]["version"]
 
 
 class TestLiveQuery:

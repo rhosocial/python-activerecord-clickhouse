@@ -9,7 +9,8 @@ except ImportError:
 
 import pytest
 
-from rhosocial.activerecord.backend.expression.core import Column, Literal
+from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.predicates import ComparisonPredicate
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnCheckConstraint,
@@ -20,6 +21,7 @@ from rhosocial.activerecord.backend.expression.statements import (
     CreateTableStatement,
     CreateTableOptions,
     IndexDefinition,
+    PartitionByRangeClause,
     StorageOptionsExpression,
     TableCheckConstraint,
     TableConstraint,
@@ -27,10 +29,6 @@ from rhosocial.activerecord.backend.expression.statements import (
     TableUniqueConstraint,
 )
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements.ddl_partition import (
-    PartitionClause,
-    PartitionStrategy,
-)
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseColumnDefinition,
@@ -42,8 +40,8 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression import (
 from rhosocial.activerecord.base import (
     CollationAttribute,
     DDLAnnotationHandler,
-    DDLSource,
     IdentityAttribute,
+    ModelDDLDeclaration,
     UseColumn,
     UseColumnAttributes,
     UseComment,
@@ -69,7 +67,7 @@ UNIQUE_CONSTRAINT = UseConstraint(
     name="uq_value",
 )
 CHECK_CONDITION = ComparisonPredicate(
-    None, "=", Column(None, "physical_value"), Literal(None, "active")
+    None, "=", Column(None, "physical_value"), Parameter(None, "active")
 )
 CHECK_CONSTRAINT = UseConstraint(
     ColumnCheckConstraint,
@@ -117,7 +115,7 @@ TABLE_CONSTRAINT_TWO = TableConstraint(
     None,
     branch=TableCheckConstraint(
         None,
-        ComparisonPredicate(None, "=", Column(None, "physical_value"), Literal(None, "active")),
+        ComparisonPredicate(None, "=", Column(None, "physical_value"), Parameter(None, "active")),
     ),
     name="ck_physical_quantity",
 )
@@ -140,11 +138,7 @@ TABLE_OPTIONS = (
     CreateTableOptions(None),
 )
 STORAGE_OPTIONS = StorageOptionsExpression(None, {"engine": "MergeTree"})
-TABLE_PARTITION = PartitionClause(
-    None,
-    PartitionStrategy.RANGE,
-    [Column(None, "physical_value")],
-)
+TABLE_PARTITION = PartitionByRangeClause(None, [Column(None, "physical_value")])
 TABLE_INHERITS = ["parent_a", "parent_b"]
 TABLE_TABLESPACE = "ts_data"
 COMPOSITE_CONSTRAINT = TableConstraint(
@@ -336,7 +330,7 @@ PLAIN_MODEL_CLASSES = (PlainModel, AsyncPlainModel)
 
 
 def _assert_declaration_model(model):
-    assert isinstance(model, DDLSource)
+    assert isinstance(model, ModelDDLDeclaration)
     assert model.table_name().startswith("ddl_source_declarations")
     assert model.schema_name() == "analytics"
     assert model.primary_key_columns() == ("record_id",)
@@ -489,7 +483,7 @@ def _assert_batch_interfaces(model):
 
 
 def _assert_plain_defaults(model):
-    assert isinstance(model, DDLSource)
+    assert isinstance(model, ModelDDLDeclaration)
     assert model.ddl_field_names() == ("id", "value")
     assert model.column_data_type("value") is None
     assert model.column_type("value") is None

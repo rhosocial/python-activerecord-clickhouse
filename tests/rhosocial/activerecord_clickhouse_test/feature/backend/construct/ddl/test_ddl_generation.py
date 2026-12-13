@@ -8,7 +8,9 @@ ClickHouseTypeSupportMixin type formatting.
 
 import pytest
 
-from rhosocial.activerecord.backend.expression.core import Column, FunctionCall
+from rhosocial.activerecord.backend.expression import Identifier
+from rhosocial.activerecord.backend.expression.column_types.column import Column
+from rhosocial.activerecord.backend.expression.functions.function_call import FunctionCall
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import (
     ColumnDefinition,
@@ -22,12 +24,16 @@ from rhosocial.activerecord.backend.expression.types import (
     VarCharType,
 )
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
+from rhosocial.activerecord.backend.impl.clickhouse.introspection.type_parser import (
+    ClickHouseTypeParser,
+)
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseCreateTableOptions,
     ClickHouseEngineSpec,
     ClickHouseSetting,
     ClickHouseStorageOptionKind,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 
@@ -154,8 +160,6 @@ class TestDDLGeneration:
 
 class TestTableEngineClauses:
     def test_table_engine_clauses_formatting(self, dialect):
-        from rhosocial.activerecord.backend.expression.operators import RawSQL
-
         clauses = _storage(
             dialect,
             "MergeTree",
@@ -163,13 +167,17 @@ class TestTableEngineClauses:
             partition_by=FunctionCall(dialect, "toYYYYMM", Column(dialect, "ts")),
             settings=[("index_granularity", 8192)],
         )
-        clauses.append(
-            ClickHouseTableStorageOption(
-                dialect,
-                ClickHouseStorageOptionKind.TTL,
-                value=RawSQL(dialect, "ts + INTERVAL 30 DAY"),
-            )
+        ttl = ClickHouseTableStorageOption(
+            dialect,
+            ClickHouseStorageOptionKind.TTL,
+            value=ClickHouseTTLExpression(
+                dialect, Identifier(dialect, "ts", name_need_quote=False), interval=30, unit="DAY"
+            ),
         )
+        ttl_sql, ttl_params = ttl.to_sql()
+        assert ttl_sql == "TTL ts + INTERVAL 30 DAY"
+        assert ttl_params == ()
+        clauses.append(ttl)
         rendered = []
         for clause in sorted(clauses, key=lambda item: item.option.rank):
             clause_sql, _ = clause.to_sql()
@@ -200,7 +208,7 @@ class TestTypeFormatting:
     """ClickHouseTypeSupportMixin type formatting."""
 
     def test_native_type_formatting(self, dialect):
-        from rhosocial.activerecord.backend.impl.clickhouse.expression.types import (
+        from rhosocial.activerecord.backend.impl.clickhouse.expression.types.types import (
             ClickHouseUInt32Type,
             ClickHouseStringType,
             ClickHouseDateTime64Type,
@@ -226,7 +234,7 @@ class TestTypeFormatting:
             assert sql == expected, f"{type(data_type).__name__}: got {sql}, expected {expected}"
 
     def test_parse_type_roundtrip(self, dialect):
-        """parse_type parses ClickHouse type strings back to DataType."""
+        """The introspection parser reads ClickHouse type strings back to DataType."""
         type_strs = [
             "Int8", "Int16", "Int32", "Int64",
             "UInt8", "UInt16", "UInt32", "UInt64",
@@ -239,7 +247,7 @@ class TestTypeFormatting:
             "Nullable(Int32)", "LowCardinality(String)",
         ]
         for type_str in type_strs:
-            parsed = dialect.parse_type(type_str)
+            parsed = ClickHouseTypeParser(dialect).parse(type_str)
             sql, _ = parsed.to_sql()
             # Compare with whitespace normalized (Decimal(10, 2) == Decimal(10,2))
             assert type_str.lower().replace(" ", "") == sql.lower().replace(" ", ""), (
@@ -247,7 +255,7 @@ class TestTypeFormatting:
             )
 
     def test_parse_enum_type(self, dialect):
-        parsed = dialect.parse_type("Enum8('a' = 1, 'b' = 2)")
+        parsed = ClickHouseTypeParser(dialect).parse("Enum8('a' = 1, 'b' = 2)")
         sql, _ = parsed.to_sql()
         assert sql.startswith("Enum8(")
         assert "'a'" in sql and "'b'" in sql

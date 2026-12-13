@@ -20,7 +20,7 @@ from rhosocial.activerecord.backend.dialect.protocols import (
     DropTypeSupport,
 )
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-from rhosocial.activerecord.backend.expression.core import Literal
+from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 from rhosocial.activerecord.backend.expression.objects import Domain, Type
 from rhosocial.activerecord.backend.expression.statements import (
     AlterDomainStatement,
@@ -28,7 +28,6 @@ from rhosocial.activerecord.backend.expression.statements import (
     CreateDomainStatement,
     CreateTypeStatement,
     DomainCheckConstraint,
-    DomainNullability,
     DomainValueExpression,
     DropDomainDefaultAction,
     DropDomainStatement,
@@ -40,7 +39,7 @@ from rhosocial.activerecord.backend.expression.statements.ddl_type import (
 )
 from rhosocial.activerecord.backend.expression.types import DataType, IntegerType
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
-from rhosocial.activerecord.backend.impl.clickhouse.expression.types import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.types.types import (
     ClickHouseEnum8Type,
     ClickHouseEnum16Type,
 )
@@ -73,17 +72,17 @@ TYPE_DOMAIN_SUPPORT_METHODS = (
     "supports_create_type_or_replace",
     "supports_alter_type_if_exists",
     "supports_drop_type_if_exists",
-    "supports_multiple_type_alter_actions",
     "supports_domains",
     "supports_create_domain",
     "supports_alter_domain",
     "supports_drop_domain",
     "supports_domain_default",
+    "supports_domain_nullable",
+    "supports_domain_not_null",
     "supports_domain_checks",
     "supports_named_domain_checks",
     "supports_multiple_domain_checks",
     "supports_domain_collation",
-    "supports_multiple_domain_alter_actions",
     "supports_drop_domain_if_exists",
     "supports_drop_domain_cascade",
     "supports_drop_domain_restrict",
@@ -130,18 +129,22 @@ def test_type_and_domain_protocols_and_mixins_are_composed(
     assert isinstance(dialect, DomainMixin)
 
     mro = ClickHouseDialect.__mro__
-    for mixin, protocols in (
-        (UserDefinedTypeMixin, (CreateTypeSupport, AlterTypeSupport, DropTypeSupport)),
-        (DomainMixin, (CreateDomainSupport, AlterDomainSupport, DropDomainSupport)),
-    ):
+    for mixin in (UserDefinedTypeMixin, DomainMixin, ClickHouseTypeSupportMixin):
         assert mixin in mro
-        for protocol in protocols:
-            assert protocol in mro
-            assert mro.index(mixin) < mro.index(protocol)
+    # A protocol is a declaration, not an implementation: the dialect satisfies
+    # each one structurally (asserted above) and carries none in its MRO.
+    for protocol in (
+        DataTypeSupport,
+        CreateTypeSupport,
+        AlterTypeSupport,
+        DropTypeSupport,
+        CreateDomainSupport,
+        AlterDomainSupport,
+        DropDomainSupport,
+    ):
+        assert protocol not in mro
 
     assert issubclass(ClickHouseTypeSupportMixin, DataTypeMixin)
-    assert issubclass(ClickHouseTypeSupportMixin, DataTypeSupport)
-    assert mro.index(ClickHouseTypeSupportMixin) < mro.index(DataTypeSupport)
     assert not issubclass(ClickHouseTypeSupportMixin, UserDefinedTypeMixin)
     assert not issubclass(ClickHouseTypeSupportMixin, DomainMixin)
 
@@ -165,13 +168,7 @@ def test_schema_level_type_and_domain_support_is_false(
     for method_name in TYPE_DOMAIN_SUPPORT_METHODS:
         assert getattr(dialect, method_name)() is False, method_name
 
-    for nullability in DomainNullability:
-        assert dialect.supports_domain_nullability(nullability) is False
-
     assert dialect.supported_type_definitions() == ()
-    assert dialect.supports_type_definition(_NegativeTypeDefinition) is False
-    assert dialect.supports_type_alter_action(_NegativeTypeAlterAction) is False
-    assert dialect.supports_alter_domain_action(DropDomainDefaultAction) is False
 
 
 def test_type_formatters_and_expressions_fail_fast(dialect: ClickHouseDialect) -> None:
@@ -188,7 +185,7 @@ def test_type_formatters_and_expressions_fail_fast(dialect: ClickHouseDialect) -
         AlterTypeStatement(
             dialect,
             status,
-            [action],
+            action,
             if_exists=True,
         ),
         DropTypeStatement(dialect, status, if_exists=True),
@@ -207,7 +204,7 @@ def test_domain_formatters_and_expressions_fail_fast(dialect: ClickHouseDialect)
     # A domain CHECK is a DDL position: the literal states ``inline=True``
     # itself, per node -- the caller's call, and no lift pass exists to make
     # it for them (the old ``DdlLiteral`` class-level spelling is gone).
-    condition = DomainValueExpression(dialect) > Literal(dialect, 0, inline=True)
+    condition = DomainValueExpression(dialect) > Parameter(dialect, 0, inline=True)
     check = DomainCheckConstraint(dialect, condition, name="positive")
     action = DropDomainDefaultAction(dialect)
     positive = Domain(dialect, "positive")
@@ -219,7 +216,7 @@ def test_domain_formatters_and_expressions_fail_fast(dialect: ClickHouseDialect)
             checks=[check],
             collation="en_US",
         ),
-        AlterDomainStatement(dialect, positive, [action]),
+        AlterDomainStatement(dialect, positive, action),
         DropDomainStatement(dialect, positive),
         DomainValueExpression(dialect),
         check,

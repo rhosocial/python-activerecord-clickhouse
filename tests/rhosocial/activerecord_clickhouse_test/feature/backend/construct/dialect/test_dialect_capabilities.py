@@ -90,6 +90,21 @@ class TestDialectCapabilities:
         assert dialect.supports_savepoint() is False
         assert dialect.supports_read_only_transaction() is False
 
+    def test_no_isolation_level_can_be_requested(self, dialect):
+        """No level is requestable: transaction() is a no-op, not atomicity."""
+        switches = (
+            "supports_isolation_level_read_uncommitted",
+            "supports_isolation_level_read_committed",
+            "supports_isolation_level_repeatable_read",
+            "supports_isolation_level_serializable",
+            "supports_isolation_level_snapshot",
+        )
+        for name in switches:
+            assert getattr(dialect, name)() is False, name
+            owner = getattr(dialect, name).__qualname__
+            assert owner == f"ClickHouseTransactionMixin.{name}"
+        assert dialect.suggest_isolation_levels().levels == ()
+
     def test_constraints_unsupported(self, dialect):
         assert dialect.supports_foreign_key_constraint() is False
         assert dialect.supports_unique_constraint() is False
@@ -128,12 +143,12 @@ class TestSQLGeneration:
         assert dialect.get_parameter_placeholder() == "%s"
 
     def test_limit_offset(self, dialect):
-        sql, params = dialect.format_limit_offset(limit=10, offset=5)
+        sql, params = dialect.build_limit_offset(limit=10, offset=5)
         assert sql == "LIMIT %s OFFSET %s"
         assert params == [10, 5]
 
     def test_limit_only(self, dialect):
-        sql, params = dialect.format_limit_offset(limit=10)
+        sql, params = dialect.build_limit_offset(limit=10)
         assert sql == "LIMIT %s"
         assert params == [10]
 
@@ -163,13 +178,14 @@ class TestSQLGeneration:
 
     def test_table_engine_clauses(self, dialect):
         """ClickHouse table-engine-specific clause formatting."""
-        from rhosocial.activerecord.backend.expression.core import Column
-        from rhosocial.activerecord.backend.expression.operators import RawSQL
+        from rhosocial.activerecord.backend.expression import Identifier
+        from rhosocial.activerecord.backend.expression.column_types.column import Column
         from rhosocial.activerecord.backend.impl.clickhouse.expression import (
             ClickHouseEngineSpec,
             ClickHouseSetting,
             ClickHouseStorageOptionKind,
             ClickHouseTableStorageOption,
+            ClickHouseTTLExpression,
         )
 
         kind = ClickHouseStorageOptionKind
@@ -185,7 +201,12 @@ class TestSQLGeneration:
             ClickHouseTableStorageOption(
                 dialect,
                 kind.TTL,
-                value=RawSQL(dialect, "created_at + INTERVAL 30 DAY"),
+                value=ClickHouseTTLExpression(
+                    dialect,
+                    Identifier(dialect, "created_at", name_need_quote=False),
+                    interval=30,
+                    unit="DAY",
+                ),
             ),
             ClickHouseTableStorageOption(
                 dialect,
@@ -193,6 +214,11 @@ class TestSQLGeneration:
                 value=[ClickHouseSetting(dialect, "index_granularity", 8192)],
             ),
         ]
+        ttl_clause = next(clause for clause in clauses if clause.option is kind.TTL)
+        ttl_sql, ttl_params = ttl_clause.to_sql()
+        assert ttl_sql == "TTL created_at + INTERVAL 30 DAY"
+        assert ttl_params == ()
+
         rendered = []
         for clause in sorted(clauses, key=lambda item: item.option.rank):
             clause_sql, _ = clause.to_sql()

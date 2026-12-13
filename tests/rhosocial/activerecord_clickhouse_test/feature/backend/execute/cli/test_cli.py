@@ -13,10 +13,13 @@ from contextlib import redirect_stderr, redirect_stdout
 
 import pytest
 from support.clickhouse import get_scenario_raw
+from support.rich_env import no_rich
 
 from rhosocial.activerecord.backend.impl.clickhouse.__main__ import main
 from rhosocial.activerecord.backend.impl.clickhouse.cli import introspect as introspect_mod
 from rhosocial.activerecord.backend.impl.clickhouse.cli.introspect import INTROSPECT_TYPES
+
+pytestmark = no_rich
 
 COMMANDS = [
     "info",
@@ -87,9 +90,9 @@ class TestQuery:
 
 class TestInfoStatus:
     def test_info(self):
-        out, _, exc = run_cli(["info"])
+        out, _, exc = run_cli(["info", "-o", "json"])
         assert exc is None
-        assert "ClickHouse" in out or "clickhouse" in out
+        assert json.loads(out)["backend"] == "ClickHouse"
 
     def test_status(self, conn_args):
         out, _, exc = run_cli(["status"] + conn_args + ["-o", "json"])
@@ -199,9 +202,9 @@ class FakeIntrospector:
         self.calls.append(("list_indexes", table_name, schema))
         return [{"name": "idx_id"}]
 
-    def list_partitions(self, table_name, database=None):
-        self.calls.append(("list_partitions", table_name, database))
-        return [{"partition_id": "all"}]
+    def get_partition_state(self, table_name, schema=None, include_stats=False):
+        self.calls.append(("get_partition_state", table_name, schema, include_stats))
+        return {"scheme": None, "key_expression": "", "bounds": []}
 
     def get_table_engine(self, table_name, database=None):
         self.calls.append(("get_table_engine", table_name, database))
@@ -328,8 +331,8 @@ class FakeAsyncIntrospector:
     async def list_indexes(self, table_name, schema=None):
         return self._sync.list_indexes(table_name, schema=schema)
 
-    async def list_partitions(self, table_name, database=None):
-        return self._sync.list_partitions(table_name, database=database)
+    async def get_partition_state(self, table_name, schema=None, include_stats=False):
+        return self._sync.get_partition_state(table_name, schema=schema, include_stats=include_stats)
 
     async def get_table_engine(self, table_name, database=None):
         return self._sync.get_table_engine(table_name, database=database)

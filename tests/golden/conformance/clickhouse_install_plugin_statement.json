@@ -1,0 +1,1 @@
+{"kind":"clickhouse_install_plugin_statement","params":{"plugin_name":"x","soname":"x"}}

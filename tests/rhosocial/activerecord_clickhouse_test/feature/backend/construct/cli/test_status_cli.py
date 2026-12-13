@@ -15,6 +15,9 @@ import pytest
 
 from rhosocial.activerecord.backend.impl.clickhouse.cli import status as mod
 from rhosocial.activerecord.backend.introspection.status import ServerOverview
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 
 # ---------------------------------------------------------------------------
@@ -160,9 +163,9 @@ class _FakeConsole:
     def print(self, *a, **k):
         for item in a:
             if isinstance(item, _FakeTable):
-                for args, kwargs in item.columns:
+                for args, _kwargs in item.columns:
                     _FakeConsole.printed.extend(str(x) for x in args)
-                for args, kwargs in item.rows:
+                for args, _kwargs in item.rows:
                     _FakeConsole.printed.extend(str(x) for x in args)
             else:
                 _FakeConsole.printed.append(str(item))

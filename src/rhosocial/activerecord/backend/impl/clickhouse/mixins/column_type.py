@@ -77,14 +77,15 @@ import uuid
 from typing import Any, Dict, Optional, Type
 
 from rhosocial.activerecord.backend.adapters import (
+    AwareDatetime,
     BitString,
     Geometry,
+    IPAddress,
     MacAddress,
     Multirange,
     Range,
     Vector,
 )
-from rhosocial.activerecord.backend.dialect.mixins import ColumnTypeMixin
 from rhosocial.activerecord.backend.expression.column_types import (
     ArrayColumn,
     BinaryColumn,
@@ -94,6 +95,7 @@ from rhosocial.activerecord.backend.expression.column_types import (
     GeometryColumn,
     IntegerColumn,
     IntervalColumn,
+    IPAddressColumn,
     JSONColumn,
     MacAddressColumn,
     MultirangeColumn,
@@ -103,7 +105,7 @@ from rhosocial.activerecord.backend.expression.column_types import (
     TimestampColumn,
     UUIDColumn,
 )
-from ..column_types import ClickHouseVectorColumn
+from ..expression.column_types.column_types import ClickHouseVectorColumn
 
 #: ClickHouse's full table: ``{common Python type: ColumnBase subclass}``.
 #:
@@ -168,6 +170,7 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # the answer may move.
     datetime.date: TimestampColumn,
     datetime.time: TimestampColumn,
+    AwareDatetime: TimestampColumn,
     datetime.datetime: TimestampColumn,
     # A duration is a span, not a number, so it answers `IntervalColumn`.
     # ClickHouse does have a native `Interval` family and the driver binds a
@@ -231,27 +234,14 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     Range: RangeColumn,
     Multirange: MultirangeColumn,
     MacAddress: MacAddressColumn,
+    IPAddress: IPAddressColumn,
 }
 
 
-class ClickHouseColumnTypeMixin(ColumnTypeMixin):
-    """ClickHouse's answer to "which column class does this annotation mean".
-
-    Composed into ``ClickHouseDialect`` **ahead of** ``ColumnTypeMixin``, which
-    is where the backend's own answer wins: it overrides
-    :meth:`suggested_column_types` and calls ``super()`` for nothing, because
-    the one other member of the protocol -- ``suggested_extra_column_types`` --
-    has no backend-specific answer here. Core offers no inherited table to fall
-    back on, so the ordering only matters for the method this class defines.
-    """
-
-    def suggested_column_types(self) -> Dict[Any, Optional[Type[ColumnBase]]]:
-        """A fresh copy of :data:`CLICKHOUSE_COLUMN_TYPES`, all twenty-four entries.
-
-        Returning a copy is part of the protocol: a caller mutating the answer
-        must not corrupt the table the next lookup reads.
-        """
-        return dict(CLICKHOUSE_COLUMN_TYPES)
-
+# The suggestion answer moved to the fixed suggestion namespace
+# (``.suggestion.column_type_suggestion``); the alias keeps existing imports.
+from ..suggestion.column_type_suggestion import (  # noqa: E402
+    ClickHouseColumnTypeSuggestionMixin as ClickHouseColumnTypeMixin,
+)
 
 __all__ = ["CLICKHOUSE_COLUMN_TYPES", "ClickHouseColumnTypeMixin"]

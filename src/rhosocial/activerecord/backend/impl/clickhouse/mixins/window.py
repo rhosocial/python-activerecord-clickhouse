@@ -3,6 +3,8 @@
 
 class ClickHouseWindowMixin:
     """ClickHouse window function support."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_window_functions(self) -> bool:
         """Window functions are supported in ClickHouse."""

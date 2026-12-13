@@ -1,11 +1,21 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/dml.py
-from typing import Any, List, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, List, Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.objects import Table
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.statements import InsertStatement
+    from rhosocial.activerecord.backend.impl.clickhouse.expression.statements import (
+        ClickHouseLoadDataStatement,
+    )
+
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements import (
+        InsertStatement,
+        OnConflictClause,
+        UpdateStatement,
+    )
 
 
 class ClickHouseDMLOperationMixin:
@@ -13,8 +23,10 @@ class ClickHouseDMLOperationMixin:
 
     ClickHouse does not support INSERT IGNORE, REPLACE INTO, LOAD DATA,
     or ON DUPLICATE KEY UPDATE. All supports_* methods return False and
-    format methods raise UnsupportedFeatureError.
+    format functions raise UnsupportedFeatureError.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_insert_ignore(self) -> bool:
         return False
@@ -25,15 +37,17 @@ class ClickHouseDMLOperationMixin:
     def supports_load_data(self) -> bool:
         return False
 
-    def format_load_data_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_load_data_statement(self, expr: "ClickHouseLoadDataStatement") -> Tuple[str, tuple]:
         raise UnsupportedFeatureError(
-            self.name, "LOAD DATA",
-            suggestion="ClickHouse does not support LOAD DATA INFILE; use INSERT or clickhouse-client --query."
+            self.name,
+            "LOAD DATA",
+            suggestion="ClickHouse does not support LOAD DATA INFILE; use INSERT or clickhouse-client --query.",
         )
 
-    def format_on_conflict_clause(self, expr: Any) -> Tuple[str, tuple]:
+    def format_on_conflict_clause(self, expr: "OnConflictClause") -> Tuple[str, tuple]:
         raise UnsupportedFeatureError(
-            self.name, "ON DUPLICATE KEY UPDATE",
+            self.name,
+            "ON DUPLICATE KEY UPDATE",
             suggestion=(
                 "ClickHouse does not support ON DUPLICATE KEY UPDATE; "
                 "use INSERT with ReplacingMergeTree or other merge mechanisms."
@@ -55,8 +69,7 @@ class ClickHouseDMLOperationMixin:
         """
         if not isinstance(expr.into, Table):
             raise TypeError(
-                f"InsertStatement.into must be a Table, "
-                f"got {type(expr.into).__name__}"
+                f"InsertStatement.into must be a Table, " f"got {type(expr.into).__name__}"
             )
         if self.strict_validation:
             expr.validate(strict=True)
@@ -67,23 +80,28 @@ class ClickHouseDMLOperationMixin:
         # carries, so an INSERT OR REPLACE silently rendered as a plain INSERT).
         if expr.or_replace:
             raise UnsupportedFeatureError(
-                self.name, "REPLACE INTO",
-                suggestion="ClickHouse does not support REPLACE INTO."
+                self.name, "REPLACE INTO", suggestion="ClickHouse does not support REPLACE INTO."
             )
         if expr.or_ignore:
             raise UnsupportedFeatureError(
-                self.name, "INSERT IGNORE",
-                suggestion="ClickHouse does not support INSERT IGNORE."
+                self.name, "INSERT IGNORE", suggestion="ClickHouse does not support INSERT IGNORE."
             )
         if expr.on_conflict:
             raise UnsupportedFeatureError(
-                self.name, "ON CONFLICT / ON DUPLICATE KEY",
-                suggestion="ClickHouse does not support upsert conflict clauses."
+                self.name,
+                "ON CONFLICT / ON DUPLICATE KEY",
+                suggestion="ClickHouse does not support upsert conflict clauses.",
             )
 
         all_params: List[Any] = []
         table_sql, table_params = expr.into.to_sql()
         all_params.extend(table_params)
+        if expr.partition is not None:
+            partition_sql, partition_params = self.format_insert_partition_selection(
+                expr.partition
+            )
+            table_sql = f"{table_sql} {partition_sql}"
+            all_params.extend(partition_params)
 
         parts = ["INSERT INTO", table_sql]
 
@@ -116,8 +134,32 @@ class ClickHouseDMLOperationMixin:
         sql = " ".join(parts)
 
         if expr.returning:
+            # The engine has no RETURNING clause, so rendering one would emit
+            # SQL it rejects. Probes answer False for the whole family; this
+            # refuses by name instead of producing the invalid statement.
+            self.check_feature_support(
+                "supports_returning_insert",
+                "RETURNING",
+                "ClickHouse has no RETURNING clause; read the rows back with a "
+                "SELECT (or with FINAL when they must be merged) instead.",
+            )
             returning_sql, returning_params = self.format_returning_clause(expr.returning)
             sql += f" {returning_sql}"
             all_params.extend(returning_params)
 
         return sql, tuple(all_params)
+
+    def format_update_statement(self, expr: "UpdateStatement") -> Tuple[str, tuple]:
+        """Format UPDATE with the partition clause after the SET list.
+
+        ClickHouse spells ``UPDATE t SET ... IN PARTITION ... WHERE ...``. The
+        shared renderer takes the position as an argument; this override is the
+        backend-specific answer to where.
+
+        Args:
+            expr: The UpdateStatement to render.
+
+        Returns:
+            A ``(sql, params)`` tuple of the statement text and its bind parameters.
+        """
+        return self._format_update_statement(expr, partition_after_set=True)

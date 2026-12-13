@@ -1,0 +1,1 @@
+{"kind":"clickhouse_call_statement","params":{"routine":{"kind":"routine_object","params":{"name":"r","catalog_name":null,"schema_name":null,"catalog_need_quote":true,"schema_need_quote":true,"name_need_quote":true}},"args":[]}}

@@ -1,0 +1,1 @@
+{"kind":"clickhouse_clear_in_partition_statement","params":{"table":"x","kind":"x","name":"x","partition_id":null,"schema":null}}

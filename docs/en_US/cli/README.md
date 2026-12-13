@@ -1,4 +1,4 @@
-# Command Line (CLI)
+# Command-Line Interface
 
 This backend provides a standalone CLI, run via the `python -m` entry point. All subcommands are **measured and working** (the examples below come from actual calls against ClickHouse 26.7).
 
@@ -68,7 +68,7 @@ Positional argument (introspection type): `tables` / `views` / `columns` / `inde
 
 `NAME` is a table for `columns` / `indexes` / `partitions` / `table-engine` / `column-profiles` / `value-samples` / `join-coverage`, and the view itself for `views`; the six server-wide catalogue families (`functions` / `dictionaries` / `clusters` / `quotas` / `users` / `roles`) take an optional member name that narrows their listing (a cluster name narrows to that cluster's members). `tables` / `database` answer for the whole database and **refuse** a name (exit 2) rather than print a listing that looks narrowed. Exit 1 means the run failed — a connection or query error, or a view name that does not exist.
 
-`foreign-keys` / `triggers` / `constraints` / `tablespaces` are not offered at all: ClickHouse has neither foreign keys nor triggers, its CHECK constraints are DDL-declared clauses with no `system.*` catalogue, and its storage is disks/parts plus storage policies rather than SQL tablespaces. So those types are absent from this backend's vocabulary instead of being answered with an empty list. Every offered type is gated on a dialect capability switch; a server that answers `False` for it is refused with exit 2 and `Error: <type> introspection is not supported by this server`. The backend's `show.*` SHOW passthrough is not exposed here either: `SHOW` and `system.*` are not equivalent, and every introspection type reads `system.*`. The families behind these types, their sources and their traps are described in [Database introspection](../introspection/README.md).
+`foreign-keys` / `triggers` / `constraints` / `tablespaces` are not offered at all: ClickHouse has neither foreign keys nor triggers, its CHECK constraints are DDL-declared clauses with no `system.*` catalogue, and its storage is disks/parts plus storage policies rather than SQL tablespaces. So those types are absent from this backend's vocabulary instead of being answered with an empty list. Every offered type is gated on a dialect support switch; a server that answers `False` for it is refused with exit 2 and `Error: <type> introspection is not supported by this server`. The backend's `show.*` SHOW passthrough is not exposed here either: `SHOW` and `system.*` are not equivalent, and every introspection type reads `system.*`. The families behind these types, their sources and their traps are described in [Database introspection](../introspection/README.md).
 
 Specific arguments: `--include-system` (include system tables).
 
@@ -84,6 +84,41 @@ $ python -m rhosocial.activerecord.backend.impl.clickhouse status databases \
 Positional argument (status type): `all` (default)/`config`/`performance`/`connections`/`storage`/`databases`/`users`. Data comes from `system.metrics`/`system.processes` etc.
 
 Specific arguments: `-v`, `--rich-ascii`.
+
+## partition
+
+`partition` groups partition maintenance. The shared verbs are `status`,
+`list`, `plan` and `apply`; ClickHouse adds `freeze`, `unfreeze`,
+`clear-in-partition`, `optimize-final` and `replace`.
+
+```bash
+# capability matrix and live partitions
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status
+python -m rhosocial.activerecord.backend.impl.clickhouse partition status --table visits
+python -m rhosocial.activerecord.backend.impl.clickhouse partition list --table visits --stats
+
+# the table-lifecycle pair: the CREATE-time clause and the DROP plan
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op build --key created_at
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op table_drop
+python -m rhosocial.activerecord.backend.impl.clickhouse partition apply --table visits --op table_drop --yes
+
+# one maintenance intent, addressed by the server-assigned partition id
+python -m rhosocial.activerecord.backend.impl.clickhouse partition plan --table visits --op drop --name 202601
+```
+
+`--name` is `system.parts.partition_id`: ClickHouse derives it from the key
+expression, so it is never declared in DDL. `--schema` is refused by name --
+ClickHouse has one namespace level, and `--catalog` names the database. For
+`retention`, `--definition` is an explicit id list. `apply` runs the chain only
+with `--yes`.
+
+Exit codes: **0** valued, **1** refused, **2** no action (argparse also exits 2
+on a malformed command line), **3** structurally absent, **4** usage (for
+example `apply` without `--yes`, or `--schema`), **5** execution failed.
+`build` and `table_drop` have no capability probe of their own, so their
+`direct_support` is `null` and no equivalent-support note is printed; the note
+appears when a probe answers `False` but the answer is still valued through an
+equivalent mechanism.
 
 ## named-connection — manage named connections
 

@@ -27,7 +27,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from enum import Enum
+from typing import Any, List, Optional
 
 from rhosocial.activerecord.backend.introspection.types import ColumnDataProfile
 
@@ -42,6 +43,11 @@ __all__ = [
     "ClickHouseUserInfo",
     "ClickHouseRoleInfo",
 ]
+
+
+def _enum_value(value: Any) -> Any:
+    """Unwrap an enum member by declared type; leave a plain value alone."""
+    return value.value if isinstance(value, Enum) else value
 
 
 @dataclass(frozen=True)
@@ -110,6 +116,16 @@ class ClickHouseTableEngineInfo:
             empty for engines that do not track rows).
         total_bytes: ``total_bytes``, same treatment.
         comment: ``comment`` — ``''`` when the table has none.
+        engine_full: ``engine_full`` — the storage clause as the server holds
+            it, including ``PARTITION BY`` / ``ORDER BY`` / ``TTL`` / settings.
+        ttl: The ``TTL`` expression read out of ``engine_full``, or ``None``
+            when the table declares none. ``system.tables`` has no ``ttl``
+            column, so this is the engine's own normalized clause rather than
+            a separate catalogue cell.
+        is_temporary: ``is_temporary`` — whether the table lives in the
+            session's temporary namespace.
+        storage_policy: ``storage_policy`` — the policy name, ``''`` when the
+            server used its default.
     """
 
     table_name: str
@@ -122,6 +138,10 @@ class ClickHouseTableEngineInfo:
     total_rows: Optional[int] = None
     total_bytes: Optional[int] = None
     comment: Optional[str] = None
+    engine_full: Optional[str] = None
+    ttl: Optional[str] = None
+    is_temporary: bool = False
+    storage_policy: Optional[str] = None
 
 
 @dataclass
@@ -200,7 +220,7 @@ class ClickHouseFunctionInfo:
         user-defined: the server did not answer, and guessing would be worse
         than leaving the raw origin to speak for itself.
         """
-        origin = getattr(self.origin, "value", self.origin)
+        origin = _enum_value(self.origin)
         return origin in (
             "SQLUserDefined",
             "ExecutableUserDefined",

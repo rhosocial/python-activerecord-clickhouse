@@ -1,0 +1,1 @@
+{"kind":"clickhouse_detach_partition_statement","params":{"table":"x","partition_id":"x","schema":null}}

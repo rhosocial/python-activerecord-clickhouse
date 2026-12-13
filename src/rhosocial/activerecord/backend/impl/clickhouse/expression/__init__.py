@@ -8,7 +8,9 @@ Only ClickHouse-native expressions are exported from this package:
                    function expressions (ClickHouse JSON is accessed via
                    functions, not MySQL arrow operators).
 - ``partition``  — ClickHouse's own partition maintenance, addressed by
-                   partition id (``DROP`` / ``DETACH`` / ``ATTACH PARTITION ID``).
+                   partition id (``DROP`` / ``DETACH`` / ``ATTACH`` /
+                   ``REPLACE ... FROM`` / ``MOVE ... TO`` / ``FREEZE`` /
+                   ``UNFREEZE`` / ``CLEAR ... IN PARTITION`` / ``OPTIMIZE``).
                    ClickHouse has no declarative partitioning: it partitions a
                    MergeTree table with ``PARTITION BY <expr>`` inside
                    ``CREATE TABLE``, rendered by the table-engine layer, and a
@@ -25,23 +27,32 @@ set) are intentionally **not** exported: ClickHouse does not support them and
 the corresponding dialect mixins fail fast with ``UnsupportedFeatureError``.
 """
 
-from .alter_column import ClickHouseAddColumnAction
-from .column import ClickHouseColumnDefinition, ClickHouseColumnOptions
-from .create_table_options import ClickHouseCreateTableOptions
-from .database import (
+from .operators.alter_column import ClickHouseAddColumnAction
+from .column_types.column import ClickHouseColumnDefinition, ClickHouseColumnOptions
+from .statements.comment import (
+    ClickHouseModifyColumnCommentStatement,
+    ClickHouseModifyTableCommentStatement,
+)
+from .statements.constraint_modify import ClickHouseModifyConstraintStatement
+from .query_parts.create_table_options import ClickHouseCreateTableOptions
+from .statements.database import (
     ClickHouseCreateDatabaseExpression,
     ClickHouseDropDatabaseExpression,
 )
-from .dml import ClickHouseInsertExpression
-from .materialized_view import (
+from .statements.dml import ClickHouseInsertExpression
+from .statements.materialized_view import (
     ClickHouseCreateMaterializedViewStatement,
     ClickHouseDropMaterializedViewStatement,
     ClickHouseModifyMaterializedViewRefreshStatement,
     ClickHouseRefreshMaterializedViewStatement,
     ClickHouseRefreshSchedule,
 )
-from .index import ClickHouseIndexDefinition
-from .json import (
+from .objects.index import ClickHouseIndexDefinition
+from .statements.index import (
+    ClickHouseAddIndexStatement,
+    ClickHouseDropIndexStatement,
+)
+from .functions.json import (
     ClickHouseJSONExtractExpression,
     ClickHouseJSONObjectExpression,
     ClickHouseJSONArrayExpression,
@@ -53,14 +64,21 @@ from .json import (
     ClickHouseJSONValidExpression,
     ClickHouseJSONSearchExpression,
 )
-from .partition import (
-    ClickHouseDropPartitionStatement,
-    ClickHouseDetachPartitionStatement,
+from .query_parts.partition import (
+    ClickHousePartitionIdExpression,
     ClickHouseAttachPartitionStatement,
+    ClickHouseClearInPartitionStatement,
+    ClickHouseDetachPartitionStatement,
+    ClickHouseDropPartitionStatement,
+    ClickHouseFreezePartitionStatement,
+    ClickHouseMovePartitionStatement,
+    ClickHouseOptimizePartitionStatement,
+    ClickHouseReplacePartitionStatement,
+    ClickHouseUnfreezePartitionStatement,
 )
-from .rename_table import ClickHouseRenameTableStatement
-from .wildcard import ClickHouseRowCountDistinctWildcard
-from .spatial import (
+from .statements.rename_table import ClickHouseRenameTableStatement
+from .value_types.wildcard import ClickHouseRowCountDistinctWildcard
+from .functions.spatial import (
     ClickHouseCreateSpatialIndexStatement,
     ClickHouseSTAsGeoJSONExpression,
     ClickHouseSTAsTextExpression,
@@ -71,15 +89,16 @@ from .spatial import (
     ClickHouseSTWithinExpression,
     ClickHouseSpatialLiteralExpression,
 )
-from .storage_option import (
+from .query_parts.storage_option import (
     ClickHouseEngineSpec,
     ClickHouseSetting,
     ClickHouseStorageOptionKind,
     ClickHouseTableStorageOption,
+    ClickHouseTTLExpression,
 )
 
 # DataType subclasses for DDL
-from .types import (
+from .types.types import (
     ClickHouseAggregateFunctionType,
     ClickHouseArrayType,
     ClickHouseBoolType,
@@ -119,6 +138,11 @@ from .types import (
 __all__ = [
     # Index expressions
     "ClickHouseIndexDefinition",
+    "ClickHouseModifyColumnCommentStatement",
+    "ClickHouseModifyTableCommentStatement",
+    "ClickHouseModifyConstraintStatement",
+    "ClickHouseAddIndexStatement",
+    "ClickHouseDropIndexStatement",
     "ClickHouseAddColumnAction",
     "ClickHouseColumnDefinition",
     "ClickHouseColumnOptions",
@@ -128,6 +152,7 @@ __all__ = [
     "ClickHouseTableStorageOption",
     "ClickHouseEngineSpec",
     "ClickHouseSetting",
+    "ClickHouseTTLExpression",
     # Database / DML expressions
     "ClickHouseCreateDatabaseExpression",
     "ClickHouseDropDatabaseExpression",
@@ -154,9 +179,16 @@ __all__ = [
     "ClickHouseSTWithinExpression",
     "ClickHouseSpatialLiteralExpression",
     # Partition
+    "ClickHousePartitionIdExpression",
     "ClickHouseDropPartitionStatement",
     "ClickHouseDetachPartitionStatement",
     "ClickHouseAttachPartitionStatement",
+    "ClickHouseReplacePartitionStatement",
+    "ClickHouseMovePartitionStatement",
+    "ClickHouseFreezePartitionStatement",
+    "ClickHouseUnfreezePartitionStatement",
+    "ClickHouseClearInPartitionStatement",
+    "ClickHouseOptimizePartitionStatement",
     # Rename table
     "ClickHouseRenameTableStatement",
     # Row-count wildcard: the COUNT(DISTINCT *) spelling only ClickHouse has
@@ -225,18 +257,18 @@ __all__ = [
 # a local spelling table.
 #
 # The loop walks this package's own modules rather than the ``__all__`` list
-# above, for the reason the sqlite package's note gives: a hand-maintained list
-# can only ever be out of date, and a node defined but not re-exported here --
-# the SHOW family, the private ``_ClickHousePartitionIdExpression`` -- would
-# silently keep the split spelling. The leading-underscore node declares the
-# token with its underscore so ``name.startswith(token)`` still matches: a
-# private name is still a name the artifact carries.
+# above: the package is the declaration of ownership, so a node defined but not
+# re-exported here -- the SHOW family -- is still this backend's node. Ownership
+# and kind are assigned by class identity, never by asking a class name whether
+# it spells a token: a rename cannot move a node out of its namespace or split
+# its identifier. Every node in this package carries the one backend token.
 import importlib as _importlib
 import pkgutil as _pkgutil
 
-from rhosocial.activerecord.backend.expression.core import BaseExpression as _BaseExpression
+from rhosocial.activerecord.backend.expression.bases.bases import BaseExpression as _BaseExpression
 
-_KIND_TOKENS = ("ClickHouse",)
+# Declared once: the wire kind token this backend owns.
+_CLICKHOUSE_KIND_RESERVED = ("ClickHouse",)
 
 for _module_info in _pkgutil.walk_packages(__path__, prefix=__name__ + ".", onerror=lambda _error: None):
     _module = _importlib.import_module(_module_info.name)
@@ -246,10 +278,13 @@ for _module_info in _pkgutil.walk_packages(__path__, prefix=__name__ + ".", oner
             and issubclass(_value, _BaseExpression)
             and _value.__module__ == _module_info.name
         ):
-            _stem = _value.__name__.lstrip("_")
-            for _token in _KIND_TOKENS:
-                if _stem.startswith(_token):
-                    _prefix = _value.__name__[: len(_value.__name__) - len(_stem)]
-                    _value.KIND_RESERVED = (_prefix + _token,)
-                    break
-del _module_info, _module, _value, _importlib, _pkgutil, _BaseExpression, _KIND_TOKENS, _stem, _token, _prefix
+            _value.KIND_RESERVED = _CLICKHOUSE_KIND_RESERVED
+del (
+    _module_info,
+    _module,
+    _value,
+    _importlib,
+    _pkgutil,
+    _BaseExpression,
+    _CLICKHOUSE_KIND_RESERVED,
+)

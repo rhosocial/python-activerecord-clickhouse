@@ -163,9 +163,10 @@ class TestExecuteRetry:
 
     def test_transient_error_reconnects_then_retries(self, backend, patched_execution, reconnects,
                                                      transient_error):
+        backend.config.options["retry_on_transient"] = True
         calls = patched_execution([transient_error, QueryResult(affected_rows=1, duration=0.0)])
 
-        result = backend.execute("INSERT INTO t VALUES (1)")
+        result = backend.execute("SELECT 1")
 
         assert result.affected_rows == 1
         assert len(calls) == 2
@@ -183,6 +184,7 @@ class TestExecuteRetry:
         assert reconnects == []
 
     def test_transient_connection_error_is_retried(self, backend, patched_execution, reconnects):
+        backend.config.options["retry_on_transient"] = True
         error = attach_diagnostics(
             ConnectionError("Network unreachable"),
             operation="connect",
@@ -199,6 +201,7 @@ class TestExecuteRetry:
 
     def test_retries_exhausted_raise_original_error_unchanged(self, backend, patched_execution,
                                                               reconnects, transient_error):
+        backend.config.options["retry_on_transient"] = True
         calls = patched_execution([transient_error])
 
         with pytest.raises(OperationalError) as info:
@@ -210,6 +213,7 @@ class TestExecuteRetry:
 
     def test_failed_reconnect_stops_retrying(self, backend, patched_execution, reconnects,
                                              transient_error, monkeypatch):
+        backend.config.options["retry_on_transient"] = True
         calls = patched_execution([transient_error])
         monkeypatch.setattr(backend, "_reconnect", lambda: False)
 

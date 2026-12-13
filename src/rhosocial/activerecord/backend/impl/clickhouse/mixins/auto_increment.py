@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/auto_increment.py
 
 
-class ClickHouseAutoIncrementMixin:
+class ClickHouseAutoIncrementColumnMixin:
     """ClickHouse identity / auto-increment support checks.
 
     ClickHouse has neither server-side mechanism. Its grammar has no bare
@@ -17,6 +17,8 @@ class ClickHouseAutoIncrementMixin:
     single ``supports_auto_increment()`` answered ``False`` while the formatter
     rendered the standard clause anyway, because nothing read the probe.
     """
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_auto_increment_column(self) -> bool:
         """Whether a bare ``AUTO_INCREMENT`` column marker is accepted.

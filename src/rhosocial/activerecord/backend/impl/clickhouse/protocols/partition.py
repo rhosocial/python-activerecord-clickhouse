@@ -5,16 +5,21 @@ Split out of the former single-module ``clickhouse/protocols.py``; one
 concern per module so the protocol surface stays legible.
 """
 
-from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, Tuple, runtime_checkable
 
 from rhosocial.activerecord.backend.dialect.protocols import PartitionSupport
 
-
 if TYPE_CHECKING:  # pragma: no cover
-    from rhosocial.activerecord.backend.impl.clickhouse.expression.partition import (
+    from rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts import (
         ClickHouseAttachPartitionStatement,
+        ClickHouseClearInPartitionStatement,
         ClickHouseDetachPartitionStatement,
         ClickHouseDropPartitionStatement,
+        ClickHouseFreezePartitionStatement,
+        ClickHouseMovePartitionStatement,
+        ClickHouseOptimizePartitionStatement,
+        ClickHouseReplacePartitionStatement,
+        ClickHouseUnfreezePartitionStatement,
     )
 
 
@@ -38,7 +43,7 @@ class ClickHousePartitionSupport(PartitionSupport, Protocol):
     the table's ``storage_options`` mapping by
     ``ClickHouseTableEngineMixin.format_table_engine_clauses``, not by a
     partition formatter; the generic ``PartitionSupport`` members
-    (``format_partition_clause`` / ``format_partition_definition``) refuse
+    (``format_partition_clause`` / ``_refuse_partition_definition``) refuse
     rather than invent a boundary syntax.
 
     Official Documentation:
@@ -68,6 +73,16 @@ class ClickHousePartitionSupport(PartitionSupport, Protocol):
       claimed, because none can be evidenced.
     """
 
+    def _refuse_partition_definition(self, expr) -> Tuple[str, tuple]:
+        """Refuse an inline ``PARTITION ... VALUES ...`` definition.
+
+        Core's generic ``PartitionSupport`` names
+        ``format_partition_definition_expression`` for this node; ClickHouse's
+        mixin still carries the older ``_refuse_partition_definition`` refusal,
+        so declare it here to keep the protocol and its mixin in step.
+        """
+        ...
+
     def supports_drop_partition(self) -> bool:
         """Whether ``ALTER TABLE ... DROP PARTITION ID`` is supported — it is."""
         ...
@@ -78,6 +93,82 @@ class ClickHousePartitionSupport(PartitionSupport, Protocol):
 
     def supports_attach_partition(self) -> bool:
         """Whether ``ALTER TABLE ... ATTACH PARTITION ID`` is supported — it is."""
+        ...
+
+    def supports_replace_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... REPLACE PARTITION ... FROM`` is supported — it is."""
+        ...
+
+    def supports_move_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... MOVE PARTITION ... TO`` is supported — it is."""
+        ...
+
+    def supports_freeze_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... FREEZE ...`` is supported — it is."""
+        ...
+
+    def supports_unfreeze_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... UNFREEZE ... WITH NAME`` is supported — it is."""
+        ...
+
+    def supports_clear_in_partition(self) -> bool:
+        """Whether ``ALTER TABLE ... CLEAR COLUMN|INDEX|PROJECTION`` is supported — it is."""
+        ...
+
+    def supports_optimize_partition_final(self) -> bool:
+        """Whether ``OPTIMIZE TABLE ... [PARTITION ...] [FINAL]`` is supported — it is."""
+        ...
+
+    def supports_add_partition(self) -> bool:
+        """Whether ``ADD PARTITION`` exists — it does not; a partition materialises."""
+        ...
+
+    def supports_truncate_partition(self) -> bool:
+        """Whether ``TRUNCATE PARTITION`` exists — it does not; see the class note."""
+        ...
+
+    def supports_split_partition(self) -> bool:
+        """Whether ``SPLIT PARTITION`` exists — it does not."""
+        ...
+
+    def supports_merge_partition(self) -> bool:
+        """Whether ``MERGE PARTITION`` exists — it does not."""
+        ...
+
+    def supports_exchange_partition(self) -> bool:
+        """Whether a partition can be swapped with a standalone table — it cannot."""
+        ...
+
+    def supports_reorganize_partition(self) -> bool:
+        """Whether MySQL's ``REORGANIZE PARTITION`` exists here — it does not."""
+        ...
+
+    def supports_coalesce_partition(self) -> bool:
+        """Whether ``COALESCE PARTITION`` exists — it does not."""
+        ...
+
+    def supports_analyze_partition(self) -> bool:
+        """Whether ``ANALYZE PARTITION`` exists — it does not."""
+        ...
+
+    def supports_check_partition(self) -> bool:
+        """Whether ``CHECK PARTITION`` exists — it does not."""
+        ...
+
+    def supports_optimize_partition(self) -> bool:
+        """Whether MySQL's ``OPTIMIZE PARTITION`` exists here — it does not."""
+        ...
+
+    def supports_rebuild_partition(self) -> bool:
+        """Whether ``REBUILD PARTITION`` exists — it does not."""
+        ...
+
+    def supports_repair_partition(self) -> bool:
+        """Whether ``REPAIR PARTITION`` exists — it does not."""
+        ...
+
+    def supports_remove_partitioning(self) -> bool:
+        """Whether ``REMOVE PARTITIONING`` exists — it does not."""
         ...
 
     def format_drop_partition_statement(
@@ -120,4 +211,40 @@ class ClickHousePartitionSupport(PartitionSupport, Protocol):
         Returns:
             Tuple of (SQL string, empty params tuple).
         """
+        ...
+
+    def format_replace_partition_statement(
+        self, expr: "ClickHouseReplacePartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``ALTER TABLE ... REPLACE PARTITION ID '<id>' FROM <table>``."""
+        ...
+
+    def format_move_partition_statement(
+        self, expr: "ClickHouseMovePartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``ALTER TABLE ... MOVE PARTITION ID '<id>' TO <target>``."""
+        ...
+
+    def format_freeze_partition_statement(
+        self, expr: "ClickHouseFreezePartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``ALTER TABLE ... FREEZE [PARTITION ID '<id>'] [WITH NAME '<name>']``."""
+        ...
+
+    def format_unfreeze_partition_statement(
+        self, expr: "ClickHouseUnfreezePartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``ALTER TABLE ... UNFREEZE [PARTITION ID '<id>'] WITH NAME '<name>'``."""
+        ...
+
+    def format_clear_in_partition_statement(
+        self, expr: "ClickHouseClearInPartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``ALTER TABLE ... CLEAR COLUMN|INDEX|PROJECTION ... IN PARTITION``."""
+        ...
+
+    def format_optimize_partition_final_statement(
+        self, expr: "ClickHouseOptimizePartitionStatement"
+    ) -> Tuple[str, tuple]:
+        """Format ``OPTIMIZE TABLE ... [PARTITION ID '<id>'] [FINAL]``."""
         ...

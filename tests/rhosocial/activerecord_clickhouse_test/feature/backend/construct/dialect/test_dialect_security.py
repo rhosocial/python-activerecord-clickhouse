@@ -18,7 +18,7 @@ from rhosocial.activerecord.backend.expression.statements import (
 from rhosocial.activerecord.backend.expression import ColumnCommentClause, TableCommentClause
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.types import VarCharType
-from rhosocial.activerecord.backend.impl.clickhouse.expression.json_table import (
+from rhosocial.activerecord.backend.impl.clickhouse.expression.sources.json_table import (
     ClickHouseJSONTableExpression,
     JSONTableColumn,
 )
@@ -72,26 +72,26 @@ def test_clickhousea_type_position_refuses_a_payload(dialect):
     position is guarded by the grammar, which is the framework's rule for
     what a name may be, and the server decides whether the type exists.
     """
-    from rhosocial.activerecord.backend.expression import Literal
+    from rhosocial.activerecord.backend.expression import Parameter
     from rhosocial.activerecord.backend.expression.statements import (
         AlterColumnAction,
     )
-    from rhosocial.activerecord.backend.expression.type_name import (
+    from rhosocial.activerecord.backend.expression.bases.type_name import (
         InvalidTypeNameError,
     )
-    from rhosocial.activerecord.backend.expression.xml import (
+    from rhosocial.activerecord.backend.expression.functions.xml import (
         XMLSerializeExpression,
     )
 
     # A name is a name: the position takes it.
-    XMLSerializeExpression(dialect, Literal(dialect, "x"), "TEXT")
+    XMLSerializeExpression(dialect, Parameter(dialect, "x"), "TEXT")
     AlterColumnAction(dialect, "c", "SET DATA TYPE", new_value="TEXT")
 
     # A value that is not a name is refused, and refused before the
     # statement is ever rendered.
     with pytest.raises(InvalidTypeNameError):
         XMLSerializeExpression(
-            dialect, Literal(dialect, "x"), "TEXT; DROP TABLE users--"
+            dialect, Parameter(dialect, "x"), "TEXT; DROP TABLE users--"
         )
     with pytest.raises(InvalidTypeNameError):
         AlterColumnAction(
@@ -173,7 +173,8 @@ def test_clickhouse_format_cast_expression_valid(dialect):
     generic format_data_type_* names, so a target it does not model is a target
     it cannot render. That is the capability difference, not a gap in the test.
     """
-    from rhosocial.activerecord.backend.expression.core import CastExpression, Column
+    from rhosocial.activerecord.backend.expression.functions.cast_expression import CastExpression
+    from rhosocial.activerecord.backend.expression.column_types.column import Column
     from rhosocial.activerecord.backend.impl.clickhouse.types import ClickHouseInt64Type
 
     expr = CastExpression(dialect, Column(dialect, "column"), ClickHouseInt64Type(dialect))
@@ -182,17 +183,20 @@ def test_clickhouse_format_cast_expression_valid(dialect):
 
 
 def test_clickhouse_format_cast_expression_rejects_injection(dialect):
-    """A string in the type position is refused at construction.
+    """A string in the type position is refused at render time.
 
     The type position cannot be bound as a parameter, so whatever lands there is
     rendered into the statement text. That is why a string is not accepted at
     all rather than being escaped: there is nothing to escape it into, since it
-    is code and not data."""
-    from rhosocial.activerecord.backend.expression.core import CastExpression, Column
+    is code and not data. The node itself still collects — the refusal belongs
+    to the formatter.
+    """
+    from rhosocial.activerecord.backend.expression.functions.cast_expression import CastExpression
+    from rhosocial.activerecord.backend.expression.column_types.column import Column
 
+    expr = CastExpression(dialect, Column(dialect, "column"), "INTEGER; DROP TABLE users--")
     with pytest.raises(TypeError, match="takes a DataType instance"):
-        CastExpression(dialect, Column(dialect, "column"),
-                       "INTEGER; DROP TABLE users--")
+        expr.to_sql()
 
 
 class TestEscapeSqlStringBackslash:
@@ -404,11 +408,11 @@ class TestJSONTableJsonDocSecurity:
         mode, but JSON_TABLE itself is unsupported so formatting always fails fast.
         """
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
-        from rhosocial.activerecord.backend.expression.core import Literal
+        from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
 
         expr = ClickHouseJSONTableExpression(
             dialect=dialect,
-            json_doc=Literal(dialect, "JSON_COLUMN"),
+            json_doc=Parameter(dialect, "JSON_COLUMN"),
             path="$.key",
             columns=[
                 JSONTableColumn(

@@ -2,11 +2,13 @@
 from typing import Any, List, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.core import Column
+    from rhosocial.activerecord.backend.expression.column_types import Column
 
 
 class ClickHouseDQLMixin:
     """ClickHouse DQL (Data Query Language) formatting."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_fetch_with_ties(self) -> bool:
         """ClickHouse does not support FETCH ... WITH TIES."""
@@ -25,7 +27,10 @@ class ClickHouseDQLMixin:
         cross-database query support.
         """
         if expr.table:
-            col_sql = f"{self.format_identifier(expr.table, expr.table_need_quote)}.{self.format_identifier(expr.name, expr.name_need_quote)}"
+            col_sql = (
+                f"{self.format_identifier(expr.table, expr.table_need_quote)}."
+                f"{self.format_identifier(expr.name, expr.name_need_quote)}"
+            )
         else:
             col_sql = self.format_identifier(expr.name, expr.name_need_quote)
 
@@ -34,7 +39,7 @@ class ClickHouseDQLMixin:
 
         return col_sql, ()
 
-    def format_limit_offset(
+    def build_limit_offset(
         self, limit: Optional[int] = None, offset: Optional[int] = None
     ) -> Tuple[Optional[str], List[Any]]:
         """

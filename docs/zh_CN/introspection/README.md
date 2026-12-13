@@ -14,7 +14,7 @@ CLI 的类型表也由同一份映射派生，所以它提供的二十一个类�
 | `views` | `supports_view_introspection()` | `True` | `system.tables`（视图引擎） | 视图，可选 |
 | `columns` | `supports_column_introspection()` | `True` | `system.columns` | 表，必填 |
 | `indexes` | `supports_index_introspection()` | `True` | `system.data_skipping_indices` | 表，必填 |
-| `partitions` | `supports_partition_introspection()` | `True` | `system.parts`，仅 active part | 表，必填 |
+| `partitions` | `supports_partition_metadata_introspection()` | `True` | `system.tables` 取键，`system.parts` 取边界 | 表，必填 |
 | `table-engine` | `supports_table_engine_introspection()` | `True` | `system.tables` | 表，必填 |
 | `database` | `supports_database_info()` | `True` | `system.databases` | 拒绝 |
 | `functions` | `supports_function_introspection()` | `True` | `system.functions` | 名称，可选 |
@@ -32,17 +32,35 @@ CLI 的类型表也由同一份映射派生，所以它提供的二十一个类�
 | `value-samples` | `supports_column_value_sample()` | `True` | 行本身 | 表，必填 |
 | `join-coverage` | `supports_join_coverage()` | `True` | 行本身，两张表 | 左表，必填 |
 
-`partitions` 与 `table-engine` 是本后端自己的家族，不是核心的：它们各自挂在本后端 mixin 里声明的开关上，也各有自己的结果类型。核心的 `supports_partition_info()` 按继承保持 `False`，因为这里没有可供 `True` 承诺的核心分区方法；CLI 读的是本后端自己的开关，不是核心的。
+`table-engine` 是本后端自己的家族：它挂在本后端 mixin 里声明的开关上，也有自己的结果类型。`partitions` 挂核心的分区元数据开关 `supports_partition_metadata_introspection()`——本后端回答 `True`，因为它读 `system.parts`——渲染的是 `introspector.get_partition_state` 返回的**中立** `PartitionState`：`scheme` 来自引擎的 `partition_key`，`bounds` 是按 `partition_id` 分组的 active part。分区问题由对象状态 API 回答，而不是旧的 catalogue 家族；后者已随单数的自省协议一起由核心移除。
 
 六个服务端级 catalogue 家族同样是后端本地的。每一个都有自己的开关和结果类型，因为它们都不是带列和引擎的表。`functions` 读 `system.functions`，把内置函数和用户定义函数放在同一份清单里，用 `origin` 区分；名称是收窄条件而不是单行键，因为一个名称也可能对应一行别名。`dictionaries` 读 `system.dictionaries`，把带点的 `key.names` / `attribute.names` 列保留为具名列表字段，并原样报告配置文件中字典的 `database=''`。`clusters` 读 `system.clusters`，每个分片/副本成员一条记录而不是每个集群一条，因此从 1 开始的成员编号得以保留。`quotas`、`users` 与 `roles` 读各自的 `system.*` 表；users 家族报告认证**类型**，并且有意不投影 `auth_params`，因此凭据参数不会进入自省答案。读取这些访问控制表仍然取决于当前账号的权限：被拒绝时是查询错误，不是空清单。
 
-有两个对象家族保持不在词汇表里，而不是提供后返回空。`constraints` 与 `tablespaces` 在 ClickHouse 背后没有 `system.*` 目录——ClickHouse 的约束支持是 DDL 中声明的 CHECK 子句，没有目录表；它的存储是磁盘/part 加存储策略，而不是 SQL 表空间（这两者已由 `status` 自省器读取）。提供任一家庭都会凭空造出一个引擎并未暴露的数据源，因此这里记录其缺席，CLI 不接受该词。
+有两个对象家族保持不在 CLI 词汇表里，而不是提供后返回空。`constraints` 可通过对象状态 API 读取（`list_constraint_states`，在具备该目录的版本上读 `system.constraints`），但没有 CLI 类型；`tablespaces` 在 ClickHouse 背后根本没有 `system.*` 目录——它的存储是磁盘/part 加存储策略，而不是 SQL 表空间（这些已由 `status` 自省器读取）。本轮不新增 CLI 家族，因此这里记录其缺席，CLI 不接受该词。
 
 没有对应 CLI 类型的探针也在说话。`supports_foreign_key_introspection()` 与 `supports_trigger_introspection()` 回答 `False`，因为本引擎既不声明也不强制外键，且根本没有触发器——它们的类型**不在** CLI 词汇表里，而不是"提供后再拒绝"：回答 `False` 的开关说的是"这台服务器无法回答"，词汇表里缺席的词说的是"本后端从不问"。同一条区分也让 `show.*` 不进入 `introspect`：`SHOW` 与 `system.*` 并不等价，而这里每个类型都读 `system.*`。`supports_table_storage_introspection()` 回答 `True`，这正是表行携带 `size_bytes` 的原因，它读自 `system.tables.total_bytes`；`data_size_bytes` 与 `index_size_bytes` 保持 `None`，因为 ClickHouse 的数据以磁盘上的 part 形式存放，跳数索引是引擎自己维护的稀疏结构、不是数据的第二份副本——这个拆分是本引擎不保留的事实，不是缺口。`supports_extensions()` 保持 `False`：本后端没有声明任何附加组件目录。
 
+### 中立对象状态方法
+
+管理器还回答核心的对象状态 API，其形态是核心 dataclass，而不是后端 catalogue 记录：
+
+| 方法 | 答案 | 读取 |
+|------|------|------|
+| `get_table_state` | 表种类、存储选项、注释与分区方案 | `system.tables` |
+| `get_partition_state` | `PartitionState`；`scheme=None` 表示未分区 | `system.tables` 取键，`system.parts` 取边界 |
+| `list_index_states` | 跳数索引的方法、表达式与大小 | `system.data_skipping_indices` |
+| `list_constraint_states` | `CHECK` / `ASSUME` 约束（26.7 及以后；更早的版本拒绝并点名目录） | `system.constraints` |
+| `list_schemas` | 服务端暴露的数据库名 | `system.databases` |
+| `list_derived_objects` | 某张表的 projection 与物化视图 | `system.projections`、`system.tables` |
+| `item_exists` | 数据库/表/函数是否存在；ClickHouse 没有的对象类回答 `False` | `system.databases` / `system.tables` / `system.functions` |
+
+目录并不在每条发布线都相同。`system.data_skipping_indices` 的 `creation` 从 26.3 起才读取（25.8 拒绝该列），`system.tables.target_table` 与 `system.constraints` 到 26.7 才出现。对于没有 `system.constraints` 的版本线，`list_constraint_states` 抛出 `IntrospectionNotSupportedError` 并点出该目录，而不是回答空清单："这个目录无法回答"与"这张表没有声明约束"是两件不同的事。实测的目录表面记录在 `impl/clickhouse/catalogue.py`，离线测试会针对每条已记录的版本线渲染所有语句，拒绝命名该版本线并不存在的列。
+
+分区方案来自**声明**而不是 parts：已写入的 MergeTree 表在 `system.parts` 里总至少有一行，包括没有 `PARTITION BY` 的表那一个 `'all'` 分区，因此 parts 非空证明不了任何事；`partition_key = ''` 才是 `scheme` 为 `None` 的依据。请求统计时每个边界携带 active part 的行数与字节和；不请求时这些计数根本不会被查询。`list_sequence_states` 不重写，任何触发器状态回答也不重写：ClickHouse 既没有序列也没有触发器，核心的拒绝会点出方法名，而不是回答空清单。
+
 ### 回答 False 的五个
 
-`unused-indexes` 没有东西可读。ClickHouse 不保留按索引计数的访问计数器：它仅有的索引行是主键与跳数索引，两者都没有"是否被用过"的埋点，因此没有哪种视图的行可以被称作未使用。回答 `True` 就会要求一个这里并不存在的查询格式化器。
+`unused-indexes` 没有东西可读。ClickHouse 不保留按索引计数的访问计数器：它仅有的索引行是主键与跳数索引，两者都没有"是否被用过"的埋点，因此没有哪种视图的行可以被称作未使用。回答 `True` 就会要求一个这里并不存在的查询格式化函数。
 
 `table-stats` 要的是按表的读写计数器，ClickHouse 一个也不留。`system.parts` 描述数据如何存放——part 大小、行数、分区边界——而不是表被读了多少次，也没有 `performance_schema` 之类的东西来补上这一差额。
 
@@ -52,7 +70,7 @@ CLI 的类型表也由同一份映射派生，所以它提供的二十一个类�
 
 `dependencies` 需要一个记录"谁依赖谁"的目录。ClickHouse 不声明外键，本后端也不从它读取依赖图，因此没有边可返回，一个名字也无法收窄一张不存在的图。
 
-DDL 获取完全不进入 CLI。本后端没有读取 `SHOW CREATE` 语句的实现，因此 `get_ddl_statement()` 没有东西可交回；与其提供一个能力永远为 `False` 的类型，CLI 干脆不把 `ddl` 放进词汇表。dialect 的 `supports_ddl_extraction()` 与 `supports_ddl_extraction_native()` 都保持 `False`，格式化器仍留在原处，供将来的读取实现使用。
+DDL 获取完全不进入 CLI。本后端没有读取 `SHOW CREATE` 语句的实现，因此 `get_ddl_statement()` 没有东西可交回；与其提供一个能力永远为 `False` 的类型，CLI 干脆不把 `ddl` 放进词汇表。dialect 的 `supports_ddl_extraction()` 与 `supports_ddl_extraction_native()` 都保持 `False`，格式化函数仍留在原处，供将来的读取实现使用。
 
 ## 数据家族是聚合
 
@@ -66,7 +84,7 @@ DDL 获取完全不进入 CLI。本后端没有读取 `SHOW CREATE` 语句的实
 
 某一列的类型若被这些聚合拒绝，整条语句失败，而不是丢掉那一列的 arm：`Array`、`Map`、`Tuple` 在 ClickHouse 里既没有 `MIN`/`MAX` 也没有 `COUNT(DISTINCT)`。静默缺失的一列，会变成一份声称表比实际列数更少的画像。
 
-画像的空值计数是 `SUM` 套一个 `CASE`，不是 `countIf`，并且与 `COUNT(*)` 共用一次扫描，因为二者是同一个分数的两半。`SUM` 是共享渲染器能正确拼出的写法；`SUM` 还让空表回答 `0`，解析器因行数为零把它读成"没有分数"——而不是"这一列没有 NULL"。另外两个数据家族各有自己的代价。`value-samples` 是对该列的一次 `GROUP BY` 加一次分组排序：`ORDER BY COUNT(*) DESC` 让答案成为"最频繁的取值"而不是"最前面的取值"，并列时按取值排序使同一查询两次运行结果一致，limit 是绑定参数。ClickHouse 把 NULL 归成一个真实的行，所以含 NULL 的列在清单里有一行 NULL——通常还是最频繁的那一行——它是值域的一个成员，不是格式化器要过滤掉的值；`frequency` 保持 `None`，因为引擎报告的是计数，而分母是画像携带的行数。`join-coverage` 在两侧都数去重后的非 NULL 值，分母用 `NULLIF` 守护，使没有可匹配值的列回答 `None` 而不是 `0.0`："什么都没匹配上"与"根本没有东西可匹配"得以区分。这里没有 `* 1.0`，因为 ClickHouse 对两个整数做 `/` 已经给出浮点份额。类型不做归一：值按自身类型比较，因此不相关的类型永不相等，分数对那次连接是一个真实的零，而不是对引擎并未执行的转换的度量。
+画像的空值计数是 `SUM` 套一个 `CASE`，不是 `countIf`，并且与 `COUNT(*)` 共用一次扫描，因为二者是同一个分数的两半。`SUM` 是共享渲染器能正确拼出的写法；`SUM` 还让空表回答 `0`，解析器因行数为零把它读成"没有分数"——而不是"这一列没有 NULL"。另外两个数据家族各有自己的代价。`value-samples` 是对该列的一次 `GROUP BY` 加一次分组排序：`ORDER BY COUNT(*) DESC` 让答案成为"最频繁的取值"而不是"最前面的取值"，并列时按取值排序使同一查询两次运行结果一致，limit 是绑定参数。ClickHouse 把 NULL 归成一个真实的行，所以含 NULL 的列在清单里有一行 NULL——通常还是最频繁的那一行——它是值域的一个成员，不是格式化函数要过滤掉的值；`frequency` 保持 `None`，因为引擎报告的是计数，而分母是画像携带的行数。`join-coverage` 在两侧都数去重后的非 NULL 值，分母用 `NULLIF` 守护，使没有可匹配值的列回答 `None` 而不是 `0.0`："什么都没匹配上"与"根本没有东西可匹配"得以区分。这里没有 `* 1.0`，因为 ClickHouse 对两个整数做 `/` 已经给出浮点份额。类型不做归一：值按自身类型比较，因此不相关的类型永不相等，分数对那次连接是一个真实的零，而不是对引擎并未执行的转换的度量。
 
 ### 运行时类型
 
@@ -110,7 +128,7 @@ ClickHouse 通过 `FunctionFactory` 与 `AggregateFunctionFactory` 解析函数�
 sql = self._engine_function("groupUniqArray", self._engine_function("toTypeName", column))
 ```
 
-`_engine_function()` 把可选的操作符文本作为 `RawSQL` 节点交给 SQL，而不是 `FunctionCall`，正是为了让任何配套代码路径都不能再对它套一次大小写规则。操作数仍是它们自己的节点：列由 dialect 的标识符渲染器加引号并限定 catalog，字面量在 `Literal` 说的位置绑定。只有名字是原样的，绝不是整个调用。同一个 helper 也承载 `currentUser` 与 `version`——这两个状态读取的大小写不归共享渲染器决定，而后者正是后端版本检测所依赖的读取。
+`_engine_function()` 产出的是类型化的引擎函数节点（`ClickHouseEngineFunctionExpression`，一个形如 `FunctionCall` 的节点）；函数名大小写由 ClickHouse dialect 的 formatter 决定，因此任何配套代码路径都不会再对它套一次大小写规则。操作数仍是各自的类型化节点：列由 dialect 的标识符渲染器加引号并限定 catalog，字面量在 `Parameter` 说的位置绑定。只有名字保持原样，绝不是把整个调用作为文本交给 SQL。同一个 helper 也承载 `currentUser` 与 `version`——这两个状态读取的大小写不归共享渲染器决定，而后者正是后端版本检测所依赖的读取。
 
 一个陷阱藏在另一个后面：引擎只回答查询里第一个无法解析的名字，所以修好 `MINORNULL` 之后才暴露出下一个。画像最初的形式请求 `groupUniqArray(typeof(col))`，而 `typeof` **根本不是 ClickHouse 函数**——它从未发布。对照 ClickHouse 发布的函数目录（常规函数、全部 195 个聚合函数、表函数与窗口函数）逐页核对，字符串 `typeof` 一次都没出现，大小写不敏感地算也没有；存在的是 `toTypeName`，一台真实服务器验证了这一点。现在渲染出的 arm 是
 
@@ -145,6 +163,6 @@ python -m rhosocial.activerecord.backend.impl.clickhouse introspect value-sample
 
 ## 版本与可用性下限
 
-这些家族没有确立版本下限。二十一个类型挂在按当前连接适配后的 dialect 求值的能力开关上，而不是这里写死的版本号；六个 catalogue 家族与三个数据家族只需要普通的聚合与 `system.*` 关系，本后端声明的每个版本——25.8、26.3 与 26.7——都提供它们。回答 `False` 的探针仍是完整的答案：它说的是这里无法提问，这与"数据库没有任何东西可报告"是不同的陈述。
+这些家族没有确立版本下限。二十一个类型挂在按当前连接适配后的 dialect 求值的支持开关上，而不是这里写死的版本号；六个 catalogue 家族与三个数据家族只需要普通的聚合与 `system.*` 关系，本后端声明的每个版本——25.8、26.3 与 26.7——都提供它们。回答 `False` 的探针仍是完整的答案：它说的是这里无法提问，这与"数据库没有任何东西可报告"是不同的陈述。
 
 其余子命令见 [CLI 用法](../cli/README.md)；本后端选择拒绝而非模拟的边界见 [不支持的功能](../capabilities/unsupported.md)。

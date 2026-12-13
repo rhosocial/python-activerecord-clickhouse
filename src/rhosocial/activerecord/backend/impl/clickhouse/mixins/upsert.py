@@ -3,6 +3,8 @@
 
 class ClickHouseUpsertMixin:
     """ClickHouse upsert support check."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def get_upsert_syntax_type(self) -> str:
         """ClickHouse has no upsert syntax."""

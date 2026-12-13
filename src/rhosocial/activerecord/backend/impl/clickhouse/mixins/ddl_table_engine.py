@@ -16,14 +16,27 @@ so they are provided as backend-local support mixins:
 
 from __future__ import annotations
 
-from typing import Any, List, Tuple
+from typing import TYPE_CHECKING, Any, List, Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts import (
+        ClickHouseCreateTableOptions,
+    )
+    from rhosocial.activerecord.backend.impl.clickhouse.expression.query_parts import (
+        ClickHouseEngineSpec,
+        ClickHouseSetting,
+        ClickHouseTTLExpression,
+        ClickHouseTableStorageOption,
+    )
+
 
 class ClickHouseTableEngineSupport:
     """Protocol-level capability flags for ClickHouse table engine features."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_table_engine(self) -> bool:
         """ClickHouse supports the ENGINE table clause."""
@@ -70,7 +83,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
     orders them by :attr:`ClickHouseStorageOptionKind.rank` and joins them.
     """
 
-    def format_clickhouse_engine_spec(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_engine_spec(self, expr: "ClickHouseEngineSpec") -> Tuple[str, tuple]:
         """Render an engine name and its parameters.
 
         ``ENGINE = MergeTree`` has no parameters; ``ReplacingMergeTree(version)``
@@ -86,7 +99,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
             params.extend(parameter_params)
         return f"{expr.engine}({', '.join(rendered)})", tuple(params)
 
-    def format_clickhouse_setting(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_setting(self, expr: "ClickHouseSetting") -> Tuple[str, tuple]:
         """Render one ``name = value`` pair of a ``SETTINGS`` clause.
 
         A scalar goes through :meth:`format_literal`, so the caller's text is
@@ -98,14 +111,34 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
             return f"{expr.name} = {value_sql}", params
         return f"{expr.name} = {self.format_literal(value)}", ()
 
-    def format_clickhouse_table_storage_option(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_ttl_expression(
+        self, expr: "ClickHouseTTLExpression"
+    ) -> Tuple[str, tuple]:
+        """Render ``column + INTERVAL n UNIT [DELETE]`` with an inline count.
+
+        The interval count is written into the clause rather than bound: a
+        bind parameter there would change the DDL's meaning. Only a validated
+        non-negative integer reaches this formatter, so no caller text is
+        pasted into the statement.
+        """
+        if not self.supports_ttl_clause():
+            raise UnsupportedFeatureError(self.name, "TTL clause")
+        column_sql, column_params = expr.column.to_sql()
+        sql = f"{column_sql} + INTERVAL {expr.interval} {expr.unit}"
+        if expr.action:
+            sql = f"{sql} {expr.action}"
+        return sql, column_params
+
+    def format_clickhouse_table_storage_option(
+        self, expr: "ClickHouseTableStorageOption"
+    ) -> Tuple[str, tuple]:
         """Render one ClickHouse table storage clause.
 
         The clause's spelling is decided here, not by the caller: the caller
         chooses the option and supplies a typed payload, the renderer owns
         the keyword.
         """
-        from ..expression.storage_option import (
+        from ..expression.query_parts.storage_option import (
             ClickHouseStorageOptionKind,
             ClickHouseTableStorageOption,
         )
@@ -138,7 +171,9 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         body = rendered[0] if len(rendered) == 1 else f"({', '.join(rendered)})"
         return f"{option.keyword} {body}", tuple(params)
 
-    def format_clickhouse_create_table_options(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_create_table_options(
+        self, expr: "ClickHouseCreateTableOptions"
+    ) -> Tuple[str, tuple]:
         """Render the ClickHouse ``CREATE`` header qualifier.
 
         ClickHouse places ``OR REPLACE`` between ``CREATE`` and ``TABLE``, the
@@ -161,11 +196,13 @@ class ClickHouseQueryClauseMixin(ClickHouseTableEngineSupport):
     SELECT queries.
     """
 
-    def format_final_modifier(self) -> Tuple[str, tuple]:
+    def _refuse_final_modifier(self) -> Tuple[str, tuple]:
         """Return the FINAL modifier."""
         return "FINAL", ()
 
-    def format_array_join_clause(self, array_exprs: List[str], is_left: bool = False) -> Tuple[str, tuple]:
+    def build_array_join_clause(
+        self, array_exprs: List[str], is_left: bool = False
+    ) -> Tuple[str, tuple]:
         """Format an ARRAY JOIN clause.
 
         Args:

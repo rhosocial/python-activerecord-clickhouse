@@ -28,6 +28,9 @@ from rhosocial.activerecord.backend.introspection.status import (
 )
 
 from rhosocial.activerecord.backend.impl.clickhouse.cli import status as mod
+from support.rich_env import no_rich
+
+pytestmark = no_rich
 
 
 def _make_parser():

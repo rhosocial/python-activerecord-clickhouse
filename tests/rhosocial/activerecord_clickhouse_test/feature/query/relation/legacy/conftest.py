@@ -57,11 +57,8 @@ PLACEHOLDER_TEXT = "-"
 
 
 def _require_data_type(dialect, concept):
-    probe = getattr(dialect, "supports_data_types", None)
-    if not callable(probe):
-        return
-    supported = probe() or {}
-    if concept not in supported:
+    """A ``format_data_type_<name>`` is this dialect's declaration of support."""
+    if not hasattr(dialect, f"format_data_type_{concept}"):
         import pytest as _pytest
 
         _pytest.skip(f"dialect does not support data type {concept!r}")

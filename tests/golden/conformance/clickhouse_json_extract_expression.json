@@ -1,0 +1,1 @@
+{"kind":"clickhouse_json_extract_expression","params":{"json_column":"x","path":"x","paths":[],"alias":null}}

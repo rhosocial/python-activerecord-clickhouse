@@ -41,6 +41,17 @@ Each example is self-contained and can be run directly:
 python -m rhosocial.activerecord.backend.impl.clickhouse.examples.query.basic
 ```
 
+## Live regression walkthroughs
+
+- `partition_maintenance_regression.py` -- connects to a scratch database, asks
+  every partition suggestion, and prints the CREATE/DROP TABLE plans (step
+  roles and SQL, failure policy, advisories, generated-key prelude, sequence
+  dispositions). Dry run by default; `--apply` executes the valued chains and
+  drops its scratch tables.
+- `partition_cli_regression.ps1` -- the CLI counterpart: prints each
+  `partition` command before its output and checks every exit code against the
+  expected one. Pass `-Apply` to run the DDL-bearing commands.
+
 ## Section Structure
 
 Each example follows a consistent structure:

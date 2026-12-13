@@ -7,6 +7,8 @@ if TYPE_CHECKING:
 
 class ClickHouseDateTimeMixin:
     """ClickHouse date/time function formatting."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def format_date_trunc_expression(self, expr: "Any") -> Tuple[str, tuple]:
         """Format date_trunc using ClickHouse's date_trunc function."""

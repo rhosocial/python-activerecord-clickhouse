@@ -1,6 +1,7 @@
 # tests/rhosocial/activerecord_clickhouse_test/feature/backend/construct/clickhouse/id_generation/test_id_generator.py
 import multiprocessing
 import os
+import subprocess
 import sys
 
 import pytest
@@ -13,6 +14,7 @@ from rhosocial.activerecord.backend.impl.clickhouse.id_generator import (
     _process_is_gone,
     _slot_lock_dir,
     _slot_owner,
+    generate_id,
     generate_id_sequence,
 )
 
@@ -304,3 +306,40 @@ def test_generate_id_sequence_returns_distinct_ids():
 
     assert len(ids) == 10
     assert len(set(ids)) == 10
+
+
+# ── lazy module-level generator ──────────────────────────────────────────────
+
+
+def test_importing_the_backend_claims_no_slot():
+    """A read-only caller (``info``) must not touch the slot directory."""
+    code = (
+        "from rhosocial.activerecord.backend.impl.clickhouse import id_generator as g;"
+        " print(g._generator_holder.instance is None)"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "True"
+
+
+def test_module_generator_is_claimed_on_first_use(monkeypatch):
+    monkeypatch.setattr(id_generator_module._generator_holder, "instance", None)
+    claimed = []
+
+    def fake_claim(capacity, start):
+        claimed.append((capacity, start))
+        return 5
+
+    monkeypatch.setattr(id_generator_module, "_claim_machine_id", fake_claim)
+
+    assert claimed == []
+    assert generate_id() > 0
+    assert generate_id() > 0
+    assert len(claimed) == 1

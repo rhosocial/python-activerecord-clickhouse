@@ -12,7 +12,7 @@ does:
 * ``COUNT(DISTINCT *)`` -- the distinct combinations of every column's value
   rather than the rows. Only ClickHouse accepts it of the eleven backends
   measured (:file:`wildcard-survey.md`, row B8), so it is the backend's own
-  node (:class:`~...expression.wildcard.ClickHouseRowCountDistinctWildcard`)
+  node (:class:`~...expression.value_types.wildcard.ClickHouseRowCountDistinctWildcard`)
   and this override is what spells it.
 
 The select-list position is core's verbatim -- ClickHouse writes ``*`` and
@@ -34,7 +34,13 @@ column's value, exactly the different count this node exists to spell. The
 rendering contract is verified by test.
 """
 
-from typing import Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Tuple
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.impl.clickhouse.expression.value_types import (
+        ClickHouseRowCountDistinctWildcard,
+    )
+
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.expression.bases import BaseExpression
@@ -50,9 +56,11 @@ class ClickHouseWildcardMixin:
     ``super()`` answers it -- which keeps core's plain ``COUNT(*)`` path
     byte-identical.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def format_row_count_wildcard(
-        self, expr: "BaseExpression"
+        self, expr: "ClickHouseRowCountDistinctWildcard"
     ) -> Tuple[str, tuple]:
         """Render ``COUNT``'s argument: the bare ``*``, or ``DISTINCT *``.
 
@@ -66,7 +74,7 @@ class ClickHouseWildcardMixin:
         Returns:
             A ``(sql, params)`` tuple; ``params`` is empty.
         """
-        from rhosocial.activerecord.backend.impl.clickhouse.expression.wildcard import (
+        from rhosocial.activerecord.backend.impl.clickhouse.expression.value_types import (
             ClickHouseRowCountDistinctWildcard,
         )
 
@@ -94,7 +102,7 @@ class ClickHouseWildcardMixin:
         Returns:
             A ``(sql, params)`` tuple; ``params`` is empty.
         """
-        from rhosocial.activerecord.backend.impl.clickhouse.expression.wildcard import (
+        from rhosocial.activerecord.backend.impl.clickhouse.expression.value_types import (
             ClickHouseRowCountDistinctWildcard,
         )
 

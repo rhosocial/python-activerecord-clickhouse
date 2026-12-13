@@ -6,211 +6,225 @@ This dialect implements protocols for features that ClickHouse actually supports
 based on the ClickHouse version provided at initialization.
 """
 
-from typing import Optional, Tuple, TYPE_CHECKING
+from typing import List, Optional, Tuple
 
 from rhosocial.activerecord.backend.dialect.base import SQLDialectBase
-from rhosocial.activerecord.backend.dialect.protocols import (
-    CollationSupport,
-    CTESupport,
-    FilterClauseSupport,
-    WindowFunctionSupport,
-    ReturningSupport,
-    AdvancedGroupingSupport,
-    ArraySupport,
-    ExplainSupport,
-    GraphSupport,
-    MergeSupport,
-    OrderedSetAggregationSupport,
-    QualifyClauseSupport,
-    TemporalTableSupport,
-    UpsertSupport,
-    LateralJoinSupport,
-    WildcardSupport,
-    JoinSupport,
-    # Named objects: naming one, not creating or dropping it.
-    ViewObjectSupport,
-    MaterializedViewObjectSupport,
-    TableObjectSupport,
-    IndexObjectSupport,
-    SequenceObjectSupport,
-    TriggerObjectSupport,
-    RoutineObjectSupport,
-    TypeObjectSupport,
-    SynonymObjectSupport,
-    ForeignTableObjectSupport,
-    NamespaceSupport,
-    # DDL statement protocols
-    CreateTypeSupport,
-    AlterTypeSupport,
-    DropTypeSupport,
-    CreateDomainSupport,
-    AlterDomainSupport,
-    DropDomainSupport,
-    AutoIncrementColumnSupport,
-    IdentityColumnSupport,
-    ConstraintSupport,
-    IntrospectionSupport,
-    TruncateSupport,
-    TransactionControlSupport,
-    SQLFunctionSupport,
-    DataTypeSupport,
-)
+
+# The object tree: each *NameMixin renders one object kind and inherits
+# NamespaceMixin for the namespace levels, so they precede it.
+# ColumnAttributeSupport gained two members that no longer come from
+# DDLColumnMixin. Compose core's standalone mixin so ClickHouseDialect still
+# satisfies the protocol structurally; it precedes DDLColumnMixin's
+# format_column_attributes() caller in the MRO.
+# ``LPAD``/``RPAD``/``REPEAT`` are nodes with default formatters, and ClickHouse
+# spells all three natively -- the aliases ``lpad``/``rpad`` of
+# ``leftPad``/``rightPad`` (21.8+) and ``repeat`` (20.1+) -- so the shared
+# defaults are the answer for those three and no override is needed.
+# ``TRIM`` is the one that differs; see ClickHouseTrimMixin.
 from rhosocial.activerecord.backend.dialect.mixins import (
-    # The object tree: each *NameMixin renders one object kind and inherits
-    # NamespaceMixin for the namespace levels, so they precede it.
-    RelationSourceMixin,
-    NamespaceMixin,
-    TableNameMixin,
-    ViewNameMixin,
-    MaterializedViewNameMixin,
-    ForeignTableNameMixin,
-    IndexNameMixin,
-    SequenceNameMixin,
-    TriggerNameMixin,
-    FunctionNameMixin,
-    ProcedureNameMixin,
-    TypeNameMixin,
-    DomainNameMixin,
-    SynonymNameMixin,
-    SchemaNameMixin,
-    DatabaseNameMixin,
-    PropertyGraphNameMixin,
-    CollationMixin,
-    CTEMixin,
-
-    WindowFunctionMixin,
-    JSONMixin,
-
     ArrayMixin,
-    ExplainMixin,
-    GraphMixin,
-
-    MergeMixin,
-
-    TemporalTableMixin,
-    UpsertMixin,
-    LateralJoinMixin,
-    JoinMixin,
-    ViewMixin,
-    IndexMixin,
-    AutoIncrementMixin,
-    IdentityColumnMixin,
-    TableMixin,
+    AutoIncrementColumnMixin,
+    CollationMixin,
+    ColumnAttributeMixin,
     ConstraintMixin,
-    TriggerMixin,
-    TruncateMixin,
+    CTEMixin,
+    DatabaseNameMixin,
+    DateTimeMixin,
+    DDLColumnMixin,
+    DMLMixin,
+    DomainMixin,
+    DQLMixin,
+    ExplainMixin,
+    ExpressionMixin,
+    ForeignTableObjectMixin,
+    GraphMixin,
+    IdentityColumnMixin,
+    IndexMixin,
+    IndexObjectMixin,
     IntrospectionMixin,
+    JoinMixin,
+    JSONMixin,
+    LateralJoinMixin,
+    LpadMixin,
+    MaterializedViewObjectMixin,
+    MergeMixin,
+    NamespaceMixin,
     PartitionMixin,
     PredicateMixin,
-    ExpressionMixin,
-    DateTimeMixin,
-    DQLMixin,
-    DMLMixin,
-    DDLColumnMixin,
-    UserDefinedTypeMixin,
-    DomainMixin,
-    TransactionControlMixin,
-    SetOperationMixin,
-    # ``LPAD``/``RPAD``/``REPEAT`` are nodes with default formatters, and
-    # ClickHouse spells all three natively -- the aliases ``lpad``/``rpad`` of
-    # ``leftPad``/``rightPad`` (21.8+) and ``repeat`` (20.1+) -- so the shared
-    # defaults are the answer for those three and no override is needed.
-    # ``TRIM`` is the one that differs; see ClickHouseTrimMixin.
-    LpadMixin,
+    PropertyGraphNameMixin,
+    RelationSourceMixin,
     RepeatMixin,
+    RoutineObjectMixin,
     RpadMixin,
+    SchemaNameMixin,
+    SequenceObjectMixin,
+    SetOperationMixin,
+    SynonymObjectMixin,
+    TableMixin,
+    TableObjectMixin,
+    TemporalTableMixin,
+    TransactionControlMixin,
+    TriggerMixin,
+    TriggerObjectMixin,
     TrimMixin,
-    # Column types: the generic half, which ClickHouseColumnTypeMixin below
-    # overrides.
-    ColumnTypeMixin,
+    TruncateMixin,
+    TypeObjectMixin,
+    UpsertMixin,
+    UserDefinedTypeMixin,
+    ViewMixin,
+    ViewObjectMixin,
+    WindowFunctionMixin,
 )
-from .protocols import (
-    ClickHouseTriggerSupport,
-    ClickHouseTableSupport,
-    ClickHouseJSONFunctionSupport,
-    ClickHouseSpatialSupport,
-    ClickHouseDMLOperationSupport,
-    ClickHouseFullTextSearchSupport,
-    ClickHouseLockingSupport,
-    ClickHouseModifyColumnSupport,
-    ClickHouseJsonDualityViewSupport,
-    ClickHouseOptimizerHintSupport,
-    ClickHousePartitionSupport,
-    ClickHouseRenameTableSupport,
-    ClickHouseTableStatementSupport,
-    ClickHouseMaintenanceSupport,
-    ClickHouseRoutineSupport,
-    ClickHouseLoadXMLSupport,
-    ClickHouseAdminCommandSupport,
-    ClickHouseTypeSupport,
+
+# New feature-specific ClickHouse mixins. ``ClickHouseMaterializedViewMixin``
+# overrides ``ClickHouseViewMixin`` and core's ``ViewMixin`` for MV DDL.
+# TRIM differs and is overridden by ClickHouseTrimMixin (above): the direction
+# is the function name, and the no-characters ANSI form the default renders is
+# a syntax error here.
+from .mixins import (
+    ClickHouseMaterializedViewMixin,  # MV DDL overrides ClickHouseViewMixin and ViewMixin
 )
 from .mixins import (
-    ClickHouseTransactionMixin,
+    ClickHouseAdminCommandMixin,
+    ClickHouseArrayMixin,
+    ClickHouseAutoIncrementColumnMixin,
+    ClickHouseCollationMixin,
+    ClickHouseColumnTypeMixin,
+    ClickHouseCommentMixin,
+    ClickHouseConstraintMixin,
+    ClickHouseCTEMixin,
+    ClickHouseDatabaseMixin,
+    ClickHouseDateTimeMixin,
+    ClickHouseDDLColumnMixin,
     ClickHouseDMLOperationMixin,
+    ClickHouseDQLMixin,
+    ClickHouseExplainMixin,
     ClickHouseFullTextSearchMixin,
-    ClickHouseTriggerMixin,
-    ClickHouseTableMixin,
-    ClickHouseJSONFunctionMixin,
-    ClickHouseSpatialMixin,
+    ClickHouseFunctionMixin,
+    ClickHouseGroupingMixin,
+    ClickHouseIndexMixin,
     ClickHouseIntrospectionMixin,
-    ClickHouseStatusQueryMixin,
-    ClickHouseLockingMixin,
-    ClickHouseModifyColumnMixin,
+    ClickHouseJoinMixin,
     ClickHouseJsonDualityViewMixin,
+    ClickHouseJSONFunctionMixin,
+    ClickHouseLiteralValueMixin,
+    ClickHouseLoadXMLLMixin,
+    ClickHouseLockingMixin,
+    ClickHouseMaintenanceMixin,
+    ClickHouseMicrosecondTimestampMixin,
+    ClickHouseModifyColumnMixin,
+    ClickHouseModifyConstraintMixin,
+    ClickHouseNamespaceMixin,
     ClickHouseOptimizerHintMixin,
     ClickHousePartitionMixin,
-    ClickHouseDataTypeSuggestionsMixin,
-    ClickHouseTypeSupportMixin,
-    ClickHouseRenameTableMixin,
-    ClickHouseTruncateMixin,
-    ClickHouseTableStatementMixin,
-    ClickHouseMaintenanceMixin,
-    ClickHouseRoutineMixin,
-    ClickHouseLoadXMLLMixin,
-    ClickHouseAdminCommandMixin,
-    ClickHouseTableEngineMixin,
+    ClickHousePartitionSelectionMixin,
+    ClickHouseQualifyClauseMixin,
     ClickHouseQueryClauseMixin,
-    # New feature-specific ClickHouse mixins
-    ClickHouseDateTimeMixin,
-    ClickHouseCollationMixin,
-    ClickHouseCTEMixin,
-    ClickHouseAutoIncrementMixin,
-    ClickHouseWindowMixin,
-    ClickHouseGroupingMixin,
-    ClickHouseArrayMixin,
-    ClickHouseExplainMixin,
-    ClickHouseTemporalMixin,
-    ClickHouseUpsertMixin,
-    ClickHouseJoinMixin,
-    ClickHouseSetOperationMixin,
-    ClickHouseDQLMixin,
-    ClickHouseWildcardMixin,
-    ClickHouseMaterializedViewMixin,  # MV DDL overrides ClickHouseViewMixin and ViewMixin
-    ClickHouseViewMixin,
-    ClickHouseNamespaceMixin,
-    ClickHouseDatabaseMixin,
-    ClickHouseIndexMixin,
+    ClickHouseRenameTableMixin,
+    ClickHouseReturningMixin,
+    ClickHouseRoutineMixin,
     ClickHouseSequenceMixin,
-    ClickHouseConstraintMixin,
-    ClickHouseDDLColumnMixin,
-    ClickHouseFunctionMixin,
-    ClickHouseColumnTypeMixin,
-    # TRIM differs and is overridden by ClickHouseTrimMixin (above) for the
-    # reason documented there: the direction is the function name, and the
-    # no-characters ANSI form the default renders is a syntax error here.
+    ClickHouseSetOperationMixin,
+    ClickHouseSpatialMixin,
+    ClickHouseStatusQueryMixin,
+    ClickHouseTableEngineMixin,
+    ClickHouseTableMixin,
+    ClickHouseTableStatementMixin,
+    ClickHouseTransactionMixin,
+    ClickHouseTriggerMixin,
     ClickHouseTrimMixin,
-    ClickHouseLiteralValueMixin,
+    ClickHouseTruncateMixin,
+    ClickHouseTypeSupportMixin,
+    ClickHouseUpsertMixin,
+    ClickHouseViewMixin,
+    ClickHouseWildcardMixin,
+    ClickHouseWindowMixin,
 )
 from .reserved_words import CLICKHOUSE_RESERVED_WORDS
 from .show.dialect import ClickHouseShowDialectMixin
+from .suggestion import (
+    ClickHouseBatchLimitsSuggestionMixin,
+    ClickHouseColumnReorderSuggestionMixin,
+    ClickHouseCreateTableLayoutSuggestionMixin,
+    ClickHouseCreateTableSuggestionMixin,
+    ClickHouseAlterTableSuggestionMixin,
+    ClickHouseDataTypeSuggestionsMixin,
+    ClickHouseDMLReturningSuggestionMixin,
+    ClickHouseDropTableSuggestionMixin,
+    ClickHouseGeneratedKeySuggestionMixin,
+    ClickHouseOLAPMaterializedViewSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHousePartitionAddSuggestionMixin,
+    ClickHousePartitionAttachSuggestionMixin,
+    ClickHousePartitionBuildSuggestionMixin,
+    ClickHousePartitionDetachSuggestionMixin,
+    ClickHousePartitionDropSuggestionMixin,
+    ClickHousePartitionMergeSuggestionMixin,
+    ClickHousePartitionMoveSuggestionMixin,
+    ClickHousePartitionRemovePartitioningSuggestionMixin,
+    ClickHousePartitionRetentionSuggestionMixin,
+    ClickHousePartitionSchemeChangeSuggestionMixin,
+    ClickHousePartitionSplitSuggestionMixin,
+    ClickHousePartitionTableDropSuggestionMixin,
+    ClickHouseStringConcatenationSuggestionMixin,
+    ClickHouseTableConstraintChangeSuggestionMixin,
+    ClickHouseTableIndexChangeSuggestionMixin,
+    ClickHouseTableReshapeSuggestionMixin,
+)
 
-if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
-        ModifyColumnAction as ModifyColumn,
-    )
+
+def _escape_backticks(identifier: str) -> str:
+    """Double each backtick in a single identifier atom, by character scan."""
+    escaped: List[str] = []
+    for char in identifier:
+        escaped.append("``" if char == "`" else char)
+    return "".join(escaped)
 
 
 class ClickHouseDialect(
+    # Backend suggestions first: no core mixin may shadow their answers. The
+    # eight partition-suggestion mixins are the sole owners of ClickHouse's
+    # ``suggest_partition_*`` "how" answers (one per lifecycle point, mirroring
+    # the firebird/sqlite suggestion package layout). The four change-point
+    # mixins answer the migration planner's column-reorder, constraint-change,
+    # index-change and partition-scheme-change points. The layout mixin reads
+    # the same capability switches the table mixin answers further down, the
+    # generated-key mixin reports that a snowflake id is carried by the plain
+    # integer column type (no server-side identity clause exists) and refuses a
+    # server-side preference outright, and the DML-returning mixin reports the
+    # injected id for a generated key and refuses a read-back for any other key,
+    # because the engine has neither RETURNING nor a transaction to make a
+    # follow-up stable. The batch-limits mixin states no static ceiling: the
+    # engine's bounds are runtime settings (query size and AST size), not a
+    # portable parameter count.
+    ClickHouseBatchLimitsSuggestionMixin,
+    ClickHouseColumnReorderSuggestionMixin,
+    ClickHouseTableConstraintChangeSuggestionMixin,
+    ClickHouseTableIndexChangeSuggestionMixin,
+    ClickHousePartitionSchemeChangeSuggestionMixin,
+    ClickHouseGeneratedKeySuggestionMixin,
+    ClickHouseDMLReturningSuggestionMixin,
+    ClickHouseCreateTableLayoutSuggestionMixin,
+    ClickHouseStringConcatenationSuggestionMixin,
+    ClickHousePartitionBuildSuggestionMixin,
+    ClickHousePartitionTableDropSuggestionMixin,
+    ClickHousePartitionRemovePartitioningSuggestionMixin,
+    ClickHousePartitionAddSuggestionMixin,
+    ClickHousePartitionAttachSuggestionMixin,
+    ClickHousePartitionDropSuggestionMixin,
+    ClickHousePartitionDetachSuggestionMixin,
+    ClickHousePartitionMoveSuggestionMixin,
+    ClickHousePartitionSplitSuggestionMixin,
+    ClickHousePartitionMergeSuggestionMixin,
+    ClickHousePartitionRetentionSuggestionMixin,
+    ClickHouseCreateTableSuggestionMixin,
+    ClickHouseAlterTableSuggestionMixin,
+    ClickHouseDropTableSuggestionMixin,
+    # The reshape, swap and copy answers own ClickHouse's shadow-rebuild route.
+    # Listed here, ahead of every core mixin, because no core mixin supplies
+    # these methods and a backend placed after the class it overrides never wins.
+    ClickHouseTableReshapeSuggestionMixin,
     # The bases below come in bundles: a backend mixin, then the core bundle
     # it stands in for. The backend's answer has to come first -- a mixin
     # placed after the class it overrides never wins -- so a new mixin goes
@@ -225,6 +239,9 @@ class ClickHouseDialect(
     # tier-2 spellings, unhex for bytes and the bare quoted text for UUID --
     # and a mixin placed after the class it overrides never wins.
     ClickHouseLiteralValueMixin,
+    # Overrides the microsecond-timestamp switch SQLDialectBase declares, and
+    # carries the group's one-check gate validator the protocol now requires.
+    ClickHouseMicrosecondTimestampMixin,
     SQLDialectBase,
     # ClickHouse's own answer to the row-source capabilities core's
     # RelationSourceMixin supplies. It precedes that mixin because a mixin
@@ -234,22 +251,19 @@ class ClickHouseDialect(
     ClickHouseTableStatementMixin,
     RelationSourceMixin,
     # The object tree: each *NameMixin renders one object kind and inherits
-    # NamespaceMixin for the namespace levels, so they precede it. The object
-    # protocols name the format_*_object methods and inherit NamespaceSupport,
-    # so they precede it too. Both sit ahead of the DDL mixins because naming an
-    # object and changing one are independent capabilities.
-    TableNameMixin,
-    ViewNameMixin,
-    MaterializedViewNameMixin,
-    ForeignTableNameMixin,
-    IndexNameMixin,
-    SequenceNameMixin,
-    TriggerNameMixin,
-    FunctionNameMixin,
-    ProcedureNameMixin,
-    TypeNameMixin,
-    DomainNameMixin,
-    SynonymNameMixin,
+    # NamespaceMixin for the namespace levels, so they precede it. Both sit
+    # ahead of the DDL mixins because naming an object and changing one are
+    # independent capabilities.
+    TableObjectMixin,
+    ViewObjectMixin,
+    MaterializedViewObjectMixin,
+    ForeignTableObjectMixin,
+    IndexObjectMixin,
+    SequenceObjectMixin,
+    TriggerObjectMixin,
+    RoutineObjectMixin,
+    TypeObjectMixin,
+    SynonymObjectMixin,
     SchemaNameMixin,
     DatabaseNameMixin,
     PropertyGraphNameMixin,
@@ -286,7 +300,10 @@ class ClickHouseDialect(
     GraphMixin,
     ClickHouseLockingMixin,
     MergeMixin,
-    ClickHouseTemporalMixin,
+    # QUALIFY is its own domain in core (``QualifyClauseMixin``), split out of
+    # ``TemporalTableMixin`` when the two stopped answering the same question.
+    # The backend mixin is listed beside the generic pair it answers for.
+    ClickHouseQualifyClauseMixin,
     TemporalTableMixin,
     ClickHouseFullTextSearchMixin,
     ClickHouseTriggerMixin,
@@ -312,12 +329,12 @@ class ClickHouseDialect(
     # formatter and raises UnsupportedFeatureError naming the dialect and the
     # statement. ClickHouseSequenceMixin just below stays, because the two
     # switches it answers are the ones ClickHouse states for itself; and
-    # SequenceNameMixin above stays too, because naming an object and creating
+    # SequenceObjectMixin above stays too, because naming an object and creating
     # one are different jobs -- a Sequence is still accepted as an identifier
     # and Sequence(dialect, "s").to_sql() keeps rendering.
     ClickHouseSequenceMixin,
-    ClickHouseAutoIncrementMixin,
-    AutoIncrementMixin,
+    ClickHouseAutoIncrementColumnMixin,
+    AutoIncrementColumnMixin,
     # IdentityColumnMixin carries the fail-closed identity formatter and the
     # seven probes; ClickHouse answers the mechanism probe False above, so the
     # clause is refused by name instead of rendered and rejected by the server.
@@ -325,14 +342,24 @@ class ClickHouseDialect(
     # order that keeps ClickHouseNamespaceMixin ahead of NamespaceMixin.
     IdentityColumnMixin,
     ClickHousePartitionMixin,
+    ClickHousePartitionSelectionMixin,
     PartitionMixin,
     ClickHouseTransactionMixin,
     ClickHouseTableMixin,
     ClickHouseRenameTableMixin,
-    # Before TableMixin: this answers False where the core answers True, and it
-    # sat in the backend block below, so DROP TABLE was rendered with CASCADE
-    # and RESTRICT that ClickHouse does not accept.
+    ClickHouseCommentMixin,
+    ClickHouseModifyConstraintMixin,
+    # Before TableMixin, and the position is load-bearing rather than tidy:
+    # core's TableMixin answers supports_add_column_if_not_exists,
+    # supports_drop_column_if_exists and supports_drop_constraint_if_exists
+    # False, while ClickHouse parses all three (see ClickHouseDDLColumnMixin,
+    # which quotes the reference for each). C3 linearisation gives the earlier
+    # name in this list priority, so a backend mixin placed after the core one
+    # never wins -- which is how this one came to be listed below and those
+    # three probes resolved to core's defaults, reporting an engine that refuses
+    # clauses it accepts.
     ClickHouseConstraintMixin,
+    ClickHouseDDLColumnMixin,
     TableMixin,
     ClickHouseTruncateMixin,
     TruncateMixin,
@@ -347,6 +374,12 @@ class ClickHouseDialect(
     # mixin that supplies the DataType defaults, so this dialect's answers win
     # the C3 lookup instead of core's NotImplementedError.
     ClickHouseDataTypeSuggestionsMixin,
+    # The three proprietary OLAP advice points: storage-model decisions this
+    # backend owns. No core mixin answers these, so their position here is a
+    # readability choice rather than a C3 override.
+    ClickHouseOLAPPartitionOrderSuggestionMixin,
+    ClickHouseOLAPMutationCostSuggestionMixin,
+    ClickHouseOLAPMaterializedViewSuggestionMixin,
     ClickHouseTypeSupportMixin,
     UserDefinedTypeMixin,
     DomainMixin,
@@ -376,20 +409,22 @@ class ClickHouseDialect(
     DateTimeMixin,
     ClickHouseDQLMixin,
     DQLMixin,
-    ClickHouseDDLColumnMixin,
+    # ClickHouseDDLColumnMixin is not repeated here: it is listed further up,
+    # ahead of TableMixin, because the probes it overrides are TableMixin's.
     DDLColumnMixin,
+    ColumnAttributeMixin,
+    # ClickHouse's DML grammar has no RETURNING clause, and three of the core
+    # ReturningMixin defaults are True. This must precede DMLMixin, which
+    # brings ReturningMixin in; a mixin placed after the class it overrides
+    # never wins.
+    ClickHouseReturningMixin,
     DMLMixin,
     TransactionControlMixin,
     ClickHouseSetOperationMixin,
     SetOperationMixin,
-    # Column types. The ClickHouse half first: it overrides the eighteen-entry
-    # table, and C3 gives the earlier name priority. Nothing else in this list
-    # can answer it, so the pair may move as a unit without disturbing the order
-    # around it -- which is the reason for not standing it next to
-    # ClickHouseTypeSupportMixin higher up, where a mistake would reorder the
-    # DDL formatters too.
+    # Column types: core deleted the old column-type mixin, so this backend mixin now
+    # stands alone as the sole answer for the twenty-four-entry table.
     ClickHouseColumnTypeMixin,
-    ColumnTypeMixin,
     # TRIM is the one of the four string nodes ClickHouse spells differently:
     # the direction lives in the function name, so ClickHouseTrimMixin must
     # outrank core's TrimMixin in the MRO. LPAD, RPAD and REPEAT are the
@@ -399,74 +434,6 @@ class ClickHouseDialect(
     RepeatMixin,
     RpadMixin,
     TrimMixin,
-    # Protocols for type checking
-    CollationSupport,
-    CTESupport,
-    FilterClauseSupport,
-    WindowFunctionSupport,
-    ClickHouseJSONFunctionSupport,
-    ReturningSupport,
-    AdvancedGroupingSupport,
-    ArraySupport,
-    ExplainSupport,
-    GraphSupport,
-    ClickHouseLockingSupport,
-    MergeSupport,
-    OrderedSetAggregationSupport,
-    QualifyClauseSupport,
-    TemporalTableSupport,
-    UpsertSupport,
-    LateralJoinSupport,
-    WildcardSupport,
-    JoinSupport,
-    CreateTypeSupport,
-    AlterTypeSupport,
-    DropTypeSupport,
-    CreateDomainSupport,
-    AlterDomainSupport,
-    DropDomainSupport,
-    AutoIncrementColumnSupport,
-    IdentityColumnSupport,
-    ClickHouseTableSupport,
-    ConstraintSupport,
-    IntrospectionSupport,
-    TruncateSupport,
-    TransactionControlSupport,
-    ClickHouseTriggerSupport,
-    ClickHouseSpatialSupport,
-    ClickHouseFullTextSearchSupport,
-    ClickHouseModifyColumnSupport,
-    ClickHouseJsonDualityViewSupport,
-    ClickHouseOptimizerHintSupport,
-    ClickHousePartitionSupport,
-    ClickHouseDMLOperationSupport,
-    ClickHouseRenameTableSupport,
-    ClickHouseTableStatementSupport,
-    ClickHouseMaintenanceSupport,
-    ClickHouseRoutineSupport,
-    ClickHouseLoadXMLSupport,
-    ClickHouseAdminCommandSupport,
-    SQLFunctionSupport,
-    # Before the generic DataTypeSupport it extends, for the same reason
-    # ClickHouseTypeSupportMixin precedes the mixin it completes: the backend
-    # protocol refines the generic one and must be seen first in the MRO.
-    ClickHouseTypeSupport,
-    DataTypeSupport,
-    # Named objects. Each object protocol names the ``format_<kind>_object``
-    # method its ``*NameMixin`` provides, and inherits NamespaceSupport, so they
-    # precede it. They sit after the ClickHouse protocols that derive from them
-    # -- a subclass must precede its base.
-    TableObjectSupport,
-    ViewObjectSupport,
-    MaterializedViewObjectSupport,
-    ForeignTableObjectSupport,
-    IndexObjectSupport,
-    SequenceObjectSupport,
-    TriggerObjectSupport,
-    RoutineObjectSupport,
-    TypeObjectSupport,
-    SynonymObjectSupport,
-    NamespaceSupport,
 ):
     """
     ClickHouse dialect implementation that adapts to the ClickHouse version.
@@ -488,6 +455,9 @@ class ClickHouseDialect(
     - Triggers, sequences, UPSERT / ON CONFLICT / INSERT IGNORE / REPLACE
     - FOR UPDATE row locking, LATERAL JOIN, MERGE, generated columns
     """
+
+    #: This class is the composition skeleton; it aggregates statement kinds.
+    __capability_kind__ = "container"
 
     def __init__(self, version: Optional[Tuple[int, int, int]] = None):
         """
@@ -554,7 +524,9 @@ class ClickHouseDialect(
         if not need_quote:
             if self.is_reserved_word(identifier):
                 import warnings
+
                 from rhosocial.activerecord.backend.warnings import IdentifierQuotingWarning
+
                 warnings.warn(
                     f"Identifier '{identifier}' is a reserved word in {self.name} "
                     f"and may cause SQL errors without quoting.",
@@ -562,60 +534,51 @@ class ClickHouseDialect(
                     stacklevel=2,
                 )
             return identifier
-        escaped = identifier.replace("`", "``")
+        escaped = _escape_backticks(identifier)
         return f"`{escaped}`"
 
-    # region CreateTableStatement.diff() hooks (CreateTableExpressionDiffMixin)
-    #
-    # ClickHouse-specific policy for the expression-level CREATE TABLE diff:
-    #
-    # - Column type changes are supported in place via ``MODIFY COLUMN``
-    #   (``supports_alter_column_type()`` is True), so the diff emits a
-    #   ``ModifyColumn`` action instead of forcing a rebuild.
-    # - ``ALTER COLUMN SET/DROP DEFAULT`` and ``SET/DROP NOT NULL`` do not
-    #   exist in ClickHouse: DEFAULT is part of the column definition and
-    #   nullability is part of the type (``Nullable(T)``). Both require
-    #   ``MODIFY COLUMN``, which the generic diff cannot express per
-    #   property, so property changes rebuild.
-    # - ClickHouse has no traditional secondary indexes — only data skipping
-    #   indexes, which require ``TYPE ... GRANULARITY ...`` clauses the
-    #   generic ``ADD INDEX`` action cannot express. Index changes rebuild;
-    #   the recreated table renders skip indexes inline via
-    #   :meth:`format_index_definition`.
-    # - ``ALTER TABLE ADD/DROP CONSTRAINT`` is unsupported, so any named
-    #   table-constraint change also rebuilds instead of emitting actions
-    #   that would raise on render.
+    def supports_drop_column(self) -> bool:
+        """ClickHouse supports ``ALTER TABLE ... DROP COLUMN``.
 
-    def supports_alter_column_type(self) -> bool:
-        """ClickHouse supports in-place type changes via MODIFY COLUMN."""
+        Core's ``ConstraintMixin`` answers False by default, which made the
+        shared testsuite's unconditional plain-form DROP COLUMN rendering test
+        fail. The engine has supported the clause on every version this backend
+        targets, so the honest answer is True; the dialect's core formatter
+        then renders it. Declared here, ahead of ``ConstraintMixin`` in the
+        MRO, because placing it on a backend mixin below it would be dead code.
+        """
         return True
 
-    def alter_column_type_action(self, old_col, new_col) -> "ModifyColumn":
-        """Render a column type change as MODIFY COLUMN <new definition>."""
-        from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
-            ModifyColumnAction,
-        )
+    def supports_alter_column_type(self) -> bool:
+        """Whether ClickHouse accepts the SQL-standard ``ALTER COLUMN ... SET DATA TYPE``.
 
-        return ModifyColumnAction(self, column=new_col)
+        It does not: ClickHouse spells a type change as ``MODIFY COLUMN name
+        type``. The intent "a type can be changed" is answered True by
+        ``supports_modify_column``; this probe names the standard spelling the
+        shared ``AlterColumnAction`` node renders, so it answers False here and
+        the formatter refuses instead of emitting grammar ClickHouse rejects.
+        """
+        return False
 
-    def supports_alter_column_properties(self) -> bool:
-        """No ``ALTER COLUMN SET/DROP DEFAULT`` / ``SET/DROP NOT NULL`` in ClickHouse."""
+    def supports_rename_column(self) -> bool:
+        """``ALTER TABLE ... RENAME COLUMN`` exists from ClickHouse 21.1."""
+        return self.version_at_least((21, 1, 0))
+
+    def supports_alter_column_default(self) -> bool:
+        """ClickHouse spells defaults ``ALTER COLUMN c DEFAULT expr`` / ``MODIFY COLUMN c REMOVE DEFAULT``."""
+        return True
+
+    def supports_alter_column_nullability(self) -> bool:
+        """ClickHouse has no ``SET/DROP NOT NULL`` clause; nullability is a type (``Nullable(T)``)."""
         return False
 
     def supports_alter_table_index_actions(self) -> bool:
-        """No traditional indexes; skipping indexes cannot use ADD/DROP INDEX actions."""
+        """False for the shared AddIndexAction/DropIndexAction spelling.
+
+        ClickHouse has ``ALTER TABLE ... ADD/DROP INDEX``, but ADD takes an
+        expression plus TYPE/GRANULARITY rather than MySQL's ``name (columns)``
+        body. The alter-table suggestion supplies the dedicated
+        ``ClickHouseAddIndexStatement`` / ``ClickHouseDropIndexStatement``; the
+        shared action is not a spelling this backend accepts.
+        """
         return False
-
-    def _diff_table_constraints(self, old, new):
-        """Constraint changes rebuild: ClickHouse has no ADD/DROP CONSTRAINT."""
-        drops, adds, rebuild = super()._diff_table_constraints(old, new)
-        if rebuild is not None:
-            return drops, adds, rebuild
-        if drops or adds:
-            return [], [], self._build_rebuild_plan(
-                old, new,
-                reason="table constraint change not supported in-place by ClickHouse",
-            )
-        return drops, adds, None
-
-    # endregion

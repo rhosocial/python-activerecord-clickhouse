@@ -1,12 +1,20 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/function.py
-from typing import Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, List, Optional, Tuple
+
+from rhosocial.activerecord.backend.impl.clickhouse.expression.functions import (
+    ClickHouseEngineFunctionExpression,
+)
 
 if TYPE_CHECKING:
     from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
+from ..suggestion.function_suggestion import ClickHouseFunctionSuggestionMixin
 
-class ClickHouseFunctionMixin:
+
+class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
     """ClickHouse function version support."""
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def _engine_function(
         self, name: str, *operands, alias: Optional[str] = None
@@ -26,15 +34,13 @@ class ClickHouseFunctionMixin:
         and the server answers ``Function with name `X` does not exist`` --
         which is how ``MINORNULL`` failed all five data-profile CI jobs.
 
-        A name the renderer cannot case correctly is therefore handed to SQL as
-        text, and the node is a
-        :class:`~...expression.operators.RawSQL` rather than a
-        :class:`~...expression.core.FunctionCall` precisely so no companion
-        code path re-applies the case rule to it. The *operands* still render
-        through their own nodes -- a column is quoted and catalog-qualified by
-        the dialect's identifier renderer, and a literal binds where
-        ``Literal`` says it binds -- so only the optional operator text is
-        raw; the whole call never is.
+        A name the renderer cannot case correctly is therefore carried by a
+        dedicated expression node rather than by the generic function call, so
+        no companion code path re-applies the case rule to it. The *operands*
+        still render through their own nodes -- a column is quoted and
+        catalog-qualified by the dialect's identifier renderer, and a literal
+        binds where ``Parameter`` says it binds -- so the call is assembled from
+        typed parts, never from caller-vouched SQL text.
 
         Args:
             name: The function name, in the engine's own spelling.
@@ -42,21 +48,25 @@ class ClickHouseFunctionMixin:
             alias: Optional result alias.
 
         Returns:
-            A ``RawSQL`` node rendering ``name(operand_sql, ...)``, carrying
-            the parameters the operands collected, in argument order.
+            A typed node rendering ``name(operand_sql, ...)``, carrying the
+            parameters the operands collected, in argument order.
         """
+        return ClickHouseEngineFunctionExpression(self, name, *operands, alias=alias)
+
+    def format_clickhouse_engine_function_expression(
+        self, expr: "ClickHouseEngineFunctionExpression"
+    ) -> Tuple[str, tuple]:
+        """Render a case-preserving engine call from its typed operand nodes."""
         parts: List[str] = []
         collected: List = []
-        for operand in operands:
+        for operand in expr.operands:
             part_sql, part_params = operand.to_sql()
             parts.append(part_sql)
             collected.extend(part_params)
-        sql = f"{name}({', '.join(parts)})"
-        if alias:
-            sql = f"{sql} AS {self.format_identifier(alias)}"
-        from rhosocial.activerecord.backend.expression.operators import RawSQL
-
-        return RawSQL(self, sql, tuple(collected))
+        sql = f"{expr.name}({', '.join(parts)})"
+        if expr.alias:
+            sql = f"{sql} AS {self.format_identifier(expr.alias)}"
+        return sql, tuple(collected)
 
     # ClickHouse function version support: function_name -> (min_version, max_version)
     _CLICKHOUSE_FUNCTION_VERSIONS = {
@@ -72,59 +82,6 @@ class ClickHouseFunctionMixin:
         "min_": (None, None),
         "avg": (None, None),
     }
-
-    def supports_functions(self) -> Dict[str, bool]:
-        """Return supported SQL functions as function_name -> bool mapping."""
-        from rhosocial.activerecord.backend.expression.functions import (
-            __all__ as core_functions,
-        )
-
-        expression_constructors = {
-            "xmlagg",
-            "xmlattributes",
-            "xmlcomment",
-            "xmlconcat",
-            "xmlelement",
-            "xmlexists",
-            "xmlforest",
-            "xmlparse",
-            "xmlpi",
-            "xmlquery",
-            "xmlroot",
-            "xmlserialize",
-            "xmltable",
-        }
-        result = {}
-        for func_name in core_functions:
-            if func_name not in expression_constructors:
-                result[func_name] = self._is_clickhouse_function_supported(func_name)
-        return result
-
-    def _is_clickhouse_function_supported(self, func_name: str) -> bool:
-        """Check if a ClickHouse-specific function is supported based on version.
-
-        Both bounds are answered through :meth:`version_at_least`, which never
-        raises: a capability check is a question, not a formatter, so an
-        unadapted dialect reports "not confirmed" rather than failing.
-        """
-        version_range = self._CLICKHOUSE_FUNCTION_VERSIONS.get(func_name)
-        if version_range is None:
-            return True
-
-        min_version, max_version = version_range
-
-        if min_version is not None and not self.version_at_least(min_version):
-            return False
-
-        if max_version is not None:
-            # "at most max_version" is the complement of "at least the first
-            # version after it"; version components are integers, so no
-            # version falls strictly between the two tuples.
-            first_after = (max_version[0], max_version[1], max_version[2] + 1)
-            if self.version_at_least(first_after):
-                return False
-
-        return True
 
     def format_char_length_function(self, expr: "BaseExpression") -> Tuple[str, tuple]:
         """Render ``lengthUTF8(operand)`` -- the character count.

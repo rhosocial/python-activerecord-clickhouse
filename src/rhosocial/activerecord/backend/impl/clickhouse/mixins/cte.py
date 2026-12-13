@@ -4,11 +4,13 @@ from typing import Tuple, TYPE_CHECKING
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:  # pragma: no cover
-    from rhosocial.activerecord.backend.expression.query_sources import CTEClause
+    from rhosocial.activerecord.backend.expression.sources import CTEClause
 
 
 class ClickHouseCTEMixin:
     """ClickHouse CTE (Common Table Expression) support."""
+    #: No group-level master gate: each member probe answers its own question.
+    __capability_gate__ = False
 
     def supports_basic_cte(self) -> bool:
         """Basic CTEs (WITH clause) are supported in ClickHouse."""

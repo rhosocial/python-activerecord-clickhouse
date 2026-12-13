@@ -1,0 +1,1 @@
+{"kind":"clickhouse_load_xml_statement","params":{"file_path":"x","table":"x","local":false,"priority":"","conflict_mode":"","character_set":null,"rows_identified_by":null,"ignore_count":null,"ignore_unit":"LINES"}}

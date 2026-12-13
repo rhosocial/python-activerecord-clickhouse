@@ -41,6 +41,7 @@ class TestAdapters:
         assert a.to_database(b"\x00\x01", bytes) == b"\x00\x01"
         assert a.to_database(None, bytes) is None
         assert a.from_database(b"\x00\x01", bytes) == b"\x00\x01"
+        assert a.from_database("hello", bytes) == b"hello"
         assert a.from_database(None, bytes) is None
         assert a.supported_types == {bytes: [bytes]}
 
@@ -153,7 +154,7 @@ class TestTableMixin:
         The grammar is the framework's rule for what a name may be, and the
         server decides whether the type exists.
         """
-        from rhosocial.activerecord.backend.expression.type_name import (
+        from rhosocial.activerecord.backend.expression.bases.type_name import (
             is_valid_type_name,
         )
 
@@ -267,7 +268,6 @@ class TestTransactionMixin:
     @pytest.fixture
     def tx_mixin(self):
         from rhosocial.activerecord.backend.impl.clickhouse.mixins.transaction import ClickHouseTransactionMixin
-        from rhosocial.activerecord.backend.transaction import IsolationLevel
 
         class Stub(ClickHouseTransactionMixin):
             def __init__(s):
@@ -284,10 +284,11 @@ class TestTransactionMixin:
     def test_isolation_level_getter(self, tx_mixin):
         assert tx_mixin.isolation_level is None
 
-    def test_isolation_level_setter_valid(self, tx_mixin):
-        from rhosocial.activerecord.backend.transaction import IsolationLevel
-        tx_mixin.isolation_level = IsolationLevel.READ_COMMITTED
-        assert tx_mixin.isolation_level == IsolationLevel.READ_COMMITTED
+    def test_isolation_level_setter_accepts_none(self, tx_mixin):
+        # No IsolationLevel is accepted: ClickHouse has no transaction to use
+        # one, so clearing the level is the only valid assignment.
+        tx_mixin.isolation_level = None
+        assert tx_mixin.isolation_level is None
 
     def test_isolation_level_setter_invalid(self, tx_mixin):
         from rhosocial.activerecord.backend.transaction import IsolationLevelError

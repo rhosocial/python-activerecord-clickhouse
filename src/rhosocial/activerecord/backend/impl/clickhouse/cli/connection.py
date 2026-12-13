@@ -1,7 +1,21 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/cli/connection.py
 """Connection argument parsing and backend creation for ClickHouse CLI."""
 
+import argparse
 import os
+
+
+def _env_int(name: str, default: int) -> int:
+    """Read an integer environment variable, treating unset or blank as default.
+
+    A shell that exports a variable with an empty value (for example a
+    recording script assigning an unset variable) must not crash the parser:
+    ``int("")`` would raise before a single argument is read.
+    """
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    return int(value)
 
 
 def add_connection_args(parser):
@@ -17,7 +31,7 @@ def add_connection_args(parser):
     parser.add_argument(
         "--port",
         type=int,
-        default=int(os.getenv("CLICKHOUSE_PORT", "8123")),
+        default=_env_int("CLICKHOUSE_PORT", 8123),
         help="Database port (env: CLICKHOUSE_PORT, default: 8123)",
     )
     parser.add_argument(
@@ -41,11 +55,14 @@ def add_connection_args(parser):
         default="auto",
         help="SSL mode (env: CLICKHOUSE_SSL, default: auto)",
     )
+    # The driver is synchronous-only. Keep the option parseable so existing
+    # invocations get the explicit runtime refusal, but do not advertise it
+    # as available in --help.
     parser.add_argument(
         "--async",
         action="store_true",
         dest="is_async",
-        help="Use asynchronous backend",
+        help=argparse.SUPPRESS,
     )
     parser.add_argument(
         "--named-connection",
@@ -107,12 +124,13 @@ def resolve_connection_config_from_args(args):
         2. Explicit connection parameters (--host, --port, etc.)
         3. Default values
     """
-    from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConnectionConfig
-    from rhosocial.activerecord.backend.named_connection.cli import parse_params
     from rhosocial.activerecord.backend.named_connection import NamedConnectionResolver
+    from rhosocial.activerecord.backend.named_connection.cli import parse_params
 
-    named_conn = getattr(args, "named_connection", None)
-    conn_params = getattr(args, "connection_params", [])
+    from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConnectionConfig
+
+    named_conn = vars(args).get("named_connection", None)
+    conn_params = vars(args).get("connection_params", [])
 
     if conn_params:
         conn_params = parse_params(conn_params)
@@ -136,7 +154,7 @@ def resolve_connection_config_from_args(args):
         "username": args.user,
         "password": args.password,
     }
-    ssl_mode = getattr(args, "ssl", None)
+    ssl_mode = vars(args).get("ssl", None)
     if ssl_mode and ssl_mode not in ("disabled", "auto", None):
         config_kwargs["ssl_mode"] = ssl_mode
         # require  -> HTTPS, no cert validation

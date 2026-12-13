@@ -1,19 +1,28 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_database.py
 """ClickHouse database DDL mixin."""
+
 from __future__ import annotations
 
 from enum import Enum
-from typing import Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING, Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.objects import Database
 
 if TYPE_CHECKING:
-    from rhosocial.activerecord.backend.expression.statements.ddl_database import (
+    from rhosocial.activerecord.backend.expression.statements import (
         AlterDatabaseStatement,
         CreateDatabaseStatement,
         DropDatabaseStatement,
     )
+
+
+def _escape_single_quotes(value: str) -> str:
+    """Double each quote in a comment atom, by character scan."""
+    escaped = []
+    for char in value:
+        escaped.append("''" if char == "'" else char)
+    return "".join(escaped)
 
 
 class ClickHouseDatabaseMixin:
@@ -22,6 +31,8 @@ class ClickHouseDatabaseMixin:
     ClickHouse supports CREATE/DROP/ALTER DATABASE with ENGINE,
     ON CLUSTER, COMMENT, and SYNC options.
     """
+    #: This module aggregates statement kinds; it answers no single question.
+    __capability_kind__ = "container"
 
     def supports_database(self) -> bool:
         return True
@@ -36,19 +47,37 @@ class ClickHouseDatabaseMixin:
         """ClickHouse supports ALTER DATABASE (MODIFY COMMENT only)."""
         return True
 
+    def validate_alter_database_supported(self, expr: "AlterDatabaseStatement") -> bool:
+        """One check: ALTER DATABASE is supported. Returns True or raises."""
+        if not self.supports_alter_database():
+            raise UnsupportedFeatureError(
+                self.name,
+                "ALTER DATABASE",
+                f"{self.name} does not support ALTER DATABASE.",
+            )
+        return True
+
     def supports_database_if_not_exists(self) -> bool:
+        """True: ``CREATE DATABASE [IF NOT EXISTS] db_name ...``.
+
+        Official reference:
+        https://clickhouse.com/docs/sql-reference/statements/create/database
+        """
         return True
 
     def supports_database_if_exists(self) -> bool:
+        """True: ``DROP DATABASE [IF EXISTS] db ...``.
+
+        Official reference (DROP, DROP DATABASE):
+        https://clickhouse.com/docs/sql-reference/statements/drop
+        """
         return True
 
     def supports_database_comment(self) -> bool:
         """ClickHouse supports COMMENT for databases."""
         return True
 
-    def format_create_database_statement(
-        self, expr: CreateDatabaseStatement
-    ) -> Tuple[str, tuple]:
+    def format_create_database_statement(self, expr: CreateDatabaseStatement) -> Tuple[str, tuple]:
         """Format ``CREATE DATABASE``.
 
         Raises:
@@ -65,13 +94,13 @@ class ClickHouseDatabaseMixin:
             parts.append("IF NOT EXISTS")
         parts.append(expr.database.to_sql()[0])
         if expr.comment:
-            escaped_comment = expr.comment.replace("'", "''")
+            escaped_comment = _escape_single_quotes(expr.comment)
             parts.append(f"COMMENT '{escaped_comment}'")
         # ``ENGINE`` / ``ON CLUSTER`` are ClickHouse clauses and live on this
         # backend's own node; the generic CreateDatabaseStatement carries
         # neither, and which one arrived is a type question asked with
         # isinstance rather than probed field by field.
-        from ..expression.database import ClickHouseCreateDatabaseExpression
+        from ..expression.statements.database import ClickHouseCreateDatabaseExpression
 
         if isinstance(expr, ClickHouseCreateDatabaseExpression):
             if expr.engine:
@@ -80,9 +109,7 @@ class ClickHouseDatabaseMixin:
                 parts.append(f"ON CLUSTER {self.format_identifier(expr.on_cluster)}")
         return " ".join(parts), ()
 
-    def format_drop_database_statement(
-        self, expr: DropDatabaseStatement
-    ) -> Tuple[str, tuple]:
+    def format_drop_database_statement(self, expr: DropDatabaseStatement) -> Tuple[str, tuple]:
         """Format ``DROP DATABASE``.
 
         Raises:
@@ -100,15 +127,13 @@ class ClickHouseDatabaseMixin:
         parts.append(expr.database.to_sql()[0])
         # ``SYNC`` is a ClickHouse clause and lives on this backend's own
         # node; the generic DropDatabaseStatement does not carry it.
-        from ..expression.database import ClickHouseDropDatabaseExpression
+        from ..expression.statements.database import ClickHouseDropDatabaseExpression
 
         if isinstance(expr, ClickHouseDropDatabaseExpression) and expr.sync:
             parts.append("SYNC")
         return " ".join(parts), ()
 
-    def format_alter_database_statement(
-        self, expr: AlterDatabaseStatement
-    ) -> Tuple[str, tuple]:
+    def format_alter_database_statement(self, expr: AlterDatabaseStatement) -> Tuple[str, tuple]:
         """Format ``ALTER DATABASE``.
 
         ClickHouse's ALTER DATABASE takes a list of ALTER commands, and
@@ -132,9 +157,10 @@ class ClickHouseDatabaseMixin:
                 f"AlterDatabaseStatement.database must be a Database, "
                 f"got {type(expr.database).__name__}"
             )
-        from rhosocial.activerecord.backend.expression.statements.ddl_database import (
+        from rhosocial.activerecord.backend.expression.statements import (
             AlterDatabaseAction,
         )
+
         # ``MODIFY COMMENT`` was read off this branch by name and core's
         # AlterDatabaseAction has no such member, so every ALTER DATABASE
         # raised AttributeError before reaching any of this; an action
@@ -155,11 +181,8 @@ class ClickHouseDatabaseMixin:
         raise UnsupportedFeatureError(
             self.name,
             f"ALTER DATABASE {action}",
-            suggestion=(
-                "ClickHouse's ALTER DATABASE takes MODIFY SETTING / MODIFY "
-                "COMMENT."
-            ),
+            suggestion=("ClickHouse's ALTER DATABASE takes MODIFY SETTING / MODIFY " "COMMENT."),
         )
 
 
-__all__ = ['ClickHouseDatabaseMixin']
+__all__ = ["ClickHouseDatabaseMixin"]
