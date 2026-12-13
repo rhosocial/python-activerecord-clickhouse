@@ -16,22 +16,24 @@ rather than silently dropping it or inventing a new spelling.
 """
 
 import pytest
-
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.column_types.column import Column
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.statements import IndexDefinition
 from rhosocial.activerecord.backend.expression.value_types.parameter import Parameter
+from rhosocial.activerecord.backend.suggestion import (
+    AlterAddIndexRequest,
+    AlterDropIndexRequest,
+    AlterRenameIndexRequest,
+    AlterTableOperation,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+)
+
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.expression.statements.index import (
     ClickHouseAddIndexStatement,
     ClickHouseDropIndexStatement,
-)
-from rhosocial.activerecord.backend.suggestion import (
-    AlterTableProperty,
-    AlterTableRequest,
-    IndexChangeShape,
-    TableObjectOperation,
 )
 
 
@@ -73,15 +75,13 @@ class TestExactSql:
 
     def test_add_index_if_not_exists(self, dialect):
         assert _add(dialect, if_not_exists=True).to_sql() == (
-            "ALTER TABLE `events` ADD INDEX IF NOT EXISTS `idx` `val` "
-            "TYPE minmax GRANULARITY 1",
+            "ALTER TABLE `events` ADD INDEX IF NOT EXISTS `idx` `val` " "TYPE minmax GRANULARITY 1",
             (),
         )
 
     def test_add_index_schema_qualifies_the_table(self, dialect):
         assert _add(dialect, schema="analytics").to_sql()[0] == (
-            "ALTER TABLE `analytics`.`events` ADD INDEX `idx` `val` "
-            "TYPE minmax GRANULARITY 1"
+            "ALTER TABLE `analytics`.`events` ADD INDEX `idx` `val` " "TYPE minmax GRANULARITY 1"
         )
 
     def test_add_index_expression_can_be_a_function(self, dialect):
@@ -89,14 +89,12 @@ class TestExactSql:
 
         expr = FunctionCall(dialect, "toYYYYMM", Column(dialect, "ts"))
         assert _add(dialect, expression=expr, type="minmax").to_sql()[0] == (
-            "ALTER TABLE `events` ADD INDEX `idx` TOYYYYMM(`ts`) TYPE minmax "
-            "GRANULARITY 1"
+            "ALTER TABLE `events` ADD INDEX `idx` TOYYYYMM(`ts`) TYPE minmax " "GRANULARITY 1"
         )
 
     def test_add_index_index_type_with_parameter(self, dialect):
         assert _add(dialect, type="bloom_filter(0.01)").to_sql()[0] == (
-            "ALTER TABLE `events` ADD INDEX `idx` `val` "
-            "TYPE bloom_filter(0.01) GRANULARITY 1"
+            "ALTER TABLE `events` ADD INDEX `idx` `val` " "TYPE bloom_filter(0.01) GRANULARITY 1"
         )
 
     def test_drop_index_unqualified(self, dialect):
@@ -138,9 +136,7 @@ class TestFormatMethod:
         assert add._dialect is None
         assert add.table == "" and add.name == ""
         assert add.expression == "expr" and add.type is None
-        drop = ClickHouseDropIndexStatement(
-            None, "", "", if_table_exists=True, if_not_exists=True
-        )
+        drop = ClickHouseDropIndexStatement(None, "", "", if_table_exists=True, if_not_exists=True)
         assert drop._dialect is None
         assert drop.if_table_exists is True and drop.if_not_exists is True
 
@@ -172,9 +168,7 @@ class TestRefusals:
 
     def test_add_reports_a_missing_table_before_the_formatter(self, dialect):
         """``None`` is caught by the generic required-parameter check."""
-        with pytest.raises(
-            TypeError, match=r"required parameter\(s\) table are None"
-        ):
+        with pytest.raises(TypeError, match=r"required parameter\(s\) table are None"):
             _add(dialect, table=None).to_sql()
 
     @pytest.mark.parametrize("table", ["", "  ", 42])
@@ -184,9 +178,7 @@ class TestRefusals:
             _add(dialect, table=table).to_sql()
 
     def test_add_reports_a_missing_name_before_the_formatter(self, dialect):
-        with pytest.raises(
-            TypeError, match=r"required parameter\(s\) name are None"
-        ):
+        with pytest.raises(TypeError, match=r"required parameter\(s\) name are None"):
             _add(dialect, name=None).to_sql()
 
     @pytest.mark.parametrize("name", ["", "  ", 42])
@@ -200,9 +192,7 @@ class TestRefusals:
             _add(dialect, type=type_).to_sql()
 
     def test_add_reports_a_missing_expression_before_the_formatter(self, dialect):
-        with pytest.raises(
-            TypeError, match=r"required parameter\(s\) expression are None"
-        ):
+        with pytest.raises(TypeError, match=r"required parameter\(s\) expression are None"):
             _add(dialect, expression=None).to_sql()
 
     @pytest.mark.parametrize("expression", ["val", 7])
@@ -220,9 +210,7 @@ class TestRefusals:
             _add(dialect, granularity=granularity).to_sql()
 
     def test_drop_reports_a_missing_table_before_the_formatter(self, dialect):
-        with pytest.raises(
-            TypeError, match=r"required parameter\(s\) table are None"
-        ):
+        with pytest.raises(TypeError, match=r"required parameter\(s\) table are None"):
             _drop(dialect, table=None).to_sql()
 
     @pytest.mark.parametrize("table", ["", "  "])
@@ -231,9 +219,7 @@ class TestRefusals:
             _drop(dialect, table=table).to_sql()
 
     def test_drop_reports_a_missing_name_before_the_formatter(self, dialect):
-        with pytest.raises(
-            TypeError, match=r"required parameter\(s\) name are None"
-        ):
+        with pytest.raises(TypeError, match=r"required parameter\(s\) name are None"):
             _drop(dialect, name=None).to_sql()
 
     @pytest.mark.parametrize("name", ["", "  "])
@@ -273,26 +259,15 @@ class TestProbeGating:
 
 class TestAlterSuggestion:
     @staticmethod
-    def _request(dialect, **shape_kwargs):
-        shape = IndexChangeShape(**shape_kwargs)
-        return AlterTableRequest(
-            table=Table(dialect, "events"),
-            indexes=(shape,),
-            requested=(AlterTableProperty.INDEXES,),
-        )
+    def _table(dialect):
+        return Table(dialect, "events")
 
     def test_add_renders_the_expression_spelling(self, dialect):
-        declaration = IndexDefinition(
-            dialect, name="idx_val", columns=["val"], type="minmax"
+        declaration = IndexDefinition(dialect, name="idx_val", columns=["val"], type="minmax")
+        answer = dialect.suggest_alter_add_index(
+            AlterAddIndexRequest(table=self._table(dialect), declaration=declaration)
         )
-        answer = dialect.suggest_alter_table(
-            self._request(
-                dialect,
-                name="idx_val",
-                operation=TableObjectOperation.CREATE,
-                declaration=declaration,
-            )
-        )
+        assert answer.status is SuggestionAnswerStatus.SATISFIED
         assert answer.steps[0].role.value == "add_index"
         assert answer.steps[0].statement.to_sql() == (
             "ALTER TABLE `events` ADD INDEX `idx_val` `val` TYPE minmax GRANULARITY 1",
@@ -300,16 +275,8 @@ class TestAlterSuggestion:
         )
 
     def test_drop_renders_the_name_only(self, dialect):
-        declaration = IndexDefinition(
-            dialect, name="idx_val", columns=["val"], type="minmax"
-        )
-        answer = dialect.suggest_alter_table(
-            self._request(
-                dialect,
-                name="idx_val",
-                operation=TableObjectOperation.DROP,
-                old_declaration=declaration,
-            )
+        answer = dialect.suggest_alter_drop_index(
+            AlterDropIndexRequest(table=self._table(dialect), name="idx_val")
         )
         assert answer.steps[0].role.value == "drop_index"
         assert answer.steps[0].statement.to_sql() == (
@@ -317,38 +284,23 @@ class TestAlterSuggestion:
             (),
         )
 
-    def test_redeclare_drops_then_adds(self, dialect):
-        old = IndexDefinition(dialect, name="idx_old", columns=["val"], type="minmax")
-        new = IndexDefinition(dialect, name="idx_new", columns=["val"], type="minmax")
-        answer = dialect.suggest_alter_table(
-            self._request(
-                dialect,
-                name="idx_old",
-                operation=TableObjectOperation.ALTER,
-                old_declaration=old,
-                declaration=new,
-            )
+    def test_rename_is_refused_with_the_drop_and_add_route(self, dialect):
+        answer = dialect.suggest_alter_rename_index(
+            AlterRenameIndexRequest(table=self._table(dialect), name="idx_old", new_name="idx_new")
         )
-        assert [step.role.value for step in answer.steps] == ["drop_index", "add_index"]
-        assert answer.steps[0].statement.to_sql()[0] == (
-            "ALTER TABLE `events` DROP INDEX `idx_old`"
+        assert answer.status is SuggestionAnswerStatus.REFUSED
+        assert answer.state is SuggestionValueState.ABSENT
+        assert answer.alternatives == (
+            AlterTableOperation.DROP_INDEX,
+            AlterTableOperation.ADD_INDEX,
         )
-        assert answer.steps[1].statement.to_sql()[0] == (
-            "ALTER TABLE `events` ADD INDEX `idx_new` `val` TYPE minmax GRANULARITY 1"
-        )
+        assert answer.steps == ()
 
     def test_multi_column_add_is_left_unmaterialised(self, dialect):
-        declaration = IndexDefinition(
-            dialect, name="idx_ab", columns=["a", "b"], type="minmax"
+        declaration = IndexDefinition(dialect, name="idx_ab", columns=["a", "b"], type="minmax")
+        answer = dialect.suggest_alter_add_index(
+            AlterAddIndexRequest(table=self._table(dialect), declaration=declaration)
         )
-        answer = dialect.suggest_alter_table(
-            self._request(
-                dialect,
-                name="idx_ab",
-                operation=TableObjectOperation.CREATE,
-                declaration=declaration,
-            )
-        )
-        assert answer.status.value == "refused"
-        assert answer.state.value == "absent"
+        assert answer.status is SuggestionAnswerStatus.REFUSED
+        assert answer.state is SuggestionValueState.ABSENT
         assert answer.steps == ()

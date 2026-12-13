@@ -1,25 +1,35 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/drop_table_suggestion.py
-"""ClickHouse's DROP TABLE suggestion."""
+"""ClickHouse's DROP TABLE suggestion.
+
+The request is the typed ``DropTableRequest``: the table reference plus the
+caller's modifiers and the dependent objects it knows about.  ``DROP TABLE``
+removes every part of the table at once, so partitioning adds no step.  A
+dependent object the caller names is planned before the table; ClickHouse has
+no sequence object, so sequences are only reported by disposition, never turned
+into a ``DROP SEQUENCE`` step.  The engine has no ACID DDL: a multi-step chain
+still runs and carries the advisory that it cannot be rolled back.
+"""
 
 from __future__ import annotations
 
 from ....expression.objects import Table
 from ....expression.statements import DropTableStatement
 from ....suggestion import (
+    ChangePointFallback,
+    DropTableFallback,
     DropTableRequest,
     DropTableSuggestion,
-    PartitionProperty,
     SuggestionAnswerStatus,
     SuggestionValueState,
     TableStepRole,
     chain_advisories,
     dependent_constraint_statements,
-    drop_table_steps,
     dialect_transactional_ddl,
+    drop_table_steps,
     failure_policy,
     has_plan_facts,
-    partition_property_reports,
     sequence_dispositions,
+    suggestion_property_reports,
     supplied_properties,
 )
 
@@ -27,70 +37,95 @@ __all__ = ["ClickHouseDropTableSuggestionMixin"]
 
 
 class ClickHouseDropTableSuggestionMixin:
-    """Plan ClickHouse's DROP TABLE: the table, then whatever it can name.
+    """Plan ClickHouse's DROP TABLE: the table, then whatever it can name."""
 
-    ``DROP TABLE`` removes every part of the table at once, so partitioning
-    adds no step.  A dependent object the caller names is planned before the
-    table; ClickHouse has no sequence object, so sequences are only reported
-    by disposition, never turned into a ``DROP SEQUENCE`` step.  The engine has
-    no ACID DDL: a multi-step chain still runs and carries the advisory that it
-    cannot be rolled back.
-    """
-
-    def suggest_drop_table(self, request) -> DropTableSuggestion:
-        # The partition table-drop adapter reuses this method with a
-        # PartitionTableDropRequest, which declares none of DROP TABLE's own facts.
+    def suggest_drop_table(self, request: DropTableRequest) -> DropTableSuggestion:
         table = request.table
-        if isinstance(request, DropTableRequest):
-            if_exists = request.if_exists
-            cascade = request.cascade
-            restrict = request.restrict
-            purge = request.purge
-            owned_sequences = tuple(request.owned_sequences or ())
-            external_sequences = tuple(request.external_sequences or ())
-            inbound_foreign_keys = tuple(request.inbound_foreign_keys or ())
-        else:
-            if_exists = cascade = restrict = purge = False
-            owned_sequences = ()
-            external_sequences = ()
-            inbound_foreign_keys = ()
-        statement = (
-            DropTableStatement(
-                self,
-                table,
-                if_exists=if_exists,
-                cascade=cascade,
-                restrict=restrict,
-                purge=purge,
+        if not isinstance(table, Table):
+            reason = "DROP TABLE needs an expression Table reference"
+            return DropTableSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=(ChangePointFallback.SUPPLY_DECLARATION,),
+                reason=reason,
+                property_reports=suggestion_property_reports(
+                    request.requested,
+                    (),
+                    {item: reason for item in request.requested},
+                ),
             )
-            if isinstance(table, Table)
-            else None
+        if request.cascade or request.restrict:
+            reason = (
+                "ClickHouse DROP TABLE has no CASCADE/RESTRICT spelling; drop the "
+                "dependent objects first"
+            )
+            return DropTableSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=(DropTableFallback.DROP_DEPENDENTS_FIRST,),
+                reason=reason,
+                property_reports=suggestion_property_reports(
+                    request.requested,
+                    (),
+                    {item: reason for item in request.requested},
+                ),
+            )
+        if request.purge and not self.supports_purge_on_drop_table():
+            reason = "ClickHouse DROP TABLE has no PURGE spelling"
+            return DropTableSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=(ChangePointFallback.MIGRATION,),
+                reason=reason,
+                property_reports=suggestion_property_reports(
+                    request.requested,
+                    (),
+                    {item: reason for item in request.requested},
+                ),
+            )
+        if request.if_exists and not self.supports_if_exists_table():
+            reason = "this dialect has no DROP TABLE IF EXISTS"
+            return DropTableSuggestion(
+                status=SuggestionAnswerStatus.REFUSED,
+                state=SuggestionValueState.ABSENT,
+                alternatives=(ChangePointFallback.MIGRATION,),
+                reason=reason,
+                property_reports=suggestion_property_reports(
+                    request.requested,
+                    (),
+                    {item: reason for item in request.requested},
+                ),
+            )
+        statement = DropTableStatement(
+            self,
+            table,
+            if_exists=request.if_exists,
+            cascade=False,
+            restrict=False,
+            purge=request.purge,
         )
-        supported = statement is not None and self.supports_drop_table()
-        partition_names = {str(item) for item in PartitionProperty}
-        reports = partition_property_reports(
+        supported = self.supports_drop_table()
+        reports = suggestion_property_reports(
             request.requested,
-            ((PartitionProperty.TABLE,) if table is not None else ())
-            + supplied_properties(request),
+            supplied_properties(request) if supported else (),
             {
-                name: (
-                    "DROP TABLE needs an expression Table reference"
-                    if str(name) in partition_names
-                    else "the requested DROP TABLE property was not supplied"
-                )
-                for name in request.requested
+                item: "the requested DROP TABLE property was not supplied"
+                for item in request.requested
             },
         )
         transactional = dialect_transactional_ddl(self)
         dispositions = (
-            sequence_dispositions(self, owned_sequences, external_sequences) if supported else ()
+            sequence_dispositions(self, request.owned_sequences, request.external_sequences)
+            if supported
+            else ()
         )
         steps = ()
         if supported and has_plan_facts(request):
-            dependent = inbound_foreign_keys
             steps = drop_table_steps(
-                dependent_constraints=dependent,
-                dependent_statements=dependent_constraint_statements(self, dependent),
+                dependent_constraints=request.inbound_foreign_keys,
+                dependent_statements=dependent_constraint_statements(
+                    self, request.inbound_foreign_keys
+                ),
                 table_statement=statement,
             )
         step_count = len(steps) if steps else 1
@@ -98,21 +133,23 @@ class ClickHouseDropTableSuggestionMixin:
         statements = (
             tuple(step.statement for step in steps if step.statement is not None)
             if steps
-            else ((statement,) if supported else ())
+            else (statement,)
         )
         return DropTableSuggestion(
             status=(
                 SuggestionAnswerStatus.SATISFIED if supported else SuggestionAnswerStatus.REFUSED
             ),
-            state=SuggestionValueState.VALUED if supported else SuggestionValueState.ABSENT,
-            statements=statements,
+            state=(SuggestionValueState.VALUED if supported else SuggestionValueState.ABSENT),
+            statements=statements if supported else (),
             inline=supported and (not steps or single_table_step),
             transactional_ddl=transactional,
             property_reports=reports,
             steps=steps,
             failure_policy=failure_policy(transactional, step_count),
             advisories=chain_advisories(transactional, step_count),
-            owned_sequences=owned_sequences,
-            external_sequences=external_sequences,
+            alternatives=() if supported else (ChangePointFallback.MIGRATION,),
+            reason="" if supported else "this dialect cannot drop a table",
+            owned_sequences=request.owned_sequences,
+            external_sequences=request.external_sequences,
             sequence_dispositions=dispositions,
         )

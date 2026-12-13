@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from ....expression.objects import Table
 from ....suggestion import (
+    CreateTableRequest,
     CreateTableSuggestion,
     PartitionProperty,
     SuggestionAnswerStatus,
@@ -18,7 +19,7 @@ from ....suggestion import (
     failure_policy,
     generated_key_object,
     has_plan_facts,
-    partition_property_reports,
+    suggestion_property_reports,
     supplied_properties,
 )
 from ....suggestion.protocols import GeneratedKeySuggestionSupport
@@ -37,7 +38,7 @@ class ClickHouseCreateTableSuggestionMixin:
     carries the advisory that it cannot be rolled back.
     """
 
-    def suggest_create_table(self, request) -> CreateTableSuggestion:
+    def suggest_create_table(self, request: CreateTableRequest) -> CreateTableSuggestion:
         table = request.table
         supported = isinstance(table, Table) and self.supports_create_table()
         partition_names = {str(item) for item in PartitionProperty}
@@ -46,7 +47,7 @@ class ClickHouseCreateTableSuggestionMixin:
         honoured = ((PartitionProperty.TABLE,) if isinstance(table, Table) else ()) + tuple(
             name for name in supplied_properties(request) if name != "constraints"
         )
-        reports = partition_property_reports(
+        reports = suggestion_property_reports(
             request.requested,
             honoured,
             {
