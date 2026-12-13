@@ -60,7 +60,7 @@ class ClickHousePartitionCliAdapter:
 
     def open_backend(self, args: argparse.Namespace) -> Any:
         """Return a connected, introspected ClickHouse backend for *args*."""
-        if getattr(args, "is_async", False):
+        if args.is_async:
             raise _UsageError("the partition command is synchronous; drop --async")
         return create_backend(args)
 
@@ -73,11 +73,11 @@ class ClickHousePartitionCliAdapter:
         database and table, matching the qualified name a user already writes
         in SQL.
         """
-        if getattr(args, "schema", None):
+        if args.schema:
             raise _UsageError(
                 "ClickHouse has no schema level: pass --catalog (the database) instead of --schema"
             )
-        catalog = getattr(args, "catalog", None)
+        catalog = args.catalog
         name = args.table
         if catalog is None and "." in name:
             catalog, _, name = name.partition(".")
@@ -85,7 +85,7 @@ class ClickHousePartitionCliAdapter:
 
     def state_schema(self, table):
         """ClickHouse's database is the catalog slot the introspector calls schema."""
-        return getattr(table, "catalog_name", None) or getattr(table, "schema_name", None)
+        return table.catalog_name or table.schema_name
 
     def make_definition(self, dialect: Any, text: str) -> Any:
         """Read one ``--definition``/``--target`` argument.
