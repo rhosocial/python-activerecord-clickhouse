@@ -30,7 +30,6 @@ from ....expression import BaseExpression
 from ....expression.objects import Table
 from ....expression.statements import (
     AlterTableStatement,
-    ColumnDefinition,
     ColumnPrimaryKeyConstraint,
     CreateTableStatement,
     ModifyColumnAction,
@@ -419,7 +418,12 @@ class ClickHouseTableReshapeSuggestionMixin:
                     source,
                     ModifyColumnAction(
                         self,
-                        ColumnDefinition(self, column.name, column.data_type),
+                        self._project_column_definition(
+                            column,
+                            key_columns=tuple(self._primary_key_columns(declaration)),
+                            widen_integers=len(self._primary_key_columns(declaration))
+                            == 1,
+                        ),
                     ),
                 )
                 for column in declaration.columns
