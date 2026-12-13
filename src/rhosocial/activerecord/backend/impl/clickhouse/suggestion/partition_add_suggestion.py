@@ -9,9 +9,9 @@ PARTITION`` verb. This lifecycle point is a genuine no-op: the answer is
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionAddRequest,
     PartitionAddSuggestion,
     PartitionProperty,
-    PartitionRequest,
 )
 from ._common import ClickHousePartitionSuggestionBase, _no_action
 
@@ -21,7 +21,7 @@ __all__ = ["ClickHousePartitionAddSuggestionMixin"]
 class ClickHousePartitionAddSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Answer that a partition appears with its first row (no ADD verb)."""
 
-    def suggest_partition_add(self, request: PartitionRequest) -> PartitionAddSuggestion:
+    def suggest_partition_add(self, request: PartitionAddRequest) -> PartitionAddSuggestion:
         honoured = []
         reasons = {
             PartitionProperty.DEFINITIONS: (

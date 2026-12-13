@@ -39,7 +39,7 @@ class ClickHouseDropTableSuggestionMixin:
 
     def suggest_drop_table(self, request) -> DropTableSuggestion:
         # The partition table-drop adapter reuses this method with a
-        # PartitionRequest, which declares none of DROP TABLE's own facts.
+        # PartitionTableDropRequest, which declares none of DROP TABLE's own facts.
         table = request.table
         if isinstance(request, DropTableRequest):
             if_exists = request.if_exists

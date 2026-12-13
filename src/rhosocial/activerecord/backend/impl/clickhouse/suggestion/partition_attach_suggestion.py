@@ -8,9 +8,9 @@ from the table's ``detached/`` directory; it is the inverse of detach.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionAttachRequest,
     PartitionAttachSuggestion,
     PartitionProperty,
-    PartitionRequest,
 )
 from ..expression import ClickHouseAttachPartitionStatement
 from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
@@ -21,7 +21,9 @@ __all__ = ["ClickHousePartitionAttachSuggestionMixin"]
 class ClickHousePartitionAttachSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... ATTACH PARTITION ID``."""
 
-    def suggest_partition_attach(self, request: PartitionRequest) -> PartitionAttachSuggestion:
+    def suggest_partition_attach(
+        self, request: PartitionAttachRequest
+    ) -> PartitionAttachSuggestion:
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())

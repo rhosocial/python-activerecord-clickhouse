@@ -46,7 +46,17 @@ from rhosocial.activerecord.backend.suggestion import (
     IndexShape,
     PartitionMoveTarget,
     PartitionProperty,
-    PartitionRequest,
+    PartitionAddRequest,
+    PartitionAttachRequest,
+    PartitionBuildRequest,
+    PartitionDetachRequest,
+    PartitionDropRequest,
+    PartitionMergeRequest,
+    PartitionMoveRequest,
+    PartitionRemovePartitioningRequest,
+    PartitionRetentionRequest,
+    PartitionSplitRequest,
+    PartitionTableDropRequest,
     PartitionStrategy,
     SuggestionAnswerStatus,
     SuggestionValueState,
@@ -167,7 +177,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
     first = names[0] if names else "202601"
     last = names[-1] if names else "202602"
     requests = {
-        "build": PartitionRequest.for_build(
+        "build": PartitionBuildRequest(
             STRATEGY,
             keys=[Column(dialect, PARTITION_COLUMN)],
             requested=(
@@ -177,24 +187,24 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             ),
         ),
         # A partition appears with its first row; there is no ADD PARTITION.
-        "add": PartitionRequest.for_add(STRATEGY, table=table),
-        "detach": PartitionRequest.for_detach(STRATEGY, table=table, names=(last,)),
-        "attach": PartitionRequest.for_attach(STRATEGY, table=table, names=(last,)),
-        "move": PartitionRequest.for_move(
+        "add": PartitionAddRequest(STRATEGY, table=table),
+        "detach": PartitionDetachRequest(STRATEGY, table=table, names=(last,)),
+        "attach": PartitionAttachRequest(STRATEGY, table=table, names=(last,)),
+        "move": PartitionMoveRequest(
             STRATEGY,
             table=table,
             names=(first,),
             destination="default",
             destination_kind=PartitionMoveTarget.DISK,
         ),
-        "drop": PartitionRequest.for_drop(STRATEGY, table=table, names=(last,)),
-        "split": PartitionRequest.for_split(STRATEGY, table=table, source=last),
-        "merge": PartitionRequest.for_merge(STRATEGY, table=table, names=(first, last)),
-        "retention": PartitionRequest.for_retention(
+        "drop": PartitionDropRequest(STRATEGY, table=table, names=(last,)),
+        "split": PartitionSplitRequest(STRATEGY, table=table, source=last),
+        "merge": PartitionMergeRequest(STRATEGY, table=table, names=(first, last)),
+        "retention": PartitionRetentionRequest(
             STRATEGY, table=table, definitions=(first,), cutoff="2026-02-01"
         ),
-        "remove_partitioning": PartitionRequest.for_remove_partitioning(STRATEGY, table=table),
-        "table_drop": PartitionRequest.for_table_drop(STRATEGY, table=table),
+        "remove_partitioning": PartitionRemovePartitioningRequest(STRATEGY, table=table),
+        "table_drop": PartitionTableDropRequest(STRATEGY, table=table),
     }
     return [
         Step(
@@ -396,7 +406,7 @@ def _run_table_lifecycle(backend, dialect, apply: bool) -> None:
                     references="users(id)",
                 ),
             ),
-            partition=PartitionRequest.for_build(STRATEGY, keys=(PARTITION_COLUMN,)),
+            partition=PartitionBuildRequest(STRATEGY, keys=(PARTITION_COLUMN,)),
             generated_key=GeneratedKeyRequest(
                 default_type=IntegerType(dialect),
                 preference=GeneratedKeyPreference.ANY,

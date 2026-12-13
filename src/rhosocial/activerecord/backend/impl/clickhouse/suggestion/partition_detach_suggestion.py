@@ -8,9 +8,9 @@ deleting its data; the server forgets it until it is attached again.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionDetachRequest,
     PartitionDetachSuggestion,
     PartitionProperty,
-    PartitionRequest,
 )
 from ..expression import ClickHouseDetachPartitionStatement
 from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
@@ -21,7 +21,9 @@ __all__ = ["ClickHousePartitionDetachSuggestionMixin"]
 class ClickHousePartitionDetachSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... DETACH PARTITION ID``."""
 
-    def suggest_partition_detach(self, request: PartitionRequest) -> PartitionDetachSuggestion:
+    def suggest_partition_detach(
+        self, request: PartitionDetachRequest
+    ) -> PartitionDetachSuggestion:
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())

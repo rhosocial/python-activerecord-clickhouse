@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from ....suggestion import (
     PartitionProperty,
-    PartitionRequest,
+    PartitionRetentionRequest,
     PartitionRetentionSuggestion,
 )
 from ..expression import ClickHouseDropPartitionStatement
@@ -26,7 +26,7 @@ class ClickHousePartitionRetentionSuggestionMixin(ClickHousePartitionSuggestionB
     """Retire an explicit set of partition ids, one ``DROP PARTITION ID`` each."""
 
     def suggest_partition_retention(
-        self, request: PartitionRequest
+        self, request: PartitionRetentionRequest
     ) -> PartitionRetentionSuggestion:
         ids = request.definitions
         table = self._suggestion_table_name(request)

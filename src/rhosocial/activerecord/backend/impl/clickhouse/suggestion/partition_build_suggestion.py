@@ -10,10 +10,10 @@ refused with the operation that can still serve the intent.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionBuildRequest,
     PartitionBuildSuggestion,
     PartitionOperation,
     PartitionProperty,
-    PartitionRequest,
 )
 from ..expression import ClickHouseStorageOptionKind, ClickHouseTableStorageOption
 from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
@@ -24,7 +24,9 @@ __all__ = ["ClickHousePartitionBuildSuggestionMixin"]
 class ClickHousePartitionBuildSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest the inline ``PARTITION BY <expr>`` storage clause for CREATE TABLE."""
 
-    def suggest_partition_build(self, request: PartitionRequest) -> PartitionBuildSuggestion:
+    def suggest_partition_build(
+        self, request: PartitionBuildRequest
+    ) -> PartitionBuildSuggestion:
         expressions = self._suggestion_expressions(request)
         honoured = []
         reasons = {}

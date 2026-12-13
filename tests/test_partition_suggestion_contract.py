@@ -6,12 +6,12 @@ existing partitions by server-assigned id. This module checks that the dialect
 satisfies the per-operation suggestion protocols it implements, answers each
 decision point honestly when there is no usable plan, and emits *real*
 expression nodes (never SQL text) when the plan does carry one. No live server
-is needed, so it runs under ``--noconftest`` when the root conftest lacks
-configuration.
+is needed.
 
 A refusal is ``refused`` + ``absent`` + a non-empty tuple of
 ``PartitionOperation`` alternatives; an operation with nothing to do is
-``satisfied`` + ``absent`` with no operations.
+``satisfied`` + ``absent`` with no operations; an operation whose protocol the
+dialect does not implement resolves to ``implemented=False``.
 """
 
 import pytest
@@ -21,10 +21,26 @@ from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.suggestion import (
     CreateTableRequest,
     DropTableRequest,
+    PartitionAddRequest,
+    PartitionAttachRequest,
+    PartitionBuildRequest,
+    PartitionCoalesceRequest,
+    PartitionDetachRequest,
+    PartitionDropRequest,
+    PartitionExchangeRequest,
+    PartitionMergeRequest,
+    PartitionMoveRequest,
+    PartitionMoveTarget,
     PartitionOperation,
     PartitionProperty,
-    PartitionRequest,
+    PartitionRemovePartitioningRequest,
+    PartitionRetentionRequest,
+    PartitionSplitRequest,
     PartitionStrategy,
+    PartitionSubAddRequest,
+    PartitionTableDropRequest,
+    PartitionTruncateRequest,
+    resolve_partition_suggestion,
     SuggestionAnswerStatus,
     SuggestionValueState,
 )
@@ -32,9 +48,12 @@ from rhosocial.activerecord.backend.suggestion.protocols import (
     CreateTableSuggestionSupport,
     DropTableSuggestionSupport,
     PartitionAddSuggestionSupport,
+    PartitionAttachSuggestionSupport,
     PartitionBuildSuggestionSupport,
+    PartitionDetachSuggestionSupport,
     PartitionDropSuggestionSupport,
     PartitionMergeSuggestionSupport,
+    PartitionMoveSuggestionSupport,
     PartitionRemovePartitioningSuggestionSupport,
     PartitionRetentionSuggestionSupport,
     PartitionSplitSuggestionSupport,
@@ -53,19 +72,42 @@ from rhosocial.activerecord.backend.impl.clickhouse.expression import (
 #: inline ``PARTITION BY <expr>`` clause, which is what ``EXPRESSION`` says.
 STRATEGY = PartitionStrategy.EXPRESSION
 
+#: The operations ClickHouse answers: its protocol and method are present.
 CASES = [
-    ("build", PartitionBuildSuggestionSupport, "suggest_partition_build"),
-    ("table_drop", PartitionTableDropSuggestionSupport, "suggest_partition_table_drop"),
+    ("build", PartitionBuildRequest, PartitionBuildSuggestionSupport, "suggest_partition_build"),
+    (
+        "table_drop",
+        PartitionTableDropRequest,
+        PartitionTableDropSuggestionSupport,
+        "suggest_partition_table_drop",
+    ),
     (
         "remove_partitioning",
+        PartitionRemovePartitioningRequest,
         PartitionRemovePartitioningSuggestionSupport,
         "suggest_partition_remove_partitioning",
     ),
-    ("add", PartitionAddSuggestionSupport, "suggest_partition_add"),
-    ("drop", PartitionDropSuggestionSupport, "suggest_partition_drop"),
-    ("split", PartitionSplitSuggestionSupport, "suggest_partition_split"),
-    ("merge", PartitionMergeSuggestionSupport, "suggest_partition_merge"),
-    ("retention", PartitionRetentionSuggestionSupport, "suggest_partition_retention"),
+    ("add", PartitionAddRequest, PartitionAddSuggestionSupport, "suggest_partition_add"),
+    ("drop", PartitionDropRequest, PartitionDropSuggestionSupport, "suggest_partition_drop"),
+    ("attach", PartitionAttachRequest, PartitionAttachSuggestionSupport, "suggest_partition_attach"),
+    ("detach", PartitionDetachRequest, PartitionDetachSuggestionSupport, "suggest_partition_detach"),
+    ("move", PartitionMoveRequest, PartitionMoveSuggestionSupport, "suggest_partition_move"),
+    ("split", PartitionSplitRequest, PartitionSplitSuggestionSupport, "suggest_partition_split"),
+    ("merge", PartitionMergeRequest, PartitionMergeSuggestionSupport, "suggest_partition_merge"),
+    (
+        "retention",
+        PartitionRetentionRequest,
+        PartitionRetentionSuggestionSupport,
+        "suggest_partition_retention",
+    ),
+]
+
+#: Operations ClickHouse does not implement: structural skips, never absent values.
+SKIPPED = [
+    ("truncate", PartitionTruncateRequest(STRATEGY)),
+    ("exchange", PartitionExchangeRequest(STRATEGY)),
+    ("coalesce", PartitionCoalesceRequest(STRATEGY)),
+    ("sub_add", PartitionSubAddRequest(STRATEGY)),
 ]
 
 #: Each lifecycle point asks only about the properties this backend reads.
@@ -77,11 +119,19 @@ REQUESTED_PROPERTIES = {
     ),
     "add": (PartitionProperty.STRATEGY, PartitionProperty.TABLE),
     "drop": (PartitionProperty.TABLE, PartitionProperty.NAMES),
+    "attach": (PartitionProperty.TABLE, PartitionProperty.NAMES),
+    "detach": (PartitionProperty.TABLE, PartitionProperty.NAMES),
+    "move": (
+        PartitionProperty.TABLE,
+        PartitionProperty.NAMES,
+        PartitionProperty.DESTINATION,
+    ),
     "split": (
         PartitionProperty.TABLE,
         PartitionProperty.SOURCE,
         PartitionProperty.TARGET,
     ),
+    "merge": (PartitionProperty.STRATEGY,),
     "retention": (
         PartitionProperty.STRATEGY,
         PartitionProperty.CUTOFF,
@@ -89,18 +139,6 @@ REQUESTED_PROPERTIES = {
     ),
     "remove_partitioning": (PartitionProperty.TABLE, PartitionProperty.STRATEGY),
     "table_drop": (PartitionProperty.TABLE,),
-    "merge": (PartitionProperty.STRATEGY,),
-}
-
-REQUEST_FACTORIES = {
-    "build": PartitionRequest.for_build,
-    "add": PartitionRequest.for_add,
-    "drop": PartitionRequest.for_drop,
-    "split": PartitionRequest.for_split,
-    "merge": PartitionRequest.for_merge,
-    "retention": PartitionRequest.for_retention,
-    "remove_partitioning": PartitionRequest.for_remove_partitioning,
-    "table_drop": PartitionRequest.for_table_drop,
 }
 
 
@@ -108,9 +146,10 @@ def _request(name, *, requested=None, **fields):
     """Build the explicit request for one lifecycle point."""
     if requested is None:
         requested = REQUESTED_PROPERTIES[name]
+    request_class = dict((case[0], case[1]) for case in CASES)[name]
     if name == "table_drop" and "table" in fields and isinstance(fields["table"], str):
         fields["table"] = Table(ClickHouseDialect(), fields["table"])
-    return REQUEST_FACTORIES[name](STRATEGY, requested=requested, **fields)
+    return request_class(STRATEGY, requested=requested, **fields)
 
 
 @pytest.fixture
@@ -119,7 +158,7 @@ def dialect():
 
 
 def test_dialect_satisfies_every_implemented_protocol(dialect):
-    for _name, protocol, _method in CASES:
+    for _name, _request_class, protocol, _method in CASES:
         assert isinstance(dialect, protocol), protocol.__name__
     assert isinstance(dialect, CreateTableSuggestionSupport)
     assert isinstance(dialect, DropTableSuggestionSupport)
@@ -138,8 +177,8 @@ def test_create_and_drop_table_answer_the_table_lifecycle(dialect):
     assert dropped.statements[0].to_sql()[0] == "DROP TABLE `visits`"
 
 
-@pytest.mark.parametrize("name,protocol,method", CASES, ids=[c[0] for c in CASES])
-def test_no_plan_is_never_silent(dialect, name, protocol, method):
+@pytest.mark.parametrize("name,request_class,protocol,method", CASES, ids=[c[0] for c in CASES])
+def test_no_plan_is_never_silent(dialect, name, request_class, protocol, method):
     suggestion = getattr(dialect, method)(_request(name))
     assert suggestion.state is not None
     if suggestion.status is SuggestionAnswerStatus.REFUSED:
@@ -148,6 +187,29 @@ def test_no_plan_is_never_silent(dialect, name, protocol, method):
         assert all(
             isinstance(item, PartitionOperation) for item in suggestion.alternatives
         )
+
+
+@pytest.mark.parametrize("name,partition_request", SKIPPED, ids=[c[0] for c in SKIPPED])
+def test_unimplemented_operations_are_structural_skips(dialect, name, partition_request):
+    resolution = resolve_partition_suggestion(dialect, partition_request)
+    assert resolution.implemented is False
+    assert resolution.answer is None
+    assert not hasattr(dialect, f"suggest_partition_{name}")
+
+
+@pytest.mark.parametrize("name,request_class,protocol,method", CASES, ids=[c[0] for c in CASES])
+def test_implemented_operations_resolve_to_their_value_class(
+    dialect, name, request_class, protocol, method
+):
+    resolution = resolve_partition_suggestion(dialect, _request(name))
+    assert resolution.implemented is True
+    assert resolution.answer is not None
+    expected = "Partition" + "".join(part.title() for part in name.split("_")) + "Suggestion"
+    assert type(resolution.answer).__name__ == expected
+
+
+def test_no_family_maintenance_method_exists(dialect):
+    assert not hasattr(dialect, "suggest_partition_maintenance")
 
 
 def test_build_returns_real_partition_by_storage_option(dialect):
@@ -228,8 +290,10 @@ def test_retention_is_conservative_without_explicit_ids(dialect):
     assert no_table.status is SuggestionAnswerStatus.REFUSED
 
 
-@pytest.mark.parametrize("name,protocol,method", CASES, ids=[c[0] for c in CASES])
-def test_reports_cover_exactly_the_requested_properties(dialect, name, protocol, method):
+@pytest.mark.parametrize("name,request_class,protocol,method", CASES, ids=[c[0] for c in CASES])
+def test_reports_cover_exactly_the_requested_properties(
+    dialect, name, request_class, protocol, method
+):
     request = _request(name)
     suggestion = getattr(dialect, method)(request)
     names = [report.name for report in suggestion.property_reports]
@@ -255,6 +319,23 @@ def test_add_stays_a_no_op_and_explains_first_row_creation(dialect):
         item.name: item for item in suggestion.property_reports
     }[PartitionProperty.DEFINITIONS]
     assert "first row" in report.reason
+
+
+def test_split_and_merge_refuse_toward_build(dialect):
+    split = dialect.suggest_partition_split(_request("split", table="visits"))
+    assert split.status is SuggestionAnswerStatus.REFUSED
+    assert split.alternatives == (PartitionOperation.BUILD,)
+    merge = dialect.suggest_partition_merge(_request("merge", table="visits"))
+    assert merge.status is SuggestionAnswerStatus.REFUSED
+    assert merge.alternatives == (PartitionOperation.BUILD,)
+
+
+def test_remove_partitioning_refuses_toward_rebuild(dialect):
+    suggestion = dialect.suggest_partition_remove_partitioning(
+        _request("remove_partitioning", table="visits")
+    )
+    assert suggestion.status is SuggestionAnswerStatus.REFUSED
+    assert suggestion.alternatives == (PartitionOperation.REBUILD,)
 
 
 def test_supported_answers_honour_the_properties_they_consume(dialect):
@@ -296,30 +377,28 @@ def test_no_report_for_an_unrequested_property(dialect):
 
 
 def test_reports_follow_the_requested_set_on_a_default_request(dialect):
-    request = PartitionRequest.for_merge(STRATEGY, table="visits")
+    request = PartitionMergeRequest(STRATEGY, table="visits")
     suggestion = dialect.suggest_partition_merge(request)
     assert [report.name for report in suggestion.property_reports] == list(request.requested)
     assert request.requested == ("strategy", "table", "source", "target")
 
-def test_detach_attach_and_move_render_real_statements(dialect):
-    from rhosocial.activerecord.backend.expression.objects import Table
-    from rhosocial.activerecord.backend.suggestion import PartitionMoveTarget
 
+def test_detach_attach_and_move_render_real_statements(dialect):
     table = Table(dialect, "visits")
     detach = dialect.suggest_partition_detach(
-        PartitionRequest.for_detach(STRATEGY, table=table, names=("202601",))
+        PartitionDetachRequest(STRATEGY, table=table, names=("202601",))
     )
     assert detach.operations[0].to_sql()[0] == (
         "ALTER TABLE `visits` DETACH PARTITION ID '202601'"
     )
     attach = dialect.suggest_partition_attach(
-        PartitionRequest.for_attach(STRATEGY, table=table, names=("202601",))
+        PartitionAttachRequest(STRATEGY, table=table, names=("202601",))
     )
     assert attach.operations[0].to_sql()[0] == (
         "ALTER TABLE `visits` ATTACH PARTITION ID '202601'"
     )
     move = dialect.suggest_partition_move(
-        PartitionRequest.for_move(
+        PartitionMoveRequest(
             STRATEGY,
             table=table,
             names=("202601",),

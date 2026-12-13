@@ -10,10 +10,10 @@ a missing kind means ``DISK``, the clause ClickHouse documents first.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionMoveRequest,
     PartitionMoveSuggestion,
     PartitionMoveTarget,
     PartitionProperty,
-    PartitionRequest,
 )
 from ..expression import ClickHouseMovePartitionStatement
 from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
@@ -29,7 +29,7 @@ _DESTINATIONS = frozenset(
 class ClickHousePartitionMoveSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... MOVE PARTITION ID ... TO ...``."""
 
-    def suggest_partition_move(self, request: PartitionRequest) -> PartitionMoveSuggestion:
+    def suggest_partition_move(self, request: PartitionMoveRequest) -> PartitionMoveSuggestion:
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         kind = request.destination_kind or PartitionMoveTarget.DISK

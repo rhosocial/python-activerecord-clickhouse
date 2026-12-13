@@ -1,23 +1,22 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/_common.py
 """Shared helpers and the common base for ClickHouse's partition suggestions.
 
-Each of the eight partition-lifecycle suggestion mixins reads a small,
-documented set of fields from an opaque ``plan`` and turns them into real
-expression nodes. The plan-reading helper (``_get``) and the helpers that build
-a ``Table`` or a ``PARTITION BY`` expression tuple are used by more than one
-mixin, so they live here on a single base class that all eight mixins inherit.
-Splitting them out of the former single ``partition.py`` changes no behaviour.
+Each partition-operation suggestion mixin reads the typed request's own fields
+and turns them into real expression nodes. The helpers that build a ``Table``
+or a ``PARTITION BY`` expression tuple are used by more than one mixin, so they
+live here on a single base class that every mixin inherits.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Any, Optional, Tuple
 
 from ....expression.bases.bases import BaseExpression
 from ....expression.objects import Table
 from ....suggestion import (
+    PartitionBuildRequest,
     PartitionOperation,
+    PartitionRequestBase,
     SuggestionAnswerStatus,
     SuggestionValueState,
     partition_property_reports,
@@ -25,26 +24,14 @@ from ....suggestion import (
 
 __all__ = [
     "ClickHousePartitionSuggestionBase",
-    "_get",
     "_no_action",
     "_refused",
     "_valued",
 ]
 
 
-def _get(plan: Any, name: str, default: Any = None) -> Any:
-    """Read one field from a mapping-shaped or attribute-shaped plan."""
-    if plan is None:
-        return default
-    if isinstance(plan, Mapping):
-        return plan.get(name, default)
-    if isinstance(plan, (str, bytes, int, float, bool, list, tuple, set, frozenset)):
-        return default
-    return vars(plan).get(name, default)
-
-
 def _valued(
-    request: Any,
+    request: PartitionRequestBase,
     suggestion_class: Any,
     operations: Any,
     honoured: Any = (),
@@ -60,7 +47,7 @@ def _valued(
 
 
 def _no_action(
-    request: Any,
+    request: PartitionRequestBase,
     suggestion_class: Any,
     honoured: Any = (),
     reasons: Any = None,
@@ -74,7 +61,7 @@ def _no_action(
 
 
 def _refused(
-    request: Any,
+    request: PartitionRequestBase,
     suggestion_class: Any,
     alternatives: Any = None,
     honoured: Any = (),
@@ -102,20 +89,20 @@ def _refused(
 
 
 class ClickHousePartitionSuggestionBase:
-    """Plan-reading helpers shared by ClickHouse's eight suggestion mixins."""
+    """Typed-request helpers shared by ClickHouse's partition suggestion mixins."""
 
-    def _suggestion_table(self, plan: Any) -> Optional[Table]:
-        """Build a ``Table`` from ``plan.table`` when it names one."""
-        target = _get(plan, "table")
+    def _suggestion_table(self, request: PartitionRequestBase) -> Optional[Table]:
+        """Build a ``Table`` from ``request.table`` when it names one."""
+        target = request.table
         if isinstance(target, Table):
             return target
         if isinstance(target, str) and target.strip():
             return Table(self, target)
         return None
 
-    def _suggestion_table_name(self, plan: Any) -> Optional[str]:
+    def _suggestion_table_name(self, request: PartitionRequestBase) -> Optional[str]:
         """Return a plain table name for the ``PARTITION ID`` statements."""
-        target = _get(plan, "table")
+        target = request.table
         if isinstance(target, Table):
             name = target.name
             return name if name.strip() else None
@@ -123,11 +110,11 @@ class ClickHousePartitionSuggestionBase:
             return target
         return None
 
-    def _suggestion_expressions(self, plan: Any) -> Optional[Tuple[BaseExpression, ...]]:
+    def _suggestion_expressions(
+        self, request: PartitionBuildRequest
+    ) -> Optional[Tuple[BaseExpression, ...]]:
         """Return the build's ``PARTITION BY`` expression nodes, if valid."""
-        raw = _get(plan, "expressions")
-        if raw is None:
-            raw = _get(plan, "keys")
+        raw = request.keys
         if isinstance(raw, BaseExpression):
             return (raw,)
         if (

@@ -11,8 +11,8 @@ from __future__ import annotations
 from ....suggestion import (
     PartitionOperation,
     PartitionProperty,
+    PartitionRemovePartitioningRequest,
     PartitionRemovePartitioningSuggestion,
-    PartitionRequest,
 )
 from ._common import ClickHousePartitionSuggestionBase, _refused
 
@@ -23,7 +23,7 @@ class ClickHousePartitionRemovePartitioningSuggestionMixin(ClickHousePartitionSu
     """Answer that no ALTER verb can add/remove/reorganise partitioning."""
 
     def suggest_partition_remove_partitioning(
-        self, request: PartitionRequest
+        self, request: PartitionRemovePartitioningRequest
     ) -> PartitionRemovePartitioningSuggestion:
         reasons = {
             PartitionProperty.TABLE: (

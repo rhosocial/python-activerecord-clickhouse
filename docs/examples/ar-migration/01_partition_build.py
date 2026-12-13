@@ -15,21 +15,19 @@ Run with (from the repository root)::
 
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.statements import PartitionByRangeClause
-from rhosocial.activerecord.backend.suggestion import PartitionRequest
+from rhosocial.activerecord.backend.suggestion import PartitionBuildRequest
 
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
 
 def show(label, suggestion):
-    """Render a tri-state suggestion: expression nodes, False, or None."""
+    """Render one decision: the expression nodes, or the decision's state."""
     operations = suggestion.operations
-    if operations is False:
-        print(f"  {label}: False (no mechanism)")
-    elif operations is None:
-        print(f"  {label}: None (no action needed)")
-    else:
-        for expr in operations:
-            print(f"  {label}: {expr.to_sql()[0]}")
+    if not operations:
+        print(f"  {label}: {suggestion.status.value} / {suggestion.state.value}")
+        return
+    for expr in operations:
+        print(f"  {label}: {expr.to_sql()[0]}")
 
 
 def main():
@@ -39,11 +37,11 @@ def main():
 
     print("== build: PARTITION BY <expr> ==")
     key = Column(dialect, "created_at")
-    request = PartitionRequest.for_build(strategy, keys=(key,))
+    request = PartitionBuildRequest(strategy, keys=(key,))
     show("build", dialect.suggest_partition_build(request))
 
     print("\n== a request with no key expression is declined ==")
-    show("build(empty)", dialect.suggest_partition_build(PartitionRequest.for_build(strategy)))
+    show("build(empty)", dialect.suggest_partition_build(PartitionBuildRequest(strategy)))
 
 
 if __name__ == "__main__":

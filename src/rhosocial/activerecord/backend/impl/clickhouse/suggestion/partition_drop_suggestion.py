@@ -10,9 +10,9 @@ refused with the corrected request as the alternative. Never SQL text.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionDropRequest,
     PartitionDropSuggestion,
     PartitionProperty,
-    PartitionRequest,
 )
 from ..expression import ClickHouseDropPartitionStatement
 from ._common import ClickHousePartitionSuggestionBase, _refused, _valued
@@ -23,7 +23,7 @@ __all__ = ["ClickHousePartitionDropSuggestionMixin"]
 class ClickHousePartitionDropSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Suggest ``ALTER TABLE ... DROP PARTITION ID '<id>'``."""
 
-    def suggest_partition_drop(self, request: PartitionRequest) -> PartitionDropSuggestion:
+    def suggest_partition_drop(self, request: PartitionDropRequest) -> PartitionDropSuggestion:
         table = self._suggestion_table_name(request)
         partition_id = request.names[0] if len(request.names) == 1 else None
         usable = bool(table) and isinstance(partition_id, str) and bool(partition_id.strip())

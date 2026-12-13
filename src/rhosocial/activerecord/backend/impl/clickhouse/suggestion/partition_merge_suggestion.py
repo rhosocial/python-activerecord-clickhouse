@@ -9,10 +9,10 @@ alternative.
 from __future__ import annotations
 
 from ....suggestion import (
+    PartitionMergeRequest,
     PartitionMergeSuggestion,
     PartitionOperation,
     PartitionProperty,
-    PartitionRequest,
 )
 from ._common import ClickHousePartitionSuggestionBase, _refused
 
@@ -22,7 +22,7 @@ __all__ = ["ClickHousePartitionMergeSuggestionMixin"]
 class ClickHousePartitionMergeSuggestionMixin(ClickHousePartitionSuggestionBase):
     """Answer that ClickHouse cannot merge partitions."""
 
-    def suggest_partition_merge(self, request: PartitionRequest) -> PartitionMergeSuggestion:
+    def suggest_partition_merge(self, request: PartitionMergeRequest) -> PartitionMergeSuggestion:
         reasons = {
             PartitionProperty.STRATEGY: (
                 "ClickHouse has no COALESCE / MERGE PARTITION verb; "

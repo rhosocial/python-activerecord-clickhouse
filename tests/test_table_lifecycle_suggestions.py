@@ -21,7 +21,7 @@ from rhosocial.activerecord.backend.suggestion import (
     GeneratedKeyPreference,
     GeneratedKeyRequest,
     IndexShape,
-    PartitionRequest,
+    PartitionBuildRequest,
     PartitionStrategy,
     TableAdvisory,
     TableStepRole,
@@ -39,7 +39,7 @@ def _table(dialect):
 class TestCreatePlan:
     def test_everything_stays_in_one_inline_table_step(self):
         dialect = _dialect()
-        partition = PartitionRequest.for_build(
+        partition = PartitionBuildRequest(
             PartitionStrategy.EXPRESSION, keys=("created_at",)
         )
         answer = dialect.suggest_create_table(
