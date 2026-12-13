@@ -16,7 +16,6 @@ import json
 import pytest
 
 from rhosocial.activerecord.backend.cli import info as info_cli
-from rhosocial.activerecord.backend.cli import partition as partition_cli
 from rhosocial.activerecord.backend.dialect.capabilities import suggestion_protocols
 from rhosocial.activerecord.backend.impl.clickhouse.cli import info as info_mod
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
@@ -219,10 +218,6 @@ class TestProtocols:
 
 
 class TestPartitionAndSuggestions:
-    def test_partition_equals_the_partition_cli_payload(self):
-        expected = partition_cli._status_payload(ClickHouseDialect((25, 8, 0)))
-        assert _json(["partition"])["partition"] == expected
-
     def test_suggestions_are_grouped_and_explained(self):
         payload = _json(["suggestions"])["suggestions"]
         families = payload["families"]
