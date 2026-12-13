@@ -26,7 +26,8 @@ import argparse
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Iterable, List, Optional, Sequence, Tuple
+from enum import Enum
+from typing import Any, Callable, Iterable, List, Optional, Protocol, Sequence, Tuple
 
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.objects import Table
@@ -53,6 +54,7 @@ from rhosocial.activerecord.backend.suggestion import (
 
 from rhosocial.activerecord.backend.impl.clickhouse.backend import ClickHouseBackend
 from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConnectionConfig
+from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 
 #: The scratch table this walkthrough owns; it is dropped at the end.
 SCRATCH_TABLE = "ar_partition_regression"
@@ -61,23 +63,61 @@ PARTITION_COLUMN = "created_at"
 #: ClickHouse partitions by an expression; the request vocabulary says so.
 STRATEGY = PartitionStrategy.EXPRESSION
 
-#: operation -> (suggestion protocol method, capability probe).
-OPERATIONS: Tuple[Tuple[str, str, Optional[str]], ...] = (
-    ("build", "suggest_partition_build", None),
-    ("add", "suggest_partition_add", "supports_add_partition"),
-    ("detach", "suggest_partition_detach", "supports_detach_partition"),
-    ("attach", "suggest_partition_attach", "supports_attach_partition"),
-    ("move", "suggest_partition_move", "supports_move_partition"),
-    ("drop", "suggest_partition_drop", "supports_drop_partition"),
-    ("split", "suggest_partition_split", "supports_split_partition"),
-    ("merge", "suggest_partition_merge", "supports_merge_partition"),
-    ("retention", "suggest_partition_retention", None),
-    (
-        "remove_partitioning",
-        "suggest_partition_remove_partitioning",
-        "supports_remove_partitioning",
+
+@dataclass(frozen=True)
+class _Operation:
+    """One maintenance intent and the dialect callables that answer it.
+
+    The method and probe are declared callables on :class:`ClickHouseDialect`
+    rather than names looked up at run time: a rename then fails at import
+    instead of silently turning into "structurally absent".
+    """
+
+    name: str
+    method: Callable[..., Any]
+    probe: Optional[Callable[..., bool]] = None
+
+
+#: ClickHouse's maintenance operations, each with its suggestion method and
+#: the capability probe that gates it (when one exists).
+OPERATIONS: Tuple[_Operation, ...] = (
+    _Operation("build", ClickHouseDialect.suggest_partition_build),
+    _Operation(
+        "add", ClickHouseDialect.suggest_partition_add, ClickHouseDialect.supports_add_partition
     ),
-    ("table_drop", "suggest_partition_table_drop", None),
+    _Operation(
+        "detach",
+        ClickHouseDialect.suggest_partition_detach,
+        ClickHouseDialect.supports_detach_partition,
+    ),
+    _Operation(
+        "attach",
+        ClickHouseDialect.suggest_partition_attach,
+        ClickHouseDialect.supports_attach_partition,
+    ),
+    _Operation(
+        "move", ClickHouseDialect.suggest_partition_move, ClickHouseDialect.supports_move_partition
+    ),
+    _Operation(
+        "drop", ClickHouseDialect.suggest_partition_drop, ClickHouseDialect.supports_drop_partition
+    ),
+    _Operation(
+        "split",
+        ClickHouseDialect.suggest_partition_split,
+        ClickHouseDialect.supports_split_partition,
+    ),
+    _Operation(
+        "merge",
+        ClickHouseDialect.suggest_partition_merge,
+        ClickHouseDialect.supports_merge_partition,
+    ),
+    _Operation("retention", ClickHouseDialect.suggest_partition_retention),
+    _Operation(
+        "remove_partitioning",
+        ClickHouseDialect.suggest_partition_remove_partitioning,
+        ClickHouseDialect.supports_remove_partitioning,
+    ),
+    _Operation("table_drop", ClickHouseDialect.suggest_partition_table_drop),
 )
 
 #: Scratch DDL, kept as readable SQL because it is the fixture, not the subject.
@@ -96,8 +136,8 @@ class Step:
     """One operation asked against the live scratch table."""
 
     operation: str
-    method: str
-    probe: Optional[str]
+    method: Callable[..., Any]
+    probe: Optional[Callable[..., bool]]
     request: Any
     executable: bool = True
 
@@ -158,23 +198,23 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
     }
     return [
         Step(
-            operation=operation,
-            method=method,
-            probe=probe,
-            request=requests[operation],
+            operation=operation.name,
+            method=operation.method,
+            probe=operation.probe,
+            request=requests[operation.name],
             # ``build`` answers a CREATE TABLE clause, not a standalone
             # statement; a MOVE target is deployment-specific (it needs a
             # second configured disk/volume), so it is shown, not applied.
-            executable=operation not in ("build", "move"),
+            executable=operation.name not in ("build", "move"),
         )
-        for operation, method, probe in OPERATIONS
+        for operation in OPERATIONS
     ]
 
 
 def _print_answer(step: Step, answer: Any) -> str:
     """Print one decision and return the state word for the summary."""
     state = answer.state.value
-    print(f"\n[{step.operation}] {step.method} -> {answer.status.value} / {state}")
+    print(f"\n[{step.operation}] {step.method.__name__} -> {answer.status.value} / {state}")
     if answer.operations:
         for operation in answer.operations:
             sql, params = operation.to_sql()
@@ -205,17 +245,11 @@ def _apply(backend, step: Step, answer: Any, database: str, summary: Summary) ->
 def _run(backend, dialect, steps: Iterable[Step], apply: bool, database: str) -> Summary:
     summary = Summary()
     for step in steps:
-        method = getattr(dialect, step.method, None)
-        if method is None:
-            summary.unimplemented += 1
-            print(f"\n[{step.operation}] {step.method} -> structurally absent")
-            continue
         capable = True
         if step.probe is not None:
-            probe = getattr(dialect, step.probe, None)
-            capable = bool(probe()) if probe is not None else False
-            print(f"\n[{step.operation}] probe {step.probe} -> {capable}")
-        answer = method(step.request)
+            capable = bool(step.probe(dialect))
+            print(f"\n[{step.operation}] probe {step.probe.__name__} -> {capable}")
+        answer = step.method(dialect, step.request)
         state = _print_answer(step, answer)
         if state == SuggestionValueState.VALUED.value:
             summary.valued += 1
@@ -266,7 +300,9 @@ def _print_table_plan(label: str, answer: Any) -> None:
         mark = "honoured" if report.honoured else "refused"
         reason = f" -- {report.reason}" if report.reason else ""
         print(f"    property {report.name.value}: {mark}{reason}")
-    alternatives = ", ".join(str(getattr(item, "value", item)) for item in answer.alternatives)
+    alternatives = ", ".join(
+        str(item.value) if isinstance(item, Enum) else str(item) for item in answer.alternatives
+    )
     if alternatives:
         print(f"    alternatives: {alternatives}")
     if answer.reason:
@@ -298,9 +334,15 @@ def _print_generated_key(answer: Any, prelude_note: str) -> None:
     )
 
 
-def _print_sequence_dispositions(answer: Any) -> None:
+class _SequenceDispositionCarrier(Protocol):
+    """An answer that reports what happens to each named sequence."""
+
+    sequence_dispositions: Tuple[Tuple[str, Any], ...]
+
+
+def _print_sequence_dispositions(answer: _SequenceDispositionCarrier) -> None:
     """Print what happens to each named sequence when the table is dropped."""
-    dispositions = getattr(answer, "sequence_dispositions", ())
+    dispositions = answer.sequence_dispositions
     if not dispositions:
         print("    sequence dispositions: <none>")
         return
@@ -455,7 +497,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     dialect = backend.dialect
     database = config.database or "default"
     print(f"connected: {config.host}:{config.port} database={database}")
-    print(f"dialect: {dialect.name} version={getattr(dialect, 'version', None)}")
+    print(f"dialect: {dialect.name} version={dialect.get_server_version()}")
     print(f"mode: {'apply' if args.apply else 'dry run'}")
     print(f"table partitioning: {dialect.supports_table_partitioning()}")
 

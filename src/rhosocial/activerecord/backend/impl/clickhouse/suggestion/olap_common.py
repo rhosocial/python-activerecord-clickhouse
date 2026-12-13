@@ -29,7 +29,7 @@ and carry their pieces in separate fields, never a clause or statement string.
 """
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple
 
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.dialect import SQLDialectBase
@@ -136,16 +136,67 @@ class OLAPAdviceTarget:
         dialect must *be* the protocol, and a dialect that is not is skipped
         rather than asked. That is what keeps a caller's one code path working
         across backends that implement different subsets.
-        """
-        import rhosocial.activerecord.backend.impl.clickhouse.suggestion as _pkg
 
-        protocol = getattr(_pkg, self.protocol, None)
-        if protocol is None or not isinstance(dialect, protocol):
+        Dispatch goes through :data:`_TARGET_ASKERS`, a declared table of
+        typed askers, so the protocol and method are resolved as classes and
+        callables rather than by name.
+        """
+        asker = _TARGET_ASKERS.get(self.target)
+        if asker is None:
             return None
-        method = getattr(dialect, self.method, None)
-        if method is None:
-            return None
-        return method(request)
+        return asker(dialect, request)
+
+
+def _ask_partition_order(dialect: Any, request: OLAPAdviceRequest) -> Optional[OLAPAdvice]:
+    """Ask the partition-order target, or return ``None`` when it is absent."""
+    from .olap_partition_order_suggestion import (
+        ClickHouseOLAPPartitionOrderSuggestionSupport,
+    )
+
+    if not isinstance(dialect, ClickHouseOLAPPartitionOrderSuggestionSupport):
+        return None
+    method = dialect.suggest_clickhouse_olap_partition_order
+    if not callable(method):
+        return None
+    return method(request)
+
+
+def _ask_mutation_cost(dialect: Any, request: OLAPAdviceRequest) -> Optional[OLAPAdvice]:
+    """Ask the mutation-cost target, or return ``None`` when it is absent."""
+    from .olap_mutation_cost_suggestion import (
+        ClickHouseOLAPMutationCostSuggestionSupport,
+    )
+
+    if not isinstance(dialect, ClickHouseOLAPMutationCostSuggestionSupport):
+        return None
+    method = dialect.suggest_clickhouse_olap_mutation_cost
+    if not callable(method):
+        return None
+    return method(request)
+
+
+def _ask_materialized_view(dialect: Any, request: OLAPAdviceRequest) -> Optional[OLAPAdvice]:
+    """Ask the materialized-view target, or return ``None`` when it is absent."""
+    from .olap_materialized_view_suggestion import (
+        ClickHouseOLAPMaterializedViewSuggestionSupport,
+    )
+
+    if not isinstance(dialect, ClickHouseOLAPMaterializedViewSuggestionSupport):
+        return None
+    method = dialect.suggest_clickhouse_olap_materialized_view
+    if not callable(method):
+        return None
+    return method(request)
+
+
+#: Target id -> the typed asker that resolves it. The entry's ``protocol`` and
+#: ``method`` strings stay as documented metadata for consumers; dispatch uses
+#: these functions, where the protocol is a class and the method a callable.
+_TARGET_ASKERS: Dict[str, Callable[[Any, OLAPAdviceRequest], Optional[OLAPAdvice]]] = {
+    "partition_order": _ask_partition_order,
+    "mutation_cost": _ask_mutation_cost,
+    "materialized_view": _ask_materialized_view,
+}
 
 
 #: The three points this backend owns, in documented order. Membership is the

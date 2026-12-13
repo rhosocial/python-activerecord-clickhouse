@@ -2,7 +2,7 @@
 import logging
 from typing import Dict, Optional, Tuple
 
-from rhosocial.activerecord.backend.transaction import IsolationLevel
+from rhosocial.activerecord.backend.transaction import IsolationLevel, TransactionManagerBase
 
 
 class ClickHouseTransactionMixin:
@@ -41,9 +41,8 @@ class ClickHouseTransactionMixin:
         if level is not None and not isinstance(level, IsolationLevel):
             raise IsolationLevelError(f"Unsupported isolation level: {level}")
 
-        validator = getattr(self, "_validate_isolation_level", None)
-        if validator is not None:
-            validator(level)
+        if isinstance(self, TransactionManagerBase):
+            self._validate_isolation_level(level)
         elif level is not None:
             # A standalone mixin has no dialect to ask; refuse by the backend
             # name it is written for rather than accepting the level silently.

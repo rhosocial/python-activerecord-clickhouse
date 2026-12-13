@@ -40,7 +40,7 @@ class ClickHouseRenameTableMixin:
                 f"{self.format_identifier(old_name)} TO {self.format_identifier(new_name)}"
             )
         parts.append(", ".join(pairs))
-        on_cluster = getattr(expr, "on_cluster", None)
+        on_cluster = expr.on_cluster
         if on_cluster:
             parts.append(f"ON CLUSTER {self.format_identifier(on_cluster)}")
         return " ".join(parts), ()

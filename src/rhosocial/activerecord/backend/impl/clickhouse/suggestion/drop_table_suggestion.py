@@ -6,6 +6,7 @@ from __future__ import annotations
 from ....expression.objects import Table
 from ....expression.statements import DropTableStatement
 from ....suggestion import (
+    DropTableRequest,
     DropTableSuggestion,
     PartitionProperty,
     SuggestionAnswerStatus,
@@ -38,12 +39,21 @@ class ClickHouseDropTableSuggestionMixin:
 
     def suggest_drop_table(self, request) -> DropTableSuggestion:
         # The partition table-drop adapter reuses this method with a
-        # PartitionRequest, so every fact beyond ``table`` is read defensively.
+        # PartitionRequest, which declares none of DROP TABLE's own facts.
         table = request.table
-        if_exists = getattr(request, "if_exists", False)
-        cascade = getattr(request, "cascade", False)
-        restrict = getattr(request, "restrict", False)
-        purge = getattr(request, "purge", False)
+        if isinstance(request, DropTableRequest):
+            if_exists = request.if_exists
+            cascade = request.cascade
+            restrict = request.restrict
+            purge = request.purge
+            owned_sequences = tuple(request.owned_sequences or ())
+            external_sequences = tuple(request.external_sequences or ())
+            inbound_foreign_keys = tuple(request.inbound_foreign_keys or ())
+        else:
+            if_exists = cascade = restrict = purge = False
+            owned_sequences = ()
+            external_sequences = ()
+            inbound_foreign_keys = ()
         statement = (
             DropTableStatement(
                 self,
@@ -72,14 +82,12 @@ class ClickHouseDropTableSuggestionMixin:
             },
         )
         transactional = dialect_transactional_ddl(self)
-        owned_sequences = tuple(getattr(request, "owned_sequences", ()) or ())
-        external_sequences = tuple(getattr(request, "external_sequences", ()) or ())
         dispositions = (
             sequence_dispositions(self, owned_sequences, external_sequences) if supported else ()
         )
         steps = ()
         if supported and has_plan_facts(request):
-            dependent = tuple(getattr(request, "inbound_foreign_keys", ()) or ())
+            dependent = inbound_foreign_keys
             steps = drop_table_steps(
                 dependent_constraints=dependent,
                 dependent_statements=dependent_constraint_statements(self, dependent),

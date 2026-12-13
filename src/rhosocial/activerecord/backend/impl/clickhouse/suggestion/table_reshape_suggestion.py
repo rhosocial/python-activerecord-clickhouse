@@ -24,9 +24,9 @@ FOREIGN KEY / UNIQUE enforcement at write time, so no reshape claims them.
 
 from __future__ import annotations
 
-from typing import Any, List, Optional, Tuple
+from typing import Any, List, Optional, Protocol, Tuple, runtime_checkable
 
-from ....expression import BaseExpression
+from ....expression import BaseExpression, ColumnBase
 from ....expression.objects import Table
 from ....expression.statements import (
     AlterTableStatement,
@@ -66,13 +66,45 @@ from ..expression import (
 __all__ = ["ClickHouseTableReshapeSuggestionMixin"]
 
 
+@runtime_checkable
+class _PartitionIdCarrier(Protocol):
+    """An object that names a partition by the server-assigned id."""
+
+    partition_id: str
+
+
+@runtime_checkable
+class _IdCarrier(Protocol):
+    """An object that names a partition by a plain ``id`` field."""
+
+    id: str
+
+
+def _partition_id(value: Any) -> Optional[str]:
+    """Read a partition id from a string or an id-carrying object.
+
+    ClickHouse addresses partitions by the server-assigned id, so a caller
+    may pass the id string itself or an object that carries it. Anything
+    else is unaddressable and yields ``None``.
+    """
+    if isinstance(value, str):
+        return value.strip() or None
+    candidate = value.partition_id if isinstance(value, _PartitionIdCarrier) else None
+    if not isinstance(candidate, str) or not candidate.strip():
+        candidate = value.id if isinstance(value, _IdCarrier) else None
+    if isinstance(candidate, str) and candidate.strip():
+        return candidate.strip()
+    return None
+
+
 class ClickHouseTableReshapeSuggestionMixin:
     """Answer reshape, swap and copy for ClickHouse's shadow route."""
 
+    #: Cluster name the composing dialect supplies for ``ON CLUSTER``.
+    on_cluster: Optional[str]
+
     def suggest_table_swap(self, request: TableSwapRequest) -> TableSwapSuggestion:
-        cluster = getattr(request, "on_cluster", None)
-        if not isinstance(cluster, str) or not cluster.strip():
-            cluster = getattr(self, "on_cluster", None)
+        cluster = self.on_cluster
         if not isinstance(cluster, str) or not cluster.strip():
             cluster = None
 
@@ -87,9 +119,9 @@ class ClickHouseTableReshapeSuggestionMixin:
             )
 
         table = request.table
+        table_name: Optional[str] = None
         if table is not None:
-            table_name = getattr(table, "name", None)
-            if not isinstance(table_name, str) or not table_name.strip():
+            if not isinstance(table, Table) or not table.name.strip():
                 return TableSwapSuggestion(
                     status=SuggestionAnswerStatus.REFUSED,
                     state=SuggestionValueState.ABSENT,
@@ -97,8 +129,7 @@ class ClickHouseTableReshapeSuggestionMixin:
                     reason="the table being replaced needs a non-empty name",
                     alternatives=(ChangePointFallback.SUPPLY_FIELD,),
                 )
-        else:
-            table_name = None
+            table_name = table.name
 
         final_name = request.final_name or table_name
         if not isinstance(final_name, str) or not final_name.strip():
@@ -190,15 +221,7 @@ class ClickHouseTableReshapeSuggestionMixin:
 
         partition_id: Optional[str] = None
         if request.target_partition is not None:
-            raw = request.target_partition
-            if isinstance(raw, str):
-                partition_id = raw.strip() or None
-            else:
-                for attribute in ("partition_id", "id"):
-                    candidate = getattr(raw, attribute, None)
-                    if isinstance(candidate, str) and candidate.strip():
-                        partition_id = candidate.strip()
-                        break
+            partition_id = _partition_id(request.target_partition)
             if partition_id is None:
                 return DataCopySuggestion(
                     status=SuggestionAnswerStatus.REFUSED,
@@ -221,7 +244,7 @@ class ClickHouseTableReshapeSuggestionMixin:
                         self,
                         request.target.name,
                         partition_id,
-                        schema=getattr(request.target, "catalog_name", None),
+                        schema=request.target.catalog_name,
                     ),
                 ),
                 requires_quiesce=True,
@@ -365,7 +388,7 @@ class ClickHouseTableReshapeSuggestionMixin:
             unsupported_constraints = [
                 constraint
                 for constraint in declaration.table_constraints
-                if not isinstance(getattr(constraint, "branch", None), TablePrimaryKeyConstraint)
+                if not isinstance(constraint.branch, TablePrimaryKeyConstraint)
             ]
             if declaration.indexes or unsupported_constraints:
                 return TableReshapeSuggestion(
@@ -563,8 +586,8 @@ class ClickHouseTableReshapeSuggestionMixin:
         for declaration in request.target_declarations:
             key: Tuple[str, ...] = ()
             for column in declaration.columns:
-                for constraint in getattr(column, "constraints", ()):
-                    if isinstance(getattr(constraint, "branch", None), ColumnPrimaryKeyConstraint):
+                for constraint in column.constraints:
+                    if isinstance(constraint.branch, ColumnPrimaryKeyConstraint):
                         key = (column.name,)
                         break
                 if key:
@@ -580,13 +603,15 @@ class ClickHouseTableReshapeSuggestionMixin:
                             if isinstance(clause.value, (list, tuple))
                             else (clause.value,)
                         )
-                        names = tuple(getattr(item, "name", None) for item in items)
+                        names = tuple(
+                            item.name if isinstance(item, ColumnBase) else None for item in items
+                        )
                         if names and all(isinstance(name, str) and name for name in names):
                             key = names
                             break
             if not key:
                 for constraint in declaration.table_constraints:
-                    branch = getattr(constraint, "branch", None)
+                    branch = constraint.branch
                     if isinstance(branch, TablePrimaryKeyConstraint):
                         key = tuple(branch.columns)
                         break
@@ -594,15 +619,7 @@ class ClickHouseTableReshapeSuggestionMixin:
 
         partition_id: Optional[str] = None
         if request.target_partition is not None:
-            raw = request.target_partition
-            if isinstance(raw, str):
-                partition_id = raw.strip() or None
-            else:
-                for attribute in ("partition_id", "id"):
-                    candidate = getattr(raw, attribute, None)
-                    if isinstance(candidate, str) and candidate.strip():
-                        partition_id = candidate.strip()
-                        break
+            partition_id = _partition_id(request.target_partition)
             if partition_id is None:
                 return TableReshapeSuggestion(
                     status=SuggestionAnswerStatus.REFUSED,
@@ -661,7 +678,7 @@ class ClickHouseTableReshapeSuggestionMixin:
                 cluster = candidate
                 break
         if cluster is None:
-            candidate = getattr(self, "on_cluster", None)
+            candidate = self.on_cluster
             if isinstance(candidate, str) and candidate.strip():
                 cluster = candidate
 
@@ -672,7 +689,7 @@ class ClickHouseTableReshapeSuggestionMixin:
             staging = Table(
                 self,
                 request.staging_names[position],
-                catalog_name=getattr(target, "catalog_name", None),
+                catalog_name=target.catalog_name,
             )
             staging_tables.append(staging)
             declaration = request.target_declarations[position]
@@ -717,7 +734,7 @@ class ClickHouseTableReshapeSuggestionMixin:
                                 self,
                                 copy_targets[position].name,
                                 partition_id,
-                                schema=getattr(copy_targets[position], "catalog_name", None),
+                                schema=copy_targets[position].catalog_name,
                             ),
                         ),
                         requires_quiesce=True,
@@ -737,9 +754,7 @@ class ClickHouseTableReshapeSuggestionMixin:
                         route=DataCopyRoute.INSERT_SELECT,
                         chunk_key=copy_keys[position],
                         order_key=copy_keys[position],
-                        source_filter=(
-                            rule if isinstance(rule, BaseExpression) else None
-                        ),
+                        source_filter=(rule if isinstance(rule, BaseExpression) else None),
                         identity_policy=IdentityPolicy.PRESERVE,
                         requires_quiesce=True,
                         requires_data=True,

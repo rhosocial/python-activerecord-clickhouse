@@ -459,6 +459,10 @@ class ClickHouseDialect(
     #: This class is the composition skeleton; it aggregates statement kinds.
     __capability_kind__ = "container"
 
+    #: Optional cluster name carried into ``ON CLUSTER`` DDL when set. The
+    #: suggestion layer reads it instead of guessing at a request field.
+    on_cluster: Optional[str] = None
+
     def __init__(self, version: Optional[Tuple[int, int, int]] = None):
         """
         Initialize ClickHouse dialect with specific version.
