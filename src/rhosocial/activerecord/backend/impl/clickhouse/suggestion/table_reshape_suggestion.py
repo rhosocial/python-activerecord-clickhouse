@@ -24,8 +24,9 @@ FOREIGN KEY / UNIQUE enforcement at write time, so no reshape claims them.
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
+from ....expression import BaseExpression
 from ....expression.objects import Table
 from ....expression.statements import (
     AlterTableStatement,
@@ -720,6 +721,11 @@ class ClickHouseTableReshapeSuggestionMixin:
                     )
                 )
             else:
+                rule = None
+                if request.mode is ReshapeMode.SPLIT and request.split_rules:
+                    rule = request.split_rules[position]
+                elif request.mode is ReshapeMode.MERGE and request.merge_rules:
+                    rule = request.merge_rules[position]
                 copies.append(
                     DataCopySuggestion(
                         status=SuggestionAnswerStatus.SATISFIED,
@@ -727,68 +733,97 @@ class ClickHouseTableReshapeSuggestionMixin:
                         route=DataCopyRoute.INSERT_SELECT,
                         chunk_key=copy_keys[position],
                         order_key=copy_keys[position],
+                        source_filter=(
+                            rule if isinstance(rule, BaseExpression) else None
+                        ),
                         identity_policy=IdentityPolicy.PRESERVE,
                         requires_quiesce=True,
                         requires_data=True,
                     )
                 )
 
-        forward: List[Tuple[str, str]] = [
-            (source.name, request.backup_names[position])
-            for position, source in enumerate(request.sources)
-        ]
-        forward.extend(
-            (request.staging_names[position], target.name)
-            for position, target in enumerate(request.targets)
-        )
-        rollback: List[Tuple[str, str]] = [
-            (request.targets[position].name, request.staging_names[position])
-            for position in reversed(range(len(request.targets)))
-        ]
-        rollback.extend(
-            (request.backup_names[position], request.sources[position].name)
-            for position in reversed(range(len(request.sources)))
-        )
-
-        rename_statement = ClickHouseRenameTableStatement(self, forward, on_cluster=cluster)
-        rollback_statement = ClickHouseRenameTableStatement(self, rollback, on_cluster=cluster)
-        if len(forward) == 1:
-            swap_strategy = SwapStrategy.ATOMIC_MULTI_RENAME
-            swap_atomic = True
-            window = "one RENAME TABLE pair; the rename is atomic"
+        if request.mode is ReshapeMode.SPLIT:
+            swap_groups: List[Tuple[List[Tuple[str, str]], List[Tuple[str, str]], str]] = []
+            for position, target in enumerate(request.targets):
+                pairs = [(request.staging_names[position], target.name)]
+                inverse = [(target.name, request.staging_names[position])]
+                if position == 0:
+                    for source_position, source in enumerate(request.sources):
+                        pairs.insert(
+                            0, (source.name, request.backup_names[source_position])
+                        )
+                        inverse.append(
+                            (request.backup_names[source_position], source.name)
+                        )
+                swap_groups.append((pairs, inverse, target.name))
         else:
-            swap_strategy = SwapStrategy.SEQUENTIAL_WINDOW
-            swap_atomic = False
-            window = (
-                "one RENAME TABLE statement whose pairs ClickHouse applies "
-                "without a transaction; other sessions can see the old name gone "
-                "before the staging name appears"
+            final_pairs = [
+                (source.name, request.backup_names[position])
+                for position, source in enumerate(request.sources)
+            ]
+            final_pairs.append((request.staging_names[0], request.targets[0].name))
+            final_inverse = [(request.targets[0].name, request.staging_names[0])]
+            final_inverse.extend(
+                (request.backup_names[position], request.sources[position].name)
+                for position in reversed(range(len(request.sources)))
             )
-        swap_step = ReshapeStep(
-            ReshapeStepRole.SWAP_AFTER, rename_statement, target=request.targets[0].name
-        )
-        swap = TableSwapSuggestion(
-            status=SuggestionAnswerStatus.SATISFIED,
-            state=SuggestionValueState.VALUED,
-            strategy=swap_strategy,
-            atomic=swap_atomic,
-            window=window,
-            steps=(swap_step,),
-            statements=(rename_statement,),
-            rollback_statements=(rollback_statement,),
-        )
+            swap_groups = [(final_pairs, final_inverse, request.targets[0].name)]
+
+        swaps: List[TableSwapSuggestion] = []
+        swap_steps: List[ReshapeStep] = []
+        swap_statements: List[Any] = []
+        swap_rollbacks: List[Any] = []
+        windows: List[str] = []
+        for pairs, inverse, target_name in swap_groups:
+            rename_statement = ClickHouseRenameTableStatement(
+                self, pairs, on_cluster=cluster
+            )
+            rollback_statement = ClickHouseRenameTableStatement(
+                self, inverse, on_cluster=cluster
+            )
+            if len(pairs) == 1:
+                swap_strategy = SwapStrategy.ATOMIC_MULTI_RENAME
+                swap_atomic = True
+                swap_window = "one RENAME TABLE pair; the rename is atomic"
+            else:
+                swap_strategy = SwapStrategy.SEQUENTIAL_WINDOW
+                swap_atomic = False
+                swap_window = (
+                    "one RENAME TABLE statement whose pairs ClickHouse applies "
+                    "without a transaction; other sessions can see the old name gone "
+                    "before the staging name appears"
+                )
+            step = ReshapeStep(
+                ReshapeStepRole.SWAP_AFTER, rename_statement, target=target_name
+            )
+            swaps.append(
+                TableSwapSuggestion(
+                    status=SuggestionAnswerStatus.SATISFIED,
+                    state=SuggestionValueState.VALUED,
+                    strategy=swap_strategy,
+                    atomic=swap_atomic,
+                    window=swap_window,
+                    steps=(step,),
+                    statements=(rename_statement,),
+                    rollback_statements=(rollback_statement,),
+                )
+            )
+            swap_steps.append(step)
+            swap_statements.append(rename_statement)
+            swap_rollbacks.append(rollback_statement)
+            windows.append(swap_window)
 
         return TableReshapeSuggestion(
             status=SuggestionAnswerStatus.SATISFIED,
             state=SuggestionValueState.VALUED,
             mode=request.mode,
             route=route,
-            swaps=(swap,),
+            swaps=tuple(swaps),
             copies=tuple(copies),
-            steps=tuple(create_steps + [swap_step]),
-            statements=tuple(create_statements + [rename_statement]),
-            window=window,
-            rollback_statements=(rollback_statement,),
+            steps=tuple(create_steps + swap_steps),
+            statements=tuple(create_statements + swap_statements),
+            window="; ".join(windows),
+            rollback_statements=tuple(reversed(swap_rollbacks)),
             requires_quiesce=True,
             requires_data=any(copy.requires_data for copy in copies),
             dependents_policy=DependentsPolicy.UNKNOWN,
