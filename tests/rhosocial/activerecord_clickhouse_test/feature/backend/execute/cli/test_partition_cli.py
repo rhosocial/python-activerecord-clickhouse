@@ -62,6 +62,27 @@ def backend(monkeypatch):
     return fake
 
 
+@pytest.fixture(autouse=True)
+def _partition_suggestion_entry_point(monkeypatch):
+    """Restore the entry point the shared runner still calls.
+
+    This core lineage keeps ``partition_suggestion_outcome`` on
+    ``_TableDeriver`` and no longer re-exports it from
+    ``TableMigrationManager``, while the shared partition runner (and core's
+    own partition tests) still call the latter. Drop this shim once core
+    re-exports it again.
+    """
+    from rhosocial.activerecord.base.derivation import _TableDeriver
+    from rhosocial.activerecord.migration.manager import TableMigrationManager
+
+    monkeypatch.setattr(
+        TableMigrationManager,
+        "partition_suggestion_outcome",
+        staticmethod(_TableDeriver.partition_suggestion_outcome),
+        raising=False,
+    )
+
+
 def _parser():
     root = argparse.ArgumentParser(prog="clickhouse")
     subparsers = root.add_subparsers(dest="command", required=True)
