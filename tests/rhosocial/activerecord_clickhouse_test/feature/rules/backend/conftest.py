@@ -40,11 +40,7 @@ def registry() -> object:
 
 
 SUGGESTION_BASELINE = {
-    "SUG-01": frozenset(
-        {
-            "general_suggestions.py::state=actions",
-        }
-    ),
+    "SUG-01": frozenset(),
     "SUG-03": frozenset(
         {
             "protocols/type.py::suggest_substitute_types",
