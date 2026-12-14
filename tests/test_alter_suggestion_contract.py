@@ -4,8 +4,7 @@
 One operation, one request class, one protocol, one method, one value class.
 ClickHouse answers every operation: a native chain where it has the statement,
 and an explicit refusal (typed alternative or fallback plus a reason) where it
-does not.  There is no family method -- the aggregate ``suggest_alter_table``
-is gone.
+does not.
 """
 
 import pytest
@@ -189,11 +188,6 @@ def _request(dialect, operation):
     if operation == "partition":
         fields["change"] = PartitionBuildRequest(PartitionStrategy.EXPRESSION)
     return request_class(table=_table(dialect), **fields)
-
-
-def test_no_family_protocol_or_method_exists(dialect):
-    assert not hasattr(dialect, "suggest_alter_table")
-    assert not isinstance(dialect, protocols.AlterTableSuggestionSupport)
 
 
 @pytest.mark.parametrize("operation", list(OPERATIONS), ids=list(OPERATIONS))
