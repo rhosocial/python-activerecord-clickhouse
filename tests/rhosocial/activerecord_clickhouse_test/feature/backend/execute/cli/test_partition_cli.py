@@ -11,6 +11,7 @@ backend CLI's own dispatch.
 import argparse
 import io
 import json
+from types import SimpleNamespace
 
 import pytest
 from rhosocial.activerecord.backend.cli import partition as shared
@@ -172,6 +173,208 @@ def test_a_structurally_absent_operation_is_not_a_refusal(backend):
     assert "structurally absent" in output
 
 
+# ---------------------------------------------------------------------------
+# Every operation this backend's dialect implements a suggestion protocol for
+# ---------------------------------------------------------------------------
+
+#: One ``plan`` invocation per supported operation, with the structured answer
+#: it must produce: (request flags, exit code, answer headline, rendered SQL).
+#: The SQL is ``None`` when the answer carries no statement -- an absent
+#: no-op or a refusal -- and the test then asserts no ``SQL:`` line is printed.
+SUPPORTED_PLAN_CASES = [
+    pytest.param(
+        ["--op", "build", "--strategy", "EXPRESSION", "--key", "event_date"],
+        shared.EXIT_ACTION,
+        "build: satisfied / valued",
+        "PARTITION BY `event_date`",
+        id="build-valued",
+    ),
+    pytest.param(
+        ["--op", "build", "--strategy", "EXPRESSION"],
+        shared.EXIT_REFUSED,
+        "build: refused / absent",
+        None,
+        id="build-refused",
+    ),
+    pytest.param(
+        ["--op", "add", "--strategy", "EXPRESSION"],
+        shared.EXIT_NO_ACTION,
+        "add: satisfied / absent",
+        None,
+        id="add-absent",
+    ),
+    pytest.param(
+        ["--op", "drop", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_ACTION,
+        "drop: satisfied / valued",
+        "ALTER TABLE `events` DROP PARTITION ID '202601'",
+        id="drop-valued",
+    ),
+    pytest.param(
+        ["--op", "drop", "--strategy", "EXPRESSION"],
+        shared.EXIT_REFUSED,
+        "drop: refused / absent",
+        None,
+        id="drop-refused",
+    ),
+    pytest.param(
+        ["--op", "detach", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_ACTION,
+        "detach: satisfied / valued",
+        "ALTER TABLE `events` DETACH PARTITION ID '202601'",
+        id="detach-valued",
+    ),
+    pytest.param(
+        ["--op", "attach", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_ACTION,
+        "attach: satisfied / valued",
+        "ALTER TABLE `events` ATTACH PARTITION ID '202601'",
+        id="attach-valued",
+    ),
+    pytest.param(
+        ["--op", "split", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_REFUSED,
+        "split: refused / absent",
+        None,
+        id="split-refused",
+    ),
+    pytest.param(
+        ["--op", "merge", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_REFUSED,
+        "merge: refused / absent",
+        None,
+        id="merge-refused",
+    ),
+    pytest.param(
+        [
+            "--op",
+            "move",
+            "--strategy",
+            "EXPRESSION",
+            "--name",
+            "202601",
+            "--destination",
+            "cold",
+            "--destination-kind",
+            "volume",
+        ],
+        shared.EXIT_ACTION,
+        "move: satisfied / valued",
+        "ALTER TABLE `events` MOVE PARTITION ID '202601' TO VOLUME 'cold'",
+        id="move-valued",
+    ),
+    pytest.param(
+        ["--op", "move", "--strategy", "EXPRESSION", "--name", "202601"],
+        shared.EXIT_REFUSED,
+        "move: refused / absent",
+        None,
+        id="move-refused",
+    ),
+    pytest.param(
+        ["--op", "remove_partitioning", "--strategy", "EXPRESSION"],
+        shared.EXIT_REFUSED,
+        "remove_partitioning: refused / absent",
+        None,
+        id="remove-partitioning-refused",
+    ),
+    pytest.param(
+        ["--op", "retention", "--strategy", "EXPRESSION"],
+        shared.EXIT_NO_ACTION,
+        "retention: satisfied / absent",
+        None,
+        id="retention-absent",
+    ),
+    pytest.param(
+        ["--op", "table_drop"],
+        shared.EXIT_ACTION,
+        "table_drop: satisfied / valued",
+        "DROP TABLE `events`",
+        id="table-drop-valued",
+    ),
+]
+
+
+@pytest.mark.parametrize("flags, exit_code, headline, sql", SUPPORTED_PLAN_CASES)
+def test_every_supported_operation_plans_through_the_cli(backend, flags, exit_code, headline, sql):
+    code, output = _run(["partition", "plan", "--table", "events", *flags], backend)
+    assert code == exit_code
+    assert headline in output
+    if sql is None:
+        assert "SQL:" not in output
+    else:
+        assert f"SQL: {sql}" in output
+    assert backend.executed == []
+
+
+#: The valued subset of the matrix, replayed through the JSON envelope:
+#: (operation, request flags, rendered SQL).
+SUPPORTED_VALUED_JSON_CASES = [
+    pytest.param(
+        "build",
+        ["--op", "build", "--strategy", "EXPRESSION", "--key", "event_date"],
+        "PARTITION BY `event_date`",
+        id="build",
+    ),
+    pytest.param(
+        "drop",
+        ["--op", "drop", "--strategy", "EXPRESSION", "--name", "202601"],
+        "ALTER TABLE `events` DROP PARTITION ID '202601'",
+        id="drop",
+    ),
+    pytest.param(
+        "detach",
+        ["--op", "detach", "--strategy", "EXPRESSION", "--name", "202601"],
+        "ALTER TABLE `events` DETACH PARTITION ID '202601'",
+        id="detach",
+    ),
+    pytest.param(
+        "attach",
+        ["--op", "attach", "--strategy", "EXPRESSION", "--name", "202601"],
+        "ALTER TABLE `events` ATTACH PARTITION ID '202601'",
+        id="attach",
+    ),
+    pytest.param(
+        "move",
+        [
+            "--op",
+            "move",
+            "--strategy",
+            "EXPRESSION",
+            "--name",
+            "202601",
+            "--destination",
+            "cold",
+            "--destination-kind",
+            "volume",
+        ],
+        "ALTER TABLE `events` MOVE PARTITION ID '202601' TO VOLUME 'cold'",
+        id="move",
+    ),
+    pytest.param(
+        "table_drop",
+        ["--op", "table_drop"],
+        "DROP TABLE `events`",
+        id="table-drop",
+    ),
+]
+
+
+@pytest.mark.parametrize("operation, flags, sql", SUPPORTED_VALUED_JSON_CASES)
+def test_every_valued_operation_keeps_the_json_envelope(backend, operation, flags, sql):
+    code, output = _run(
+        ["partition", "plan", "--table", "events", *flags, "--format", "json"], backend
+    )
+    assert code == shared.EXIT_ACTION
+    payload = json.loads(output)
+    assert payload["operation"] == operation
+    assert payload["table"] == "events"
+    assert payload["implemented"] is True
+    assert payload["status"] == "satisfied"
+    assert payload["state"] == "valued"
+    assert payload["sql"] == [{"sql": sql, "params": []}]
+    assert backend.executed == []
+
+
 def test_json_plan_keeps_the_common_envelope(backend):
     code, output = _run(
         [
@@ -220,6 +423,56 @@ def test_apply_without_confirmation_executes_nothing(backend):
     )
     assert code == shared.EXIT_USAGE
     assert "pass --yes" in output
+    assert backend.executed == []
+
+
+def test_apply_yes_executes_the_valued_chain(backend):
+    backend.introspector.state = SimpleNamespace(
+        bounds=[SimpleNamespace(name="202601"), SimpleNamespace(name="202602")]
+    )
+    code, output = _run(
+        [
+            "partition",
+            "apply",
+            "--table",
+            "events",
+            "--op",
+            "drop",
+            "--strategy",
+            "EXPRESSION",
+            "--name",
+            "202601",
+            "--yes",
+        ],
+        backend,
+    )
+    assert code == shared.EXIT_ACTION
+    assert backend.executed == [("ALTER TABLE `events` DROP PARTITION ID '202601'", ())]
+    assert "applied: partitions before=['202601', '202602'] " "after=['202601', '202602']" in output
+
+
+def test_apply_yes_does_not_execute_a_non_valued_answer(backend):
+    code, output = _run(
+        [
+            "partition",
+            "apply",
+            "--table",
+            "events",
+            "--op",
+            "add",
+            "--strategy",
+            "EXPRESSION",
+            "--yes",
+            "--format",
+            "json",
+        ],
+        backend,
+    )
+    assert code == shared.EXIT_NO_ACTION
+    payload = json.loads(output)
+    assert payload["operation"] == "add"
+    assert payload["state"] == "absent"
+    assert "applied" not in payload
     assert backend.executed == []
 
 
