@@ -11,18 +11,17 @@ every other kind -- PRIMARY KEY, UNIQUE, FOREIGN KEY -- is a Code 62 at ADD
 time. Core models only CHECK among the two accepted kinds (ASSUME has no
 branch class), so CHECK is the only kind this suggestion may add.
 
-The point carries *frozen projections*, not necessarily expression nodes. A
+The request carries *frozen projections*, not necessarily expression nodes. A
 drop needs only a name and can be built from a projection; an add needs a real
 :class:`~...expression.statements.ddl_table.TableConstraint` node with a CHECK
 branch, because neither SQL text nor a predicate can be recovered from a
 frozen projection. When an add cannot be rebuilt honestly, the whole answer is
-``False`` rather than a partial chain that silently drops a constraint. Each
+a refusal rather than a partial chain that silently drops a constraint. Each
 returned operation is an ``AlterTableStatement`` carrying exactly one action
 (the backend never packs two actions into one statement).
 """
 
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from ....expression.objects import Table
@@ -32,21 +31,22 @@ from ....expression.statements.ddl_alter import (
     DropTableConstraintAction,
 )
 from ....expression.statements.ddl_table import TableCheckConstraint, TableConstraint
-from ....suggestion.definitions import (
+from ....suggestion.definitions.change_plan import (
     ChangePointFallback,
+    TableConstraintChangeRequest,
     TableConstraintChangeSuggestion,
-    suggestion_property_reports,
+    change_point_reports,
+)
+from ....suggestion.definitions.state import (
+    SuggestionAnswerStatus,
+    SuggestionValueState,
 )
 
 __all__ = ["ClickHouseTableConstraintChangeSuggestionMixin"]
 
-#: The point fields this refusal actually reads. The live declarations carry
-#: the constraint kind and predicate; the frozen projections alone may not.
-_REQUESTED = (
-    "table_name",
-    "old_constraint_declarations",
-    "new_constraint_declarations",
-)
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_TABLE_CONSTRAINT_CHANGE_REQUEST = TableConstraintChangeRequest()
 
 
 def _declared_name(projection: Any) -> Optional[str]:
@@ -75,43 +75,56 @@ def _declared_name(projection: Any) -> Optional[str]:
 
 
 def _projections(value: Any) -> Tuple[Any, ...]:
-    """Normalise a point's constraint field to a tuple of projections."""
+    """Normalise a request's constraint field to a tuple of projections."""
     if isinstance(value, (tuple, list)):
         return tuple(value)
     return (value,) if value is not None else ()
 
 
+def _facts(request: TableConstraintChangeRequest) -> Tuple[list, dict]:
+    """Which requested facts the refusal could read, and why it missed the rest."""
+    honoured = []
+    reasons = {}
+    facts = (
+        ("table_name", request.table_name, "no table name is supplied"),
+        ("old_constraints", request.old_constraints, "the request carries no old constraints"),
+        ("new_constraints", request.new_constraints, "the request carries no new constraints"),
+        (
+            "old_constraint_declarations",
+            request.old_constraint_declarations,
+            "the request carries no live old constraint declarations",
+        ),
+        (
+            "new_constraint_declarations",
+            request.new_constraint_declarations,
+            "the request carries no live new constraint declarations",
+        ),
+    )
+    for name, value, reason in facts:
+        if name == "table_name":
+            present = isinstance(value, str) and bool(value.strip())
+        else:
+            present = bool(value)
+        if present:
+            honoured.append(name)
+        else:
+            reasons[name] = reason
+    return honoured, reasons
+
+
 def _refusal(
-    point: TableConstraintChangeSuggestion,
+    request: TableConstraintChangeRequest,
     reason: str,
     alternatives: Tuple[ChangePointFallback, ...],
 ) -> TableConstraintChangeSuggestion:
-    """Keep the point's context and explain why the change cannot be emitted."""
-    honoured = []
-    reasons = {}
-    if isinstance(point.table_name, str) and point.table_name.strip():
-        honoured.append("table_name")
-    else:
-        reasons["table_name"] = "no table name is supplied"
-    if point.old_constraint_declarations:
-        honoured.append("old_constraint_declarations")
-    else:
-        reasons["old_constraint_declarations"] = (
-            "the point carries no live old constraint declarations"
-        )
-    if point.new_constraint_declarations:
-        honoured.append("new_constraint_declarations")
-    else:
-        reasons["new_constraint_declarations"] = (
-            "the point carries no live new constraint declarations"
-        )
-    reports = suggestion_property_reports(_REQUESTED, honoured, reasons)
-    return replace(
-        point,
-        operations=False,
+    """Explain why the change cannot be emitted, reporting the request's facts."""
+    honoured, reasons = _facts(request)
+    return TableConstraintChangeSuggestion(
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
         alternatives=alternatives,
         reason=reason,
-        property_reports=reports,
+        property_reports=change_point_reports(request.requested, honoured, reasons),
     )
 
 
@@ -125,22 +138,27 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
     """
 
     def suggest_table_constraint_change(
-        self, point: TableConstraintChangeSuggestion
+        self,
+        request: TableConstraintChangeRequest = _DEFAULT_TABLE_CONSTRAINT_CHANGE_REQUEST,
     ) -> TableConstraintChangeSuggestion:
-        """Return a drop-then-add chain, ``None`` for no change, ``False`` otherwise."""
-        table_name = point.table_name
+        """Return a drop-then-add chain, ``absent`` for no change, or a refusal."""
+        table_name = request.table_name
         if not isinstance(table_name, str) or not table_name.strip():
             return _refusal(
-                point,
-                "ClickHouse alters constraints through a named table; the point "
+                request,
+                "ClickHouse alters constraints through a named table; the request "
                 "names none. Name the table explicitly.",
                 (ChangePointFallback.SUPPLY_FIELD,),
             )
 
-        old_items = _projections(point.old_constraints)
-        new_items = _projections(point.new_constraints)
+        old_items = _projections(request.old_constraints)
+        new_items = _projections(request.new_constraints)
         if old_items == new_items:
-            return TableConstraintChangeSuggestion(operations=None)
+            return TableConstraintChangeSuggestion(
+                SuggestionAnswerStatus.SATISFIED,
+                SuggestionValueState.ABSENT,
+                property_reports=change_point_reports(request.requested, request.requested),
+            )
 
         old_by_name: Dict[str, Any] = {}
         new_by_name: Dict[str, Any] = {}
@@ -151,7 +169,7 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
                     # Unnamed, duplicated or unreadable: no safe way to address
                     # the constraint with DROP CONSTRAINT <name>.
                     return _refusal(
-                        point,
+                        request,
                         "a constraint cannot be addressed by DROP CONSTRAINT without a "
                         "unique name; unnamed, duplicated or unreadable declarations are "
                         "refused. Give each constraint a unique name; re-create the table "
@@ -171,7 +189,11 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
             if name in new_by_name and old_by_name[name] != new_by_name[name]
         ]
         if not (removed or added or modified):
-            return TableConstraintChangeSuggestion(operations=None)
+            return TableConstraintChangeSuggestion(
+                SuggestionAnswerStatus.SATISFIED,
+                SuggestionValueState.ABSENT,
+                property_reports=change_point_reports(request.requested, request.requested),
+            )
 
         # A changed declaration must be dropped before it is added: ClickHouse
         # has no MODIFY CONSTRAINT (supports_alter_constraint() is False).
@@ -179,14 +201,14 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
         adds = added + modified
         if drops and not self.supports_drop_constraint():  # type: ignore[attr-defined]
             return _refusal(
-                point,
+                request,
                 "this dialect reports that it cannot drop a table constraint. "
                 "Re-create the table with the constraint declarations.",
                 (ChangePointFallback.REBUILD,),
             )
         if adds and not self.supports_add_constraint():  # type: ignore[attr-defined]
             return _refusal(
-                point,
+                request,
                 "this dialect reports that it cannot add a table constraint. "
                 "Re-create the table with the constraint declarations.",
                 (ChangePointFallback.REBUILD,),
@@ -211,7 +233,7 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
                 # node can produce SQL the server accepts. Other kinds are
                 # refused at ADD CONSTRAINT time anyway.
                 return _refusal(
-                    point,
+                    request,
                     "only a live CHECK declaration can be rebuilt; other constraint kinds "
                     "and frozen projections carry no predicate. Supply the constraint as "
                     "a live CHECK TableConstraint; re-create the table with the constraint "
@@ -228,4 +250,9 @@ class ClickHouseTableConstraintChangeSuggestionMixin:
                     AddTableConstraintAction(self, constraint),
                 )
             )
-        return TableConstraintChangeSuggestion(operations=tuple(operations))
+        return TableConstraintChangeSuggestion(
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.VALUED,
+            operations=tuple(operations),
+            property_reports=change_point_reports(request.requested, request.requested),
+        )

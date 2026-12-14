@@ -35,19 +35,47 @@ part count together. That write shape is the caller's to choose; it is not a
 row or parameter limit, which is why it is not reported here.
 """
 
-from rhosocial.activerecord.backend.suggestion import BatchLimitsSuggestion
+from rhosocial.activerecord.backend.suggestion.definitions.batch_limits import (
+    BatchLimitsRequest,
+    BatchLimitsSuggestion,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.property import (
+    suggestion_property_reports,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.state import (
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+)
+
+__all__ = ["ClickHouseBatchLimitsSuggestionMixin"]
+
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_BATCH_LIMITS_REQUEST = BatchLimitsRequest()
+
+#: Why no dimension can be reported statically; the words stay on the value.
+_NO_STATIC_LIMIT = (
+    "ClickHouse bounds statement size with runtime settings "
+    "(max_query_size / max_ast_elements), not a static per-statement limit"
+)
 
 
 class ClickHouseBatchLimitsSuggestionMixin:
     """Answer no static batch ceiling: ClickHouse's limits are runtime settings."""
 
-    def suggest_batch_limits(self) -> BatchLimitsSuggestion:
+    def suggest_batch_limits(
+        self, request: BatchLimitsRequest = _DEFAULT_BATCH_LIMITS_REQUEST
+    ) -> BatchLimitsSuggestion:
         """Return an all-``None`` answer; see the module docstring for why."""
         return BatchLimitsSuggestion(
+            status=SuggestionAnswerStatus.SATISFIED,
+            state=SuggestionValueState.ABSENT,
             max_rows=None,
             max_parameters=None,
             default_rows=None,
+            property_reports=suggestion_property_reports(
+                [property_.value for property_ in request.requested],
+                [],
+                {property_.value: _NO_STATIC_LIMIT for property_ in request.requested},
+            ),
         )
-
-
-__all__ = ["ClickHouseBatchLimitsSuggestionMixin"]

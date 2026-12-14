@@ -9,7 +9,13 @@ let the caller keep its own batch size.
 """
 
 import pytest
-from rhosocial.activerecord.backend.suggestion import BatchLimitsSuggestion
+from rhosocial.activerecord.backend.suggestion import (
+    BatchLimitProperty,
+    BatchLimitsRequest,
+    BatchLimitsSuggestion,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+)
 from rhosocial.activerecord.backend.suggestion.protocols import (
     BatchLimitsSuggestionSupport,
 )
@@ -29,8 +35,11 @@ def test_dialect_answers_the_batch_limits_protocol(dialect):
 def test_every_batch_dimension_is_none(dialect):
     limits = dialect.suggest_batch_limits()
     assert isinstance(limits, BatchLimitsSuggestion)
+    assert limits.status is SuggestionAnswerStatus.SATISFIED
+    assert limits.state is SuggestionValueState.ABSENT
     assert limits.max_rows is None
     assert limits.max_parameters is None
+    assert limits.max_sql_length is None
     assert limits.default_rows is None
 
 
@@ -38,3 +47,22 @@ def test_every_batch_dimension_is_none(dialect):
 def test_rows_per_batch_answers_none(dialect, parameters_per_row):
     """No parameter count turns the runtime settings into a static row limit."""
     assert dialect.suggest_batch_limits().rows_per_batch(parameters_per_row) is None
+
+
+def test_requested_dimensions_are_reported_as_unavailable(dialect):
+    request = BatchLimitsRequest(
+        parameters_per_row=3,
+        row_count=4,
+        requested=(
+            BatchLimitProperty.MAX_PARAMETERS,
+            BatchLimitProperty.ROWS_PER_STATEMENT,
+        ),
+    )
+    answer = dialect.suggest_batch_limits(request)
+    assert [report.name for report in answer.property_reports] == [
+        "max_parameters",
+        "rows_per_statement",
+    ]
+    for report in answer.property_reports:
+        assert report.honoured is False
+        assert report.reason

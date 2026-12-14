@@ -4,9 +4,9 @@
 A ClickHouse partition is an inline ``PARTITION BY <expr>`` clause of CREATE
 TABLE and has no ``ALTER`` verb to add, remove or rewrite that declaration. A
 bare old/new pair of declarations therefore cannot be resolved here: the
-honest answer is ``False``.
+honest answer is a refusal with the ``REBUILD`` fallback.
 
-The point's projections may instead carry a backend-local maintenance plan --
+The request's projections may instead carry a backend-local maintenance plan --
 an ``operations`` list in the old or new projection -- for the data-preserving
 steps a caller has already chosen. A scheme-change point never authorises
 destroying or relocating rows: ``drop`` (deletes a partition), ``replace``
@@ -23,18 +23,23 @@ values and the dialect formats them. The five MySQL partition verbs the
 reference does not support -- REORGANIZE, EXCHANGE, COALESCE, REMOVE
 PARTITIONING and SUBPARTITION -- are refused by name before any node is built.
 An unknown or malformed request is refused the same way; a missing parameter
-is never filled with a guess.
+is never filled with a guess. A request whose old and new declarations are equal
+is ``satisfied/absent``: there is nothing to do.
 """
 
 from collections.abc import Mapping
-from dataclasses import replace
 from typing import Any, Optional, Tuple
 
 from ....expression.bases.bases import BaseExpression
-from ....suggestion.definitions import (
+from ....suggestion.definitions.change_plan import (
     ChangePointFallback,
+    PartitionSchemeChangeRequest,
     PartitionSchemeChangeSuggestion,
-    suggestion_property_reports,
+    change_point_reports,
+)
+from ....suggestion.definitions.state import (
+    SuggestionAnswerStatus,
+    SuggestionValueState,
 )
 from ..expression import (
     ClickHouseAttachPartitionStatement,
@@ -45,6 +50,10 @@ from ..expression import (
 )
 
 __all__ = ["ClickHousePartitionSchemeChangeSuggestionMixin"]
+
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_PARTITION_SCHEME_CHANGE_REQUEST = PartitionSchemeChangeRequest()
 
 #: Names the ALTER TABLE PARTITION reference does not contain. Listed so the
 #: refusal is explicit and testable, rather than a side effect of an unknown key.
@@ -68,43 +77,55 @@ _INVALID = object()
 _DATA_CHANGING_OPERATIONS = frozenset({"drop", "replace", "move", "clear"})
 
 
-#: The point fields this refusal actually reads. A partition declaration is
-#: inline in CREATE TABLE; the live declaration fields carry its expression.
-_REQUESTED = ("table_name", "old_partition_declaration", "new_partition_declaration")
+def _facts(request: PartitionSchemeChangeRequest) -> Tuple[list, dict]:
+    """Which requested facts the refusal could read, and why it missed the rest."""
+    honoured = []
+    reasons = {}
+    facts = (
+        ("table_name", request.table_name, "no table name is supplied"),
+        ("old_partition", request.old_partition, "the request carries no old partition"),
+        ("new_partition", request.new_partition, "the request carries no new partition"),
+        (
+            "old_partition_declaration",
+            request.old_partition_declaration,
+            "the request carries no live old partition declaration",
+        ),
+        (
+            "new_partition_declaration",
+            request.new_partition_declaration,
+            "the request carries no live new partition declaration",
+        ),
+    )
+    for name, value, reason in facts:
+        if name == "table_name":
+            present = isinstance(value, str) and bool(value.strip())
+        else:
+            present = value is not None
+        if present:
+            honoured.append(name)
+        else:
+            reasons[name] = reason
+    return honoured, reasons
 
 
 def _refusal(
-    point: PartitionSchemeChangeSuggestion,
+    request: PartitionSchemeChangeRequest,
     reason: str,
     alternatives: Tuple[ChangePointFallback, ...],
 ) -> PartitionSchemeChangeSuggestion:
-    """Keep the point's context and explain why the change cannot be emitted."""
-    honoured = []
-    reasons = {}
-    if isinstance(point.table_name, str) and point.table_name.strip():
-        honoured.append("table_name")
-    else:
-        reasons["table_name"] = "no table name is supplied"
-    if point.old_partition_declaration is not None:
-        honoured.append("old_partition_declaration")
-    else:
-        reasons["old_partition_declaration"] = "the point carries no live old partition declaration"
-    if point.new_partition_declaration is not None:
-        honoured.append("new_partition_declaration")
-    else:
-        reasons["new_partition_declaration"] = "the point carries no live new partition declaration"
-    reports = suggestion_property_reports(_REQUESTED, honoured, reasons)
-    return replace(
-        point,
-        operations=False,
+    """Explain why the change cannot be emitted, reporting the request's facts."""
+    honoured, reasons = _facts(request)
+    return PartitionSchemeChangeSuggestion(
+        SuggestionAnswerStatus.REFUSED,
+        SuggestionValueState.ABSENT,
         alternatives=alternatives,
         reason=reason,
-        property_reports=reports,
+        property_reports=change_point_reports(request.requested, honoured, reasons),
     )
 
 
 def _refuse_data_changing_operation(
-    point: PartitionSchemeChangeSuggestion,
+    request: PartitionSchemeChangeRequest,
 ) -> PartitionSchemeChangeSuggestion:
     """Decline destructive or data-moving operations for a scheme-change point.
 
@@ -114,7 +135,7 @@ def _refuse_data_changing_operation(
     so even a dialect that supports the statement must not emit it here.
     """
     return _refusal(
-        point,
+        request,
         "a partition-scheme change does not authorise deleting, overwriting or "
         "relocating the table's rows. Supply a data-preserving "
         "detach/freeze/attach/optimize sequence; re-create the table with the "
@@ -235,30 +256,35 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
     """
 
     def suggest_partition_scheme_change(
-        self, point: PartitionSchemeChangeSuggestion
+        self,
+        request: PartitionSchemeChangeRequest = _DEFAULT_PARTITION_SCHEME_CHANGE_REQUEST,
     ) -> PartitionSchemeChangeSuggestion:
-        """Return a data-preserving node chain, or ``False``/``None``.
+        """Return a data-preserving node chain, ``absent`` or a refusal.
 
-        ``None`` means the declarations are equal. ``False`` covers a bare
+        ``absent`` means the declarations are equal. A refusal covers a bare
         change and any request that would delete, overwrite, export or reset
         table rows, or leave a detached partition outside the table.
         """
-        table_name = point.table_name
+        table_name = request.table_name
         if not isinstance(table_name, str) or not table_name.strip():
             return _refusal(
-                point,
-                "ClickHouse alters partitions through a named table; the point "
+                request,
+                "ClickHouse alters partitions through a named table; the request "
                 "names none. Name the table explicitly.",
                 (ChangePointFallback.SUPPLY_FIELD,),
             )
-        if point.old_partition == point.new_partition:
-            return PartitionSchemeChangeSuggestion(operations=None)
+        if request.old_partition == request.new_partition:
+            return PartitionSchemeChangeSuggestion(
+                SuggestionAnswerStatus.SATISFIED,
+                SuggestionValueState.ABSENT,
+                property_reports=change_point_reports(request.requested, request.requested),
+            )
 
-        requests = _requests(point.old_partition) + _requests(point.new_partition)
+        requests = _requests(request.old_partition) + _requests(request.new_partition)
         if not requests:
-            # A plain declaration change has in-place spelling on ClickHouse.
+            # A plain declaration change has no in-place spelling on ClickHouse.
             return _refusal(
-                point,
+                request,
                 "ClickHouse declares PARTITION BY inline in CREATE TABLE; an old/new "
                 "declaration pair has no ALTER spelling. Re-create the table with "
                 "the new PARTITION BY expression and copy the rows.",
@@ -267,15 +293,15 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
 
         chain = []
         detached = []
-        for request in requests:
-            name = _operation_name(request)
+        for operation_request in requests:
+            name = _operation_name(operation_request)
             if (
                 name is None
                 or name in REFUSED_OPERATIONS
                 or (name not in _OPERATIONS and name not in _DATA_CHANGING_OPERATIONS)
             ):
                 return _refusal(
-                    point,
+                    request,
                     "the requested operation is not one of the partition verbs "
                     "ClickHouse's ALTER TABLE reference contains. Use "
                     "detach/attach/freeze/unfreeze/optimize; re-create the table "
@@ -286,14 +312,14 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
                     ),
                 )
             if name in _DATA_CHANGING_OPERATIONS:
-                return _refuse_data_changing_operation(point)
-            params = request if isinstance(request, Mapping) else {}
+                return _refuse_data_changing_operation(request)
+            params = operation_request if isinstance(operation_request, Mapping) else {}
             partition_id = None
             if name in ("detach", "attach"):
                 partition_id = _field(params, "partition_id", required=True)
             if partition_id is _INVALID or (name == "attach" and partition_id not in detached):
                 return _refusal(
-                    point,
+                    request,
                     "an attach must name a partition id this chain detached; a detach "
                     "needs a non-empty partition id. Pair each detach with an attach "
                     "of the same id; supply the required partition_id.",
@@ -305,7 +331,7 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
             probe, factory = _OPERATIONS[name]
             if not bool(probe(self)):
                 return _refusal(
-                    point,
+                    request,
                     f"this dialect reports that it cannot {name} a partition. "
                     "Re-create the table with the new PARTITION BY expression.",
                     (ChangePointFallback.REBUILD,),
@@ -313,7 +339,7 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
             node = factory(self, table_name, params)
             if not isinstance(node, BaseExpression):
                 return _refusal(
-                    point,
+                    request,
                     f"the {name} request is missing or has malformed parameters. "
                     "Supply the parameters the operation requires; re-create the "
                     "table with the new PARTITION BY expression.",
@@ -330,7 +356,7 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
         if detached:
             # DETACH without a matching ATTACH leaves rows outside the table.
             return _refusal(
-                point,
+                request,
                 "a detach without a matching attach leaves the partition's rows "
                 "outside the table. Add an attach for every detached partition "
                 "id; re-create the table with the new PARTITION BY expression.",
@@ -339,4 +365,9 @@ class ClickHousePartitionSchemeChangeSuggestionMixin:
                     ChangePointFallback.REBUILD,
                 ),
             )
-        return PartitionSchemeChangeSuggestion(operations=tuple(chain))
+        return PartitionSchemeChangeSuggestion(
+            SuggestionAnswerStatus.SATISFIED,
+            SuggestionValueState.VALUED,
+            operations=tuple(chain),
+            property_reports=change_point_reports(request.requested, request.requested),
+        )

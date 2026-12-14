@@ -3,11 +3,11 @@
 
 Offline only: a ``ClickHouseDialect`` renders expression nodes without a
 connection, so this module runs with ``--noconftest`` next to the existing
-partition-suggestion contract. For each protocol it pins the tri-state value,
-the exact SQL of any supported chain, the evidence behind an explicit
-``False``, and -- for partition scheme changes -- both a guard against the
-verbs ClickHouse's reference refuses and a structural assertion that no chain
-destroys data or leaves it outside the table.
+partition-suggestion contract. For each protocol it pins the request/answer
+split, the shared status/state vocabulary, the exact SQL of any supported
+chain, the evidence behind a refusal, and -- for partition scheme changes --
+both a guard against the verbs ClickHouse's reference refuses and a structural
+assertion that no chain destroys data or leaves it outside the table.
 """
 
 import re
@@ -31,12 +31,15 @@ from rhosocial.activerecord.backend.expression.statements.ddl_table import (
     TableUniqueConstraint,
 )
 from rhosocial.activerecord.backend.expression.types import IntegerType
-from rhosocial.activerecord.backend.suggestion.definitions import (
+from rhosocial.activerecord.backend.suggestion import (
     ChangePointFallback,
-    ColumnReorderSuggestion,
-    PartitionSchemeChangeSuggestion,
-    TableConstraintChangeSuggestion,
-    TableIndexChangeSuggestion,
+    ColumnReorderRequest,
+    PartitionSchemeChangeRequest,
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+    TableConstraintChangeRequest,
+    TableIndexChangeRequest,
+    resolve_change_point,
 )
 from rhosocial.activerecord.backend.suggestion.protocols import (
     ColumnReorderSuggestionSupport,
@@ -101,202 +104,63 @@ def _sql(operations):
     return [expr.to_sql()[0] for expr in operations]
 
 
-#: The point fields each change-point refusal reports on. A refusal names only
-#: the live declaration fields the point actually reads; frozen projections
-#: and other context are not invented as requested properties.
-REQUESTED_PROPERTIES = {
-    "column_reorder": ("table_name", "old_fields", "new_fields"),
-    "table_constraint_change": (
-        "table_name",
-        "old_constraint_declarations",
-        "new_constraint_declarations",
-    ),
-    "table_index_change": ("table_name", "old_index_declarations", "new_index_declarations"),
-    "partition_scheme_change": (
-        "table_name",
-        "old_partition_declaration",
-        "new_partition_declaration",
-    ),
-}
+def _resolve(dialect, request):
+    resolution = resolve_change_point(dialect, request)
+    assert resolution.implemented, type(request).__name__
+    return resolution.answer
 
 
-def _assert_refusal_report(answer, point_type, table_name):
-    """A refusal keeps its point's context and explains every missed property."""
-    assert answer.operations is False
+def _assert_valued(answer):
+    assert answer.status is SuggestionAnswerStatus.SATISFIED
+    assert answer.state is SuggestionValueState.VALUED
+    assert isinstance(answer.operations, tuple) and answer.operations
+
+
+def _assert_absent(answer):
+    assert answer.status is SuggestionAnswerStatus.SATISFIED
+    assert answer.state is SuggestionValueState.ABSENT
+    assert answer.operations == ()
+
+
+def _assert_refusal(answer, request, alternatives=None):
+    """A refusal is absent, names typed alternatives and explains every miss."""
+    assert answer.status is SuggestionAnswerStatus.REFUSED
+    assert answer.state is SuggestionValueState.ABSENT
+    assert answer.operations == ()
     assert answer.reason
     assert answer.alternatives
-    assert answer.table_name == table_name
-    names = [report.name for report in answer.property_reports]
-    assert names == list(REQUESTED_PROPERTIES[point_type])
+    assert all(isinstance(alternative, ChangePointFallback) for alternative in answer.alternatives)
+    if alternatives is not None:
+        assert answer.alternatives == alternatives
+    assert answer.reports_cover(request.requested), (
+        f"{[report.name for report in answer.property_reports]} does not cover "
+        f"{[item.value for item in request.requested]}"
+    )
     for report in answer.property_reports:
         if not report.honoured:
             assert report.reason
-
-
-# -- Closed-vocabulary alternatives -----------------------------------------
-
-
-def test_refusal_alternatives_are_fallback_members_not_prose(dialect):
-    """A refusal names ``ChangePointFallback`` kinds; the words stay in ``reason``."""
-    frozen_constraint = ("params", (("name", "ck"),))
-    answers = [
-        dialect.suggest_column_reorder(ColumnReorderSuggestion(table_name="events")),
-        dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(), new_constraints=(frozen_constraint,)
-            )
-        ),
-        dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events", old_indexes=(), new_indexes=(_frozen(),)
-            )
-        ),
-        dialect.suggest_partition_scheme_change(_scheme(None, {"key": "a"})),
-    ]
-    for answer in answers:
-        assert answer.alternatives, answer
-        assert all(
-            isinstance(alternative, ChangePointFallback) for alternative in answer.alternatives
-        ), answer.alternatives
-
-
-def test_column_reorder_names_rebuild_and_keeps_the_words_in_reason(dialect):
-    answer = dialect.suggest_column_reorder(ColumnReorderSuggestion(table_name="events"))
-    assert answer.alternatives == (ChangePointFallback.REBUILD,)
-    assert "Re-create the table with the columns in the desired order and copy its rows" in (
-        answer.reason
-    )
-
-
-def test_missing_table_names_supply_field(dialect):
-    answer = dialect.suggest_table_constraint_change(
-        TableConstraintChangeSuggestion(new_constraints=(_check(dialect),))
-    )
-    assert answer.alternatives == (ChangePointFallback.SUPPLY_FIELD,)
-    assert "Name the table explicitly." in answer.reason
-
-    answer = dialect.suggest_table_index_change(
-        TableIndexChangeSuggestion(
-            new_indexes=(_frozen(),), new_index_declarations=(_index(dialect),)
-        )
-    )
-    assert answer.alternatives == (ChangePointFallback.SUPPLY_FIELD,)
-    assert "Name the table explicitly." in answer.reason
-
-
-def test_unaddressed_declarations_name_supply_field_then_rebuild(dialect):
-    answer = dialect.suggest_table_constraint_change(
-        TableConstraintChangeSuggestion(
-            table_name="events", old_constraints=("then",), new_constraints=("then", "now")
-        )
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.SUPPLY_FIELD,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Give each constraint a unique name" in answer.reason
-    assert "re-create the table with the constraint declarations" in answer.reason
-
-    answer = dialect.suggest_table_index_change(
-        TableIndexChangeSuggestion(
-            table_name="events", old_indexes=("old",), new_indexes=("old", "new")
-        )
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.SUPPLY_FIELD,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Give each index a unique name" in answer.reason
-    assert "re-create the table with the index declarations" in answer.reason
-
-
-def test_unrebuildable_add_names_supply_declaration_then_rebuild(dialect):
-    answer = dialect.suggest_table_constraint_change(
-        TableConstraintChangeSuggestion(
-            table_name="events",
-            old_constraints=(),
-            new_constraints=(("params", (("name", "ck"),)),),
-        )
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.SUPPLY_DECLARATION,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Supply the constraint as a live CHECK TableConstraint" in answer.reason
-    assert "re-create the table with the constraint declarations" in answer.reason
-
-    answer = dialect.suggest_table_index_change(
-        TableIndexChangeSuggestion(
-            table_name="events", old_indexes=(_frozen("old"),), new_indexes=(_frozen(),)
-        )
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.SUPPLY_DECLARATION,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Supply the index as a live IndexDefinition declaration" in answer.reason
-    assert "re-create the table with the index declarations" in answer.reason
-
-
-def test_bare_partition_declaration_change_names_rebuild(dialect):
-    point = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
-    answer = dialect.suggest_partition_scheme_change(point)
-    assert answer.alternatives == (ChangePointFallback.REBUILD,)
-    assert "Re-create the table with the new PARTITION BY expression and copy the rows" in (
-        answer.reason
-    )
-
-
-def test_data_changing_operation_needs_an_authorised_plan(dialect):
-    answer = dialect.suggest_partition_scheme_change(
-        _scheme(None, {"operations": [{"operation": "drop", "partition_id": "202601"}]})
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.AUTHORISED_PLAN,
-        ChangePointFallback.REBUILD,
-    )
-    assert "data-preserving detach/freeze/attach/optimize sequence" in answer.reason
-    assert "re-create the table with the new PARTITION BY expression" in answer.reason
-
-
-def test_unknown_partition_verb_names_other_clause_then_rebuild(dialect):
-    answer = dialect.suggest_partition_scheme_change(
-        _scheme(None, {"operations": [{"operation": "vacuum"}]})
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.OTHER_CLAUSE,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Use detach/attach/freeze/unfreeze/optimize" in answer.reason
-
-
-def test_unmatched_detach_names_the_missing_declaration(dialect):
-    answer = dialect.suggest_partition_scheme_change(
-        _scheme(None, {"operations": [{"operation": "detach", "partition_id": "202601"}]})
-    )
-    assert answer.alternatives == (
-        ChangePointFallback.SUPPLY_DECLARATION,
-        ChangePointFallback.REBUILD,
-    )
-    assert "Add an attach for every detached partition id" in answer.reason
 
 
 # -- Column reorder ---------------------------------------------------------
 
 
 class TestColumnReorder:
-    def test_tristate_is_explicit_unsupported(self, dialect):
-        answer = dialect.suggest_column_reorder(
-            ColumnReorderSuggestion(
-                table_name="events",
-                old_order=("id", "ts", "url"),
-                new_order=("id", "url", "ts"),
-                reordered_columns=("ts", "url"),
-            )
+    def test_no_change_is_absent(self, dialect):
+        request = ColumnReorderRequest(table_name="events")
+        answer = _resolve(dialect, request)
+        _assert_absent(answer)
+        assert answer.reports_cover(request.requested)
+
+    def test_a_real_reorder_refuses_with_rebuild(self, dialect):
+        request = ColumnReorderRequest(
+            table_name="events",
+            old_order=("id", "ts", "url"),
+            new_order=("id", "url", "ts"),
+            reordered_columns=("ts", "url"),
         )
-        assert answer.operations is False
-        assert answer.state == "unaddressable"
-        assert dialect.suggest_column_reorder(ColumnReorderSuggestion()).state == "unaddressable"
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request, (ChangePointFallback.REBUILD,))
+        assert "Re-create the table with the columns in the desired order" in answer.reason
 
     def test_evidence_new_column_after_exists_but_reposition_does_not(self, dialect):
         """The refusal is specific: ADD COLUMN has AFTER, existing columns don't.
@@ -319,24 +183,25 @@ class TestColumnReorder:
         with pytest.raises(UnsupportedFeatureError, match="MODIFY COLUMN FIRST/AFTER"):
             portable.to_sql()
 
-    def test_answer_carries_no_expression(self, dialect):
-        answer = dialect.suggest_column_reorder(
-            ColumnReorderSuggestion(table_name="events", reordered_columns=("a", "b"))
-        )
-        assert not isinstance(answer.operations, tuple)
-
-    def test_refusal_keeps_the_point_and_reports_its_properties(self, dialect):
-        point = ColumnReorderSuggestion(
+    def test_the_refusal_reads_the_live_declarations(self, dialect):
+        request = ColumnReorderRequest(
             table_name="events",
-            old_order=("id", "ts", "url"),
-            new_order=("id", "url", "ts"),
-            reordered_columns=("ts", "url"),
+            old_fields={"id": "Int64"},
+            new_fields={"id": "Int64", "ts": "DateTime"},
         )
-        answer = dialect.suggest_column_reorder(point)
-        _assert_refusal_report(answer, "column_reorder", "events")
-        assert answer.old_order == point.old_order
-        assert answer.new_order == point.new_order
-        assert answer.reordered_columns == point.reordered_columns
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request)
+        reports = {report.name: report for report in answer.property_reports}
+        assert reports["table_name"].honoured
+        assert reports["old_fields"].honoured
+        assert reports["new_fields"].honoured
+
+    def test_missing_table_name_is_reported(self, dialect):
+        request = ColumnReorderRequest(old_order=("a",), new_order=("b",))
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request)
+        reports = {report.name: report for report in answer.property_reports}
+        assert reports["table_name"].honoured is False
 
 
 # -- Table constraint change ------------------------------------------------
@@ -348,102 +213,74 @@ def _check(dialect, name="ck"):
 
 
 class TestTableConstraintChange:
-    def test_no_change_has_no_answer(self, dialect):
+    def test_no_change_is_absent(self, dialect):
         check = _check(dialect)
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(check,), new_constraints=(check,)
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events", old_constraints=(check,), new_constraints=(check,)
         )
-        assert answer.operations is None
-        assert answer.state == "absent"
+        _assert_absent(_resolve(dialect, request))
 
     def test_add_check_renders_one_action_per_statement(self, dialect):
         check = _check(dialect)
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(), new_constraints=(check,)
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events", old_constraints=(), new_constraints=(check,)
         )
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
         operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 1
         assert isinstance(operations[0], AlterTableStatement)
-        assert operations[0].action is not None
         assert isinstance(operations[0].action, AddTableConstraintAction)
         assert all(isinstance(node, BaseExpression) for node in operations)
         assert _sql(operations) == ["ALTER TABLE `events` ADD CONSTRAINT `ck` CHECK (`a` = `b`)"]
 
     def test_drop_from_a_frozen_projection_renders_if_exists(self, dialect):
         frozen_old = ("params", (("branch", ("repr", "CHECK")), ("name", "ck")))
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(frozen_old,), new_constraints=()
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events", old_constraints=(frozen_old,), new_constraints=()
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 1
-        assert isinstance(operations[0].action, DropTableConstraintAction)
-        assert _sql(operations) == ["ALTER TABLE `events` DROP CONSTRAINT IF EXISTS `ck`"]
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert isinstance(answer.operations[0].action, DropTableConstraintAction)
+        assert _sql(answer.operations) == ["ALTER TABLE `events` DROP CONSTRAINT IF EXISTS `ck`"]
 
     def test_changed_declaration_drops_then_adds(self, dialect):
-        old = _check(dialect)
-        new = _check(dialect)
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(old,), new_constraints=(new,)
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events",
+            old_constraints=(_check(dialect),),
+            new_constraints=(_check(dialect),),
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 2
-        assert _sql(operations) == [
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert _sql(answer.operations) == [
             "ALTER TABLE `events` DROP CONSTRAINT IF EXISTS `ck`",
             "ALTER TABLE `events` ADD CONSTRAINT `ck` CHECK (`a` = `b`)",
         ]
 
-    def test_non_check_add_is_declined(self, dialect):
+    def test_non_check_add_is_refused(self, dialect):
         unique = TableConstraint(dialect, branch=TableUniqueConstraint(dialect, ["a"]), name="uq")
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(), new_constraints=(unique,)
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events", old_constraints=(), new_constraints=(unique,)
         )
-        assert answer.operations is False
+        _assert_refusal(
+            _resolve(dialect, request),
+            request,
+            (ChangePointFallback.SUPPLY_DECLARATION, ChangePointFallback.REBUILD),
+        )
 
-    def test_frozen_add_is_declined_without_a_partial_chain(self, dialect):
+    def test_frozen_add_is_refused_without_a_partial_chain(self, dialect):
         frozen = ("params", (("name", "ck"),))
-        answer = dialect.suggest_table_constraint_change(
-            TableConstraintChangeSuggestion(
-                table_name="events", old_constraints=(), new_constraints=(frozen,)
-            )
+        request = TableConstraintChangeRequest(
+            table_name="events", old_constraints=(), new_constraints=(frozen,)
         )
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request)
 
-    def test_missing_table_is_declined(self, dialect):
-        point = TableConstraintChangeSuggestion(
+    def test_missing_table_is_refused(self, dialect):
+        request = TableConstraintChangeRequest(
             old_constraints=(), new_constraints=(_check(dialect),)
         )
-        answer = dialect.suggest_table_constraint_change(point)
-        assert answer.operations is False
-        _assert_refusal_report(answer, "table_constraint_change", "")
-        assert answer.old_constraints == point.old_constraints
-
-    def test_non_check_refusal_reports_the_live_declarations(self, dialect):
-        unique = TableConstraint(dialect, branch=TableUniqueConstraint(dialect, ["a"]), name="uq")
-        point = TableConstraintChangeSuggestion(
-            table_name="events",
-            old_constraints=(),
-            new_constraints=(unique,),
-            old_constraint_declarations=(),
-            new_constraint_declarations=(unique,),
-        )
-        answer = dialect.suggest_table_constraint_change(point)
-        _assert_refusal_report(answer, "table_constraint_change", "events")
-        assert [report.name for report in answer.property_reports] == [
-            "table_name",
-            "old_constraint_declarations",
-            "new_constraint_declarations",
-        ]
-        assert answer.new_constraint_declarations == (unique,)
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request, (ChangePointFallback.SUPPLY_FIELD,))
+        assert "Name the table explicitly." in answer.reason
 
     def test_evidence_add_drop_exist_and_modify_does_not(self, dialect):
         assert dialect.supports_add_constraint() is True
@@ -485,78 +322,65 @@ def _frozen(name="idx", type="minmax", granularity=4):
 
 
 class TestTableIndexChange:
-    def test_no_change_has_no_answer(self, dialect):
-        unchanged = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events", old_indexes=(_frozen(),), new_indexes=(_frozen(),)
-            )
+    def test_no_change_is_absent(self, dialect):
+        request = TableIndexChangeRequest(
+            table_name="events", old_indexes=(_frozen(),), new_indexes=(_frozen(),)
         )
-        assert unchanged.operations is None
-        assert unchanged.state == "absent"
+        _assert_absent(_resolve(dialect, request))
 
     def test_add_renders_a_real_chain(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events",
-                old_indexes=(),
-                new_indexes=(_frozen(),),
-                new_index_declarations=(_index(dialect),),
-            )
+        request = TableIndexChangeRequest(
+            table_name="events",
+            old_indexes=(),
+            new_indexes=(_frozen(),),
+            new_index_declarations=(_index(dialect),),
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 1
-        assert isinstance(operations[0], ClickHouseAddIndexStatement)
-        assert all(isinstance(node, BaseExpression) for node in operations)
-        assert _sql(operations) == [
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert isinstance(answer.operations[0], ClickHouseAddIndexStatement)
+        assert _sql(answer.operations) == [
             "ALTER TABLE `events` ADD INDEX `idx` `val` TYPE minmax GRANULARITY 4"
         ]
-        assert answer.state == "actions"
 
     def test_drop_renders_if_exists(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events", old_indexes=(_frozen(),), new_indexes=()
-            )
+        request = TableIndexChangeRequest(
+            table_name="events", old_indexes=(_frozen(),), new_indexes=()
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 1
-        assert isinstance(operations[0], ClickHouseDropIndexStatement)
-        assert _sql(operations) == ["ALTER TABLE `events` DROP INDEX IF EXISTS `idx`"]
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert isinstance(answer.operations[0], ClickHouseDropIndexStatement)
+        assert _sql(answer.operations) == ["ALTER TABLE `events` DROP INDEX IF EXISTS `idx`"]
 
     def test_changed_declaration_drops_then_adds(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events",
-                old_indexes=(_frozen(type="minmax", granularity=1),),
-                new_indexes=(_frozen(type="set", granularity=2),),
-                old_index_declarations=(_index(dialect, type="minmax", granularity=1),),
-                new_index_declarations=(_index(dialect, type="set", granularity=2),),
-            )
+        request = TableIndexChangeRequest(
+            table_name="events",
+            old_indexes=(_frozen(type="minmax", granularity=1),),
+            new_indexes=(_frozen(type="set", granularity=2),),
+            old_index_declarations=(_index(dialect, type="minmax", granularity=1),),
+            new_index_declarations=(_index(dialect, type="set", granularity=2),),
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 2
-        assert _sql(operations) == [
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert _sql(answer.operations) == [
             "ALTER TABLE `events` DROP INDEX IF EXISTS `idx`",
             "ALTER TABLE `events` ADD INDEX `idx` `val` TYPE set GRANULARITY 2",
         ]
 
     def test_declaration_if_not_exists_reaches_the_sql(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events",
-                old_indexes=(),
-                new_indexes=(_frozen(),),
-                new_index_declarations=(_index(dialect, if_not_exists=True),),
-            )
+        request = TableIndexChangeRequest(
+            table_name="events",
+            old_indexes=(),
+            new_indexes=(_frozen(),),
+            new_index_declarations=(_index(dialect, if_not_exists=True),),
         )
-        operations = answer.operations
-        assert isinstance(operations, tuple)
-        assert _sql(operations) == [
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert _sql(answer.operations) == [
             "ALTER TABLE `events` ADD INDEX IF NOT EXISTS `idx` `val` " "TYPE minmax GRANULARITY 4"
         ]
 
     @pytest.mark.parametrize("declaration", ["frozen-only", "unique", "no-type"])
-    def test_unexpressible_add_is_declined_without_a_partial_chain(self, dialect, declaration):
+    def test_unexpressible_add_is_refused_without_a_partial_chain(self, dialect, declaration):
         if declaration == "frozen-only":
             decls = ()  # a frozen projection carries no body to rebuild
         elif declaration == "unique":
@@ -567,58 +391,38 @@ class TestTableIndexChange:
             decls = (IndexDefinition(dialect, "idx", ["val"], unique=True, type="minmax"),)
         else:
             decls = (_index(dialect, type=None),)
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events",
-                old_indexes=(_frozen("old"),),
-                new_indexes=(_frozen("idx"),),
-                new_index_declarations=decls,
-            )
-        )
-        assert answer.operations is False
-        assert not isinstance(answer.operations, tuple)
-
-    def test_multi_column_declaration_is_declined(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events",
-                old_indexes=(),
-                new_indexes=(_frozen(),),
-                new_index_declarations=(_index(dialect, columns=["a", "b"]),),
-            )
-        )
-        assert answer.operations is False
-
-    def test_missing_table_is_declined(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                old_indexes=(),
-                new_indexes=(_frozen(),),
-                new_index_declarations=(_index(dialect),),
-            )
-        )
-        assert answer.operations is False
-        _assert_refusal_report(answer, "table_index_change", "")
-
-    def test_unexpressible_add_reports_the_live_declarations(self, dialect):
-        point = TableIndexChangeSuggestion(
+        request = TableIndexChangeRequest(
             table_name="events",
             old_indexes=(_frozen("old"),),
             new_indexes=(_frozen("idx"),),
+            new_index_declarations=decls,
         )
-        answer = dialect.suggest_table_index_change(point)
-        _assert_refusal_report(answer, "table_index_change", "events")
-        assert answer.old_indexes == point.old_indexes
-        assert answer.new_indexes == point.new_indexes
-        assert not answer.new_index_declarations
+        _assert_refusal(_resolve(dialect, request), request)
 
-    def test_unnamed_index_is_declined(self, dialect):
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events", old_indexes=("old",), new_indexes=("new",)
-            )
+    def test_multi_column_declaration_is_refused(self, dialect):
+        request = TableIndexChangeRequest(
+            table_name="events",
+            old_indexes=(),
+            new_indexes=(_frozen(),),
+            new_index_declarations=(_index(dialect, columns=["a", "b"]),),
         )
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request)
+
+    def test_missing_table_is_refused(self, dialect):
+        request = TableIndexChangeRequest(
+            old_indexes=(),
+            new_indexes=(_frozen(),),
+            new_index_declarations=(_index(dialect),),
+        )
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request, (ChangePointFallback.SUPPLY_FIELD,))
+        assert "Name the table explicitly." in answer.reason
+
+    def test_unnamed_index_is_refused(self, dialect):
+        request = TableIndexChangeRequest(
+            table_name="events", old_indexes=("old",), new_indexes=("new",)
+        )
+        _assert_refusal(_resolve(dialect, request), request)
 
     @pytest.mark.parametrize(
         "probe",
@@ -629,38 +433,38 @@ class TestTableIndexChange:
         ],
     )
     def test_each_operation_is_gated_by_its_probe(self, dialect, monkeypatch, probe):
-        point = TableIndexChangeSuggestion(
+        request = TableIndexChangeRequest(
             table_name="events",
             old_indexes=(_frozen("old"),),
             new_indexes=(_frozen("idx"),),
             old_index_declarations=(_index(dialect, name="old"),),
             new_index_declarations=(_index(dialect, if_not_exists=True),),
         )
-        assert isinstance(dialect.suggest_table_index_change(point).operations, tuple)
+        assert _resolve(dialect, request).state is SuggestionValueState.VALUED
         monkeypatch.setattr(dialect, probe, lambda: False)
-        assert dialect.suggest_table_index_change(point).operations is False
+        _assert_refusal(_resolve(dialect, request), request)
 
     def test_drop_degrades_to_plain_form_when_if_exists_is_absent(self, dialect, monkeypatch):
         monkeypatch.setattr(dialect, "supports_index_if_exists", lambda: False)
-        answer = dialect.suggest_table_index_change(
-            TableIndexChangeSuggestion(
-                table_name="events", old_indexes=(_frozen(),), new_indexes=()
-            )
+        request = TableIndexChangeRequest(
+            table_name="events", old_indexes=(_frozen(),), new_indexes=()
         )
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
         assert _sql(answer.operations) == ["ALTER TABLE `events` DROP INDEX `idx`"]
 
     def test_no_returned_chain_destroys_or_moves_data(self, dialect):
         """The index chain touches metadata only: no table drop, no data move."""
-        point = TableIndexChangeSuggestion(
+        request = TableIndexChangeRequest(
             table_name="events",
             old_indexes=(_frozen("old"),),
             new_indexes=(_frozen("idx"),),
             old_index_declarations=(_index(dialect, name="old"),),
             new_index_declarations=(_index(dialect),),
         )
-        operations = dialect.suggest_table_index_change(point).operations
-        assert isinstance(operations, tuple) and operations
-        for sql in _sql(operations):
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        for sql in _sql(answer.operations):
             upper = sql.upper()
             assert not any(
                 verb in upper
@@ -695,28 +499,22 @@ class TestTableIndexChange:
 
 
 def _scheme(old, new, table="visits"):
-    return PartitionSchemeChangeSuggestion(table_name=table, old_partition=old, new_partition=new)
+    return PartitionSchemeChangeRequest(table_name=table, old_partition=old, new_partition=new)
 
 
 class TestPartitionSchemeChange:
-    def test_bare_declaration_change_is_declined(self, dialect):
-        point = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
-        answer = dialect.suggest_partition_scheme_change(point)
-        assert answer.operations is False
-        assert answer.state == "unaddressable"
-        _assert_refusal_report(answer, "partition_scheme_change", "visits")
-        assert answer.old_partition == point.old_partition
-        assert answer.new_partition == point.new_partition
-        assert not answer.old_partition_declaration
-        assert not answer.new_partition_declaration
+    def test_bare_declaration_change_is_refused(self, dialect):
+        request = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
+        answer = _resolve(dialect, request)
+        _assert_refusal(answer, request, (ChangePointFallback.REBUILD,))
+        assert "Re-create the table with the new PARTITION BY expression" in answer.reason
 
-    def test_no_change_has_no_answer(self, dialect):
+    def test_no_change_is_absent(self, dialect):
         declaration = {"key": "toYYYYMM(ts)"}
-        answer = dialect.suggest_partition_scheme_change(_scheme(declaration, declaration))
-        assert answer.operations is None
+        _assert_absent(_resolve(dialect, _scheme(declaration, declaration)))
 
     def test_data_preserving_chain_renders_exact_sql(self, dialect):
-        point = _scheme(
+        request = _scheme(
             {"operations": [{"operation": "freeze", "backup_name": "before"}]},
             {
                 "operations": [
@@ -727,18 +525,16 @@ class TestPartitionSchemeChange:
                 ]
             },
         )
-        answer = dialect.suggest_partition_scheme_change(point)
-        operations = answer.operations
-        assert isinstance(operations, tuple) and len(operations) == 5
-        assert all(isinstance(node, BaseExpression) for node in operations)
-        assert [type(node) for node in operations] == [
+        answer = _resolve(dialect, request)
+        _assert_valued(answer)
+        assert [type(node) for node in answer.operations] == [
             ClickHouseFreezePartitionStatement,
             ClickHouseDetachPartitionStatement,
             ClickHouseAttachPartitionStatement,
             ClickHouseUnfreezePartitionStatement,
             ClickHouseOptimizePartitionStatement,
         ]
-        assert _sql(operations) == [
+        assert _sql(answer.operations) == [
             "ALTER TABLE `visits` FREEZE WITH NAME 'before'",
             "ALTER TABLE `visits` DETACH PARTITION ID '202601'",
             "ALTER TABLE `visits` ATTACH PARTITION ID '202601'",
@@ -750,10 +546,7 @@ class TestPartitionSchemeChange:
         ("operation", "params"),
         [
             ("drop", {"partition_id": "202601"}),
-            (
-                "replace",
-                {"partition_id": "202601", "source_table": "visits_stage"},
-            ),
+            ("replace", {"partition_id": "202601", "source_table": "visits_stage"}),
             (
                 "move",
                 {
@@ -762,79 +555,66 @@ class TestPartitionSchemeChange:
                     "target": "visits_archive",
                 },
             ),
-            (
-                "clear",
-                {"kind": "INDEX", "name": "idx", "partition_id": "202601"},
-            ),
+            ("clear", {"kind": "INDEX", "name": "idx", "partition_id": "202601"}),
         ],
     )
     def test_data_changing_operations_are_refused(self, dialect, operation, params):
-        request = {"operation": operation, **params}
-        answer = dialect.suggest_partition_scheme_change(_scheme(None, {"operations": [request]}))
-        assert answer.operations is False
-        assert not isinstance(answer.operations, tuple)
-        # A safe plan cannot smuggle one of these through as a partial chain.
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(
-                {"operations": [{"operation": "freeze", "backup_name": "before"}]},
-                {"operations": [request, {"operation": "optimize"}]},
-            )
+        request = _scheme(None, {"operations": [{"operation": operation, **params}]})
+        _assert_refusal(
+            _resolve(dialect, request),
+            request,
+            (ChangePointFallback.AUTHORISED_PLAN, ChangePointFallback.REBUILD),
         )
-        assert answer.operations is False
-        assert not isinstance(answer.operations, tuple)
+        # A safe plan cannot smuggle one of these through as a partial chain.
+        request = _scheme(
+            {"operations": [{"operation": "freeze", "backup_name": "before"}]},
+            {"operations": [{"operation": operation, **params}, {"operation": "optimize"}]},
+        )
+        _assert_refusal(_resolve(dialect, request), request)
 
     def test_unmatched_detach_is_refused(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(
-                None,
-                {
-                    "operations": [
-                        {"operation": "detach", "partition_id": "202601"},
-                        {"operation": "optimize"},
-                    ]
-                },
-            )
+        request = _scheme(
+            None,
+            {
+                "operations": [
+                    {"operation": "detach", "partition_id": "202601"},
+                    {"operation": "optimize"},
+                ]
+            },
         )
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request)
 
     def test_attach_without_its_own_detach_is_refused(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(None, {"operations": [{"operation": "attach", "partition_id": "202601"}]})
-        )
-        assert answer.operations is False
+        request = _scheme(None, {"operations": [{"operation": "attach", "partition_id": "202601"}]})
+        _assert_refusal(_resolve(dialect, request), request)
 
     def test_detach_and_attach_of_different_partitions_are_refused(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(
-                None,
-                {
-                    "operations": [
-                        {"operation": "detach", "partition_id": "202601"},
-                        {"operation": "attach", "partition_id": "202602"},
-                    ]
-                },
-            )
+        request = _scheme(
+            None,
+            {
+                "operations": [
+                    {"operation": "detach", "partition_id": "202601"},
+                    {"operation": "attach", "partition_id": "202602"},
+                ]
+            },
         )
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request)
 
     @pytest.mark.parametrize(
         "refused",
         ["REORGANIZE", "EXCHANGE", "COALESCE", "REMOVE PARTITIONING", "SUBPARTITION"],
     )
     def test_refused_verbs_never_emit_an_operation(self, dialect, refused):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(
-                None,
-                {
-                    "operations": [
-                        {"operation": "freeze", "backup_name": "before"},
-                        {"operation": refused},
-                    ]
-                },
-            )
+        request = _scheme(
+            None,
+            {
+                "operations": [
+                    {"operation": "freeze", "backup_name": "before"},
+                    {"operation": refused},
+                ]
+            },
         )
-        assert answer.operations is False
-        assert not isinstance(answer.operations, tuple)
+        _assert_refusal(_resolve(dialect, request), request)
 
     def test_refused_set_is_exactly_the_five_absent_verbs(self):
         from rhosocial.activerecord.backend.impl.clickhouse.suggestion import (
@@ -848,34 +628,6 @@ class TestPartitionSchemeChange:
             "remove_partitioning",
             "subpartition",
         }
-
-    def test_no_emitted_statement_contains_a_refused_verb(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(
-                None,
-                {
-                    "operations": [
-                        {"operation": "freeze", "backup_name": "before"},
-                        {"operation": "detach", "partition_id": "202601"},
-                        {"operation": "attach", "partition_id": "202601"},
-                        {"operation": "optimize"},
-                    ]
-                },
-            )
-        )
-        operations = answer.operations
-        assert isinstance(operations, tuple)
-        for sql in _sql(operations):
-            assert not any(
-                verb in sql.upper()
-                for verb in (
-                    "REORGANIZE",
-                    "EXCHANGE",
-                    "COALESCE",
-                    "REMOVE PARTITIONING",
-                    "SUBPARTITION",
-                )
-            )
 
     def test_no_returned_chain_destroys_or_moves_data(self, dialect):
         """Structural invariant, not just a name guard: no emitted chain is destructive.
@@ -928,15 +680,15 @@ class TestPartitionSchemeChange:
         emitted = 0
         for plan in plans:
             if plan is None:
-                point = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
+                request = _scheme({"key": "toYYYYMM(ts)"}, {"key": "toYYYY(year(ts))"})
             else:
-                point = _scheme(None, {"operations": plan})
-            operations = dialect.suggest_partition_scheme_change(point).operations
-            if not isinstance(operations, tuple):
+                request = _scheme(None, {"operations": plan})
+            answer = _resolve(dialect, request)
+            if not isinstance(answer.operations, tuple):
                 continue
             emitted += 1
             detached = []
-            for node, sql in zip(operations, _sql(operations), strict=True):
+            for node, sql in zip(answer.operations, _sql(answer.operations), strict=True):
                 assert not isinstance(node, destructive_types), type(node).__name__
                 upper = sql.upper()
                 assert not any(verb in upper for verb in destructive_sql), sql
@@ -950,18 +702,14 @@ class TestPartitionSchemeChange:
             assert not detached, f"chain left partitions detached: {detached}"
         assert emitted, "no data-preserving chain was emitted; safety assertion was vacuous"
 
-    def test_unknown_or_malformed_request_is_declined(self, dialect):
+    def test_unknown_or_malformed_request_is_refused(self, dialect):
         for request in ({"operation": "vacuum"}, {"partition_id": "202601"}, 42):
-            answer = dialect.suggest_partition_scheme_change(
-                _scheme(None, {"operations": [request]})
-            )
-            assert answer.operations is False
+            point = _scheme(None, {"operations": [request]})
+            _assert_refusal(_resolve(dialect, point), point)
 
     def test_missing_parameters_are_not_guessed(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            _scheme(None, {"operations": [{"operation": "detach"}]})
-        )
-        assert answer.operations is False
+        request = _scheme(None, {"operations": [{"operation": "detach"}]})
+        _assert_refusal(_resolve(dialect, request), request)
 
     @pytest.mark.parametrize(
         "probe",
@@ -974,7 +722,7 @@ class TestPartitionSchemeChange:
         ],
     )
     def test_each_safe_operation_is_gated_by_its_probe(self, dialect, monkeypatch, probe):
-        point = _scheme(
+        request = _scheme(
             None,
             {
                 "operations": [
@@ -986,16 +734,13 @@ class TestPartitionSchemeChange:
                 ]
             },
         )
-        assert isinstance(dialect.suggest_partition_scheme_change(point).operations, tuple)
+        _assert_valued(_resolve(dialect, request))
         monkeypatch.setattr(dialect, probe, lambda: False)
-        answer = dialect.suggest_partition_scheme_change(point)
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request)
 
-    def test_missing_table_is_declined(self, dialect):
-        answer = dialect.suggest_partition_scheme_change(
-            PartitionSchemeChangeSuggestion(
-                old_partition=None,
-                new_partition={"operations": [{"operation": "optimize"}]},
-            )
+    def test_missing_table_is_refused(self, dialect):
+        request = PartitionSchemeChangeRequest(
+            old_partition=None,
+            new_partition={"operations": [{"operation": "optimize"}]},
         )
-        assert answer.operations is False
+        _assert_refusal(_resolve(dialect, request), request, (ChangePointFallback.SUPPLY_FIELD,))

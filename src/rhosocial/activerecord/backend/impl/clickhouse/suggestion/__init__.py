@@ -32,6 +32,7 @@ from .general_suggestions import (
     ClickHouseStringConcatenationSuggestionMixin,
 )
 from .generated_key_suggestion import ClickHouseGeneratedKeySuggestionMixin
+from .index_suggestion import ClickHouseIndexTypeSuggestionMixin
 from .olap_common import (
     OLAP_SUGGESTION_TARGETS,
     OLAPAdvice,
@@ -92,6 +93,7 @@ __all__ = [
     "ClickHouseTableIndexChangeSuggestionMixin",
     "ClickHouseTableReshapeSuggestionMixin",
     "ClickHouseGeneratedKeySuggestionMixin",
+    "ClickHouseIndexTypeSuggestionMixin",
     "ClickHouseDMLReturningSuggestionMixin",
     "ClickHouseCreateTableLayoutSuggestionMixin",
     "ClickHouseStringConcatenationSuggestionMixin",

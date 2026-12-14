@@ -6,11 +6,18 @@ instead, is a suggestion -- it answers "how", not "whether" -- so it belongs in
 the fixed suggestion namespace. The type-mixin inherits it and keeps only its
 own formatting responsibilities.
 """
+
 from rhosocial.activerecord.backend.expression.types import (
     TextType,
 )
-from rhosocial.activerecord.backend.suggestion.definitions import (
+from rhosocial.activerecord.backend.suggestion.definitions.data_types import (
+    SubstituteTypeEntry,
+    SubstituteTypeRequest,
     SubstituteTypeSuggestion,
+    substitute_type_answer,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.type_suggestion import (
+    type_property_reports,
 )
 
 from ..expression.types.types import (
@@ -22,12 +29,17 @@ from ..expression.types.types import (
 
 __all__ = ["ClickHouseSubstituteTypeSuggestionMixin"]
 
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_SUBSTITUTE_TYPE_REQUEST = SubstituteTypeRequest()
+
 
 class ClickHouseSubstituteTypeSuggestionMixin:
     """Core concepts ClickHouse cannot spell, and what it stores instead."""
 
-
-    def suggest_substitute_types(self) -> SubstituteTypeSuggestion:
+    def suggest_substitute_types(
+        self, request: SubstituteTypeRequest = _DEFAULT_SUBSTITUTE_TYPE_REQUEST
+    ) -> SubstituteTypeSuggestion:
         """Core concepts ClickHouse genuinely cannot spell, and what it stores.
 
         ClickHouse's data types are enumerated exhaustively in its manual, so a
@@ -97,17 +109,20 @@ class ClickHouseSubstituteTypeSuggestionMixin:
             native type here would promise a feature whose version floor this
             dialect does not check.
         """
-        return SubstituteTypeSuggestion(
-            mapping={
-                "binary": ClickHouseStringType,
-                "varbinary": ClickHouseStringType,
-                "custom": ClickHouseStringType,
-                "enum": ClickHouseStringType,
-                "interval": ClickHouseInt64Type,
-                "jsonb": ClickHouseStringType,
-                "timetz": ClickHouseDateTimeType,
-                "timestamptz": ClickHouseDateTime64Type,
-                "xml": TextType,
-            }
-        )
-
+        classes = {
+            "binary": ClickHouseStringType,
+            "varbinary": ClickHouseStringType,
+            "custom": ClickHouseStringType,
+            "enum": ClickHouseStringType,
+            "interval": ClickHouseInt64Type,
+            "jsonb": ClickHouseStringType,
+            "timetz": ClickHouseDateTimeType,
+            "timestamptz": ClickHouseDateTime64Type,
+            "xml": TextType,
+        }
+        mapping = {
+            concept: SubstituteTypeEntry.for_concept(concept, substitute)
+            for concept, substitute in classes.items()
+        }
+        reports = type_property_reports(request.requested, request.requested)
+        return substitute_type_answer(mapping, request, reports)

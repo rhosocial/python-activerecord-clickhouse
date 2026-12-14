@@ -17,6 +17,9 @@ ordinary field is not this suggestion's subject and keeps its declared width.
 Reporting the unwidened ``default_type`` would make the suggestion disagree
 with its own DDL.
 
+The widening reads the type by class, never by rendering it: a suggestion is a
+value layer and must not call ``to_sql()`` on the declaration it was handed.
+
 This mixin is a plain class on purpose: inheriting the runtime-checkable
 ``GeneratedKeySuggestionSupport`` Protocol would insert ``Protocol.__init__``
 into the dialect's MRO and swallow constructor arguments under strict
@@ -30,10 +33,12 @@ from ....suggestion import (
     GeneratedKeyAction,
     GeneratedKeyOrigin,
     GeneratedKeyPreference,
+    GeneratedKeyProperty,
     GeneratedKeyRequest,
     GeneratedKeySuggestion,
     GeneratedMechanism,
     option_reports,
+    suggestion_property_reports,
 )
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -56,40 +61,92 @@ class ClickHouseGeneratedKeySuggestionMixin:
         """
         preference = request.preference
         if preference is GeneratedKeyPreference.ANY:
-            return GeneratedKeySuggestion(
-                mechanism=GeneratedMechanism.CLIENT,
-                origin=GeneratedKeyOrigin.EMULATED,
+            return GeneratedKeySuggestion.valued(
+                GeneratedMechanism.CLIENT,
+                GeneratedKeyOrigin.EMULATED,
                 action=GeneratedKeyAction.EMBED_IN_TYPE,
                 storage_type=self._widen_generated_key_storage_type(request.default_type),
                 options=option_reports(request.options, {}, "CLIENT"),
+                property_reports=self._generated_key_reports(request, honoured_storage_type=True),
             )
-        return GeneratedKeySuggestion(
-            mechanism=GeneratedMechanism.NONE,
-            origin=GeneratedKeyOrigin.ABSENT,
-            action=GeneratedKeyAction.UNSUPPORTED,
-            options=option_reports(request.options, {}, preference.value),
+        return GeneratedKeySuggestion.refused(
             alternatives=(GeneratedMechanism.CLIENT,),
             reason=(
                 f"ClickHouse has no server-side {preference.value} generated key; "
                 "the client or backend assigns a snowflake id before the INSERT, "
                 "so declare a plain integer column and supply the value yourself."
             ),
+            options=option_reports(request.options, {}, preference.value),
+            property_reports=self._generated_key_reports(request, honoured_storage_type=False),
+        )
+
+    def _generated_key_reports(self, request: GeneratedKeyRequest, honoured_storage_type: bool):
+        """One report per requested property, never inventing an answer."""
+        honoured = []
+        reasons = {}
+        for property_ in request.requested:
+            if property_ is GeneratedKeyProperty.OPTIONS:
+                honoured.append(property_.value)
+            elif property_ is GeneratedKeyProperty.STORAGE_TYPE and honoured_storage_type:
+                honoured.append(property_.value)
+            elif property_ is GeneratedKeyProperty.PREFERENCE and honoured_storage_type:
+                honoured.append(property_.value)
+            elif property_ is GeneratedKeyProperty.SEQUENCE:
+                reasons[property_.value] = (
+                    "ClickHouse has no sequence object; the id is generated client-side"
+                )
+            elif property_ is GeneratedKeyProperty.PREFERENCE:
+                reasons[property_.value] = (
+                    "the requested mechanism is not available; the answer names CLIENT"
+                )
+            else:
+                reasons[property_.value] = "the refusal carries no storage type"
+        return suggestion_property_reports(
+            [property_.value for property_ in request.requested], honoured, reasons
         )
 
     def _widen_generated_key_storage_type(self, default_type: "DataType") -> "DataType":
         """Return the storage type ``CREATE TABLE`` renders for a generated key.
 
-        The create-table projection takes the same narrow-type table as
-        :class:`ClickHouseTableMixin`, so the suggestion and the DDL cannot
-        drift apart. A type that is already wide enough is returned untouched.
+        The create-table projection widens the narrow integer families to the
+        64-bit signed (or unsigned) type that can hold a snowflake id. The
+        mapping is read by class -- the same families the projection's rendered
+        table names -- because a suggestion must not render ``default_type``.
+        A type that is already wide enough is returned untouched.
         """
-        from ..expression.types import ClickHouseInt64Type, ClickHouseUInt64Type
-        from ..mixins.ddl_table import ClickHouseTableMixin
+        from rhosocial.activerecord.backend.expression.types import (
+            IntegerType,
+            SmallIntType,
+            TinyIntType,
+        )
 
-        type_sql = default_type.to_sql()[0]
-        widened = ClickHouseTableMixin._NARROW_KEY_TYPES.get(type_sql)
-        if widened == "Int64":
-            return ClickHouseInt64Type(self)
-        if widened == "UInt64":
+        from ..expression.types import (
+            ClickHouseInt8Type,
+            ClickHouseInt16Type,
+            ClickHouseInt32Type,
+            ClickHouseInt64Type,
+            ClickHouseUInt8Type,
+            ClickHouseUInt16Type,
+            ClickHouseUInt32Type,
+            ClickHouseUInt64Type,
+        )
+
+        # Unsigned narrows first: ClickHouseUInt8Type is a TinyIntType, so the
+        # signed branch below would otherwise claim it.
+        if isinstance(
+            default_type, (ClickHouseUInt8Type, ClickHouseUInt16Type, ClickHouseUInt32Type)
+        ):
             return ClickHouseUInt64Type(self)
+        if isinstance(
+            default_type,
+            (
+                ClickHouseInt8Type,
+                ClickHouseInt16Type,
+                ClickHouseInt32Type,
+                TinyIntType,
+                SmallIntType,
+                IntegerType,
+            ),
+        ):
+            return ClickHouseInt64Type(self)
         return default_type

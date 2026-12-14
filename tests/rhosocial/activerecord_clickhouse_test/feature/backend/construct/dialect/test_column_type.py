@@ -132,9 +132,10 @@ class TestTableCompleteness:
         """The protocol's two answer states, and no third one."""
         table = dialect.suggest_column_types().table
         malformed = [
-            (getattr(entry, "__name__", str(entry)), value)
+            (getattr(entry, "__name__", str(entry)), value.value)
             for entry, value in table.items()
-            if value is not None and not (isinstance(value, type) and issubclass(value, ColumnBase))
+            if value.value is not None
+            and not (isinstance(value.value, type) and issubclass(value.value, ColumnBase))
         ]
         assert malformed == []
 
@@ -147,20 +148,22 @@ class TestTableCompleteness:
         something to refuse and ClickHouse does not.
         """
         table = dialect.suggest_column_types().table
-        refused = [entry for entry in COMMON_TYPES if table[entry] is None]
+        refused = [entry for entry in COMMON_TYPES if table[entry].value is None]
         assert refused == []
-        assert set(_REFUSALS) == {e for e in COMMON_TYPES if table[e] is None}
+        assert set(_REFUSALS) == {e for e in COMMON_TYPES if table[e].value is None}
 
     @pytest.mark.parametrize("entry", COMMON_TYPES, ids=_ENTRY_IDS)
     def test_every_answer_is_a_column_class(self, dialect, entry):
-        answer = dialect.suggest_column_types().table[entry]
+        answer = dialect.suggest_column_types().table[entry].value
         assert isinstance(answer, type)
         assert issubclass(answer, ColumnBase)
 
     @pytest.mark.parametrize("entry", COMMON_TYPES, ids=_ENTRY_IDS)
     def test_every_entry_resolves_through_the_selection(self, dialect, entry):
         """Through the model layer's own lookup, not by reading the dict."""
-        assert resolve_column_class(dialect, entry) is (dialect.suggest_column_types().table[entry])
+        assert resolve_column_class(dialect, entry) is (
+            dialect.suggest_column_types().table[entry].value
+        )
 
     @pytest.mark.parametrize("entry", COMMON_TYPES, ids=_ENTRY_IDS)
     def test_every_answer_builds_a_column(self, dialect, entry):
@@ -170,9 +173,11 @@ class TestTableCompleteness:
 
     def test_the_table_is_a_copy(self, dialect):
         """Mutating the answer must not corrupt the table the next lookup reads."""
+        from rhosocial.activerecord.backend.suggestion import ColumnTypeEntry
+
         first = dialect.suggest_column_types().table
-        first[str] = IntegerColumn
-        assert dialect.suggest_column_types().table[str] is StringColumn
+        first[str] = ColumnTypeEntry.absent()
+        assert dialect.suggest_column_types().table[str].value is StringColumn
 
 
 class TestMeasuredCells:
@@ -180,7 +185,7 @@ class TestMeasuredCells:
 
     @pytest.mark.parametrize("entry, expected", _CLICKHOUSE_ANSWERS, ids=_ENTRY_IDS)
     def test_measured_entry(self, dialect, entry, expected):
-        assert dialect.suggest_column_types().table[entry] is expected
+        assert dialect.suggest_column_types().table[entry].value is expected
 
     @pytest.mark.parametrize("entry, expected", _CLICKHOUSE_ANSWERS, ids=_ENTRY_IDS)
     def test_measured_entry_through_the_selection(self, dialect, entry, expected):

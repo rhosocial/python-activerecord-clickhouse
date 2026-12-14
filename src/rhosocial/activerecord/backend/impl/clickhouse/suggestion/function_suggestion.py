@@ -7,20 +7,41 @@ itself is data that also feeds the version gate and stays with the function
 mixin that declares it; the gate helper reads it lazily so this module never
 imports the mixin package at import time.
 """
-from rhosocial.activerecord.backend.suggestion.definitions import FunctionSuggestion
+
+from rhosocial.activerecord.backend.suggestion.definitions.functions import (
+    FunctionEntry,
+    FunctionRequest,
+    FunctionSuggestion,
+    function_answer,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.state import (
+    SuggestionAnswerStatus,
+    SuggestionValueState,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.type_suggestion import (
+    type_property_reports,
+)
 
 __all__ = ["ClickHouseFunctionSuggestionMixin"]
+
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_FUNCTION_REQUEST = FunctionRequest()
 
 
 class ClickHouseFunctionSuggestionMixin:
     """ClickHouse's answer to "which function names does this dialect render"."""
 
-    def suggest_functions(self) -> FunctionSuggestion:
+    def suggest_functions(
+        self, request: FunctionRequest = _DEFAULT_FUNCTION_REQUEST
+    ) -> FunctionSuggestion:
         """Return the SQL function catalogue this dialect renders.
 
         The answer is a suggestion value, not a capability switch: ``functions``
-        is the set of supported names. A name absent from the set is not
-        claimed, so no entry carries a ``False`` flag and no per-name reason.
+        is the set of supported names. A name the request named but the
+        catalogue does not hold gets an entry with a reason (a version window,
+        an extension or a different spelling), so "not in the set" is
+        explainable instead of silent.
         """
         from rhosocial.activerecord.backend.expression.functions import __all__ as core_functions
 
@@ -45,7 +66,24 @@ class ClickHouseFunctionSuggestionMixin:
                 continue
             if self._is_clickhouse_function_supported(func_name):
                 supported.add(func_name)
-        return FunctionSuggestion(frozenset(supported))
+        entries = {}
+        for name in request.functions:
+            if name in supported:
+                entries[name] = FunctionEntry(
+                    SuggestionAnswerStatus.SATISFIED,
+                    SuggestionValueState.VALUED,
+                )
+            else:
+                entries[name] = FunctionEntry(
+                    SuggestionAnswerStatus.SATISFIED,
+                    SuggestionValueState.ABSENT,
+                    reason=(
+                        "not rendered by ClickHouse at this server version "
+                        "(a version window, an extension or a different spelling)"
+                    ),
+                )
+        reports = type_property_reports(request.requested, request.requested)
+        return function_answer(supported, entries, request, reports)
 
     def _is_clickhouse_function_supported(self, func_name: str) -> bool:
         """Check if a ClickHouse-specific function is supported based on version.

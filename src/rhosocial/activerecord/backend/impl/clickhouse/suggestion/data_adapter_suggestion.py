@@ -15,10 +15,18 @@ backend-owned extra table has its own module,
 :mod:`.specific_data_adapter_suggestion`; this mixin inherits it so an existing
 import still reaches both methods.
 """
+
 import logging
 
-from rhosocial.activerecord.backend.suggestion.definitions import (
+from rhosocial.activerecord.backend.suggestion.definitions.data_adapters import (
+    DataAdapterEntry,
+    DataAdapterRequest,
     DataAdapterSuggestion,
+    data_adapter_answer,
+)
+from rhosocial.activerecord.backend.suggestion.definitions.type_suggestion import (
+    TypeFallback,
+    type_property_reports,
 )
 
 from .specific_data_adapter_suggestion import (
@@ -26,6 +34,10 @@ from .specific_data_adapter_suggestion import (
 )
 
 __all__ = ["ClickHouseDataAdapterSuggestionMixin"]
+
+#: One immutable default: the request is frozen, so sharing it as a parameter
+#: default is safe and the signature stays free of a call.
+_DEFAULT_DATA_ADAPTER_REQUEST = DataAdapterRequest()
 
 
 class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggestionMixin):
@@ -36,7 +48,9 @@ class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggesti
     this mixin still reaches ``suggest_specific_data_adapters``.
     """
 
-    def suggest_data_adapters(self) -> DataAdapterSuggestion:
+    def suggest_data_adapters(
+        self, request: DataAdapterRequest = _DEFAULT_DATA_ADAPTER_REQUEST
+    ) -> DataAdapterSuggestion:
         """Provides type adapter suggestions for ClickHouse.
 
         Core supplies no default table: it starts from ``PORTABLE_TYPE_MAPPINGS``
@@ -89,6 +103,19 @@ class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggesti
         ]
 
         suggestions = merge_adapter_suggestions(base, type_mappings, self.adapter_registry)
+        entries = {}
+        for py_type, pair in suggestions.items():
+            if pair is None or pair[0] is None:
+                entries[py_type] = DataAdapterEntry.refused(
+                    (
+                        TypeFallback.SUPPLY_DECLARATION,
+                        TypeFallback.NATIVE_PASSTHROUGH,
+                    ),
+                    "no adapter is registered for this type; declare one with "
+                    "UseAdapter or let the driver bind it natively",
+                )
+            else:
+                entries[py_type] = DataAdapterEntry.valued(*pair)
         for py_type, db_type in type_mappings:
             if py_type not in suggestions:
                 self.log(
@@ -96,4 +123,5 @@ class ClickHouseDataAdapterSuggestionMixin(ClickHouseSpecificDataAdapterSuggesti
                     f"No adapter found for ({py_type.__name__}, {db_type.__name__}). "
                     "Suggestion will not be provided for this type.",
                 )
-        return DataAdapterSuggestion(table=suggestions)
+        reports = type_property_reports(request.requested, request.requested)
+        return data_adapter_answer(entries, request, DataAdapterSuggestion, reports)
