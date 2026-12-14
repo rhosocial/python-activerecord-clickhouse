@@ -95,7 +95,7 @@ def test_suggestion_maps_ip_address_to_str(backend):
     suggestions = backend.suggest_data_adapters()
 
     assert IPAddress in suggestions.table
-    adapter, target_type = suggestions.table[IPAddress]
+    adapter, target_type = suggestions.table[IPAddress].value
     assert isinstance(adapter, ClickHouseIPAddressAdapter)
     assert target_type is str
 

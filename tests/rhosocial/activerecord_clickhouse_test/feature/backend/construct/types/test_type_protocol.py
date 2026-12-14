@@ -362,7 +362,7 @@ class TestSuggestedDataTypes:
         dialect = ClickHouseDialect()
         suggested = dialect.suggest_substitute_types().mapping
         for key in ("binary", "varbinary", "custom", "enum", "jsonb"):
-            assert suggested[key] is ClickHouseStringType, key
+            assert suggested[key].value is ClickHouseStringType, key
 
     def test_suggests_what_clickhouse_really_stores_for_each(self):
         """An interval is a count of seconds; a timezone-aware instant is a
@@ -370,10 +370,10 @@ class TestSuggestedDataTypes:
         the manual's list of types."""
         dialect = ClickHouseDialect()
         suggested = dialect.suggest_substitute_types().mapping
-        assert suggested["interval"] is ClickHouseInt64Type
-        assert suggested["timestamptz"] is ClickHouseDateTime64Type
-        assert suggested["timetz"] is ClickHouseDateTimeType
-        assert suggested["xml"] is TextType
+        assert suggested["interval"].value is ClickHouseInt64Type
+        assert suggested["timestamptz"].value is ClickHouseDateTime64Type
+        assert suggested["timetz"].value is ClickHouseDateTimeType
+        assert suggested["xml"].value is TextType
 
     def test_every_entry_has_a_reason(self):
         """A suggestion with no explanation is a guess the reader has to check."""
@@ -839,7 +839,10 @@ class TestCorrespondence:
         """A substitute the dialect cannot render is advice nobody can take."""
         dialect = ClickHouseDialect()
         rendered = _rendered_names(dialect)
-        for concept, substitute in dialect.suggest_substitute_types().mapping.items():
+        for concept, entry in dialect.suggest_substitute_types().mapping.items():
+            substitute = entry.value
+            if substitute is None:
+                continue
             assert isinstance(substitute, type) and issubclass(substitute, DataType), (
                 f"{concept} -> {substitute!r} is not a DataType subclass"
             )
