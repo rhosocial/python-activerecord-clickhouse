@@ -86,7 +86,7 @@ class TestValueCells:
             UnsupportedFeatureError,
         )
 
-        with pytest.raises(UnsupportedFeatureError, match="REPLACE INTO"):
+        with pytest.raises(UnsupportedFeatureError, match="INSERT OR REPLACE"):
             InsertStatement(
                 dialect,
                 into=Table(dialect, "t"),
@@ -94,7 +94,7 @@ class TestValueCells:
                 source=ValuesSource(dialect, [[1]]),
                 or_replace=True,
             ).to_sql()
-        with pytest.raises(UnsupportedFeatureError, match="INSERT IGNORE"):
+        with pytest.raises(UnsupportedFeatureError, match="INSERT OR IGNORE"):
             InsertStatement(
                 dialect,
                 into=Table(dialect, "t"),
