@@ -3,8 +3,8 @@ EXPLAIN and Query Plan analysis - ClickHouse.
 
 This example demonstrates:
 1. Using EXPLAIN to analyze query execution
-2. Understanding the EXPLAIN output columns
-3. Understanding the execution plan
+2. Reading the plan text ClickHouse returns (a single ``explain`` column)
+3. Interpreting the plan nodes carried by the typed result
 """
 
 # ============================================================
@@ -20,7 +20,6 @@ from rhosocial.activerecord.backend.expression import (
     InsertStatement,
     ValuesSource,
     QueryStatement,
-    ExplainStatement,
     CreateIndexStatement,
     DropTableStatement,
 )
@@ -105,7 +104,7 @@ if __name__ == "__main__":
     # SECTION: Business Logic (the pattern to learn)
     # ============================================================
 
-    # 1. EXPLAIN for a simple query
+    # 1. EXPLAIN for a simple query: ClickHouse returns the plan as text
     query1 = QueryStatement(
         dialect=dialect,
         select=[Column(dialect, "*")],
@@ -117,19 +116,17 @@ if __name__ == "__main__":
             Parameter(dialect, "Alice"),
         ),
     )
-    explain_scan = ExplainStatement(
-        dialect=dialect,
-        statement=query1,
-        options=ExplainOptions(),
-    )
-    sql, params = explain_scan.to_sql()
+    result = backend.explain(query1)
     print("1. EXPLAIN for query on 'name' column:")
-    print(f"SQL: {sql}")
-    result = backend.execute(sql, params)
-    for row in result.data:
+    print(f"SQL: {result.sql}")
+    print("Plan text (one entry per plan-node row):")
+    for line in result.plan_lines:
+        print(f"  {line}")
+    print("Full server rows (one dict per row, as returned by the server):")
+    for row in result.raw_rows:
         print(f"  {row}")
 
-    # 2. EXPLAIN for another query
+    # 2. plan_text joins every non-empty explain cell with newlines
     query2 = QueryStatement(
         dialect=dialect,
         select=[Column(dialect, "*")],
@@ -141,30 +138,17 @@ if __name__ == "__main__":
             Parameter(dialect, "alice@example.com"),
         ),
     )
-    explain_search = ExplainStatement(
-        dialect=dialect,
-        statement=query2,
-        options=ExplainOptions(),
-    )
-    sql, params = explain_search.to_sql()
+    result = backend.explain(query2)
     print("\n2. EXPLAIN for query on 'email' column:")
-    print(f"SQL: {sql}")
-    result = backend.execute(sql, params)
-    for row in result.data:
-        print(f"  {row}")
+    print(f"SQL: {result.sql}")
+    print(result.plan_text)
 
-    # 3. EXPLAIN json=1 for structured analysis
-    explain_json = ExplainStatement(
-        dialect=dialect,
-        statement=query2,
-        options=ExplainOptions(format="JSON"),
-    )
-    sql, params = explain_json.to_sql()
+    # 3. EXPLAIN json=1 is returned as one opaque JSON document per row
+    result = backend.explain(query2, ExplainOptions(format="JSON"))
     print("\n3. EXPLAIN json=1:")
-    print(f"SQL: {sql}")
-    result = backend.execute(sql, params)
-    for row in result.data:
-        print(f"  {row}")
+    print(f"SQL: {result.sql}")
+    print("JSON document (kept as text; parse it yourself if needed):")
+    print(result.plan_text)
 
     # ============================================================
     # SECTION: Teardown (necessary for execution, reference only)
@@ -179,5 +163,7 @@ if __name__ == "__main__":
     # ============================================================
     # Key points:
     # 1. ClickHouse EXPLAIN shows execution plan without executing the query
-    # 2. The output shows the query pipeline and steps
-    # 3. json=1 provides structured output
+    # 2. The plan arrives as text in a single 'explain' column; plan_lines and
+    #    plan_text read it from the typed ClickHouseExplainResult
+    # 3. raw_rows keeps the full server rows; json=1 is opaque JSON text, not
+    #    MySQL-style structured columns

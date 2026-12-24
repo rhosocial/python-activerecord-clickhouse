@@ -7,6 +7,7 @@ The tests create a temporary table, run EXPLAIN, and verify the typed result obj
 """
 
 import pytest
+from pydantic import ValidationError
 
 from rhosocial.activerecord.backend.explain import SyncExplainBackendProtocol
 from rhosocial.activerecord.backend.expression import (
@@ -17,10 +18,28 @@ from rhosocial.activerecord.backend.expression import (
 from rhosocial.activerecord.backend.expression.objects import Table
 from rhosocial.activerecord.backend.expression.sources import NamedRelationRef
 from rhosocial.activerecord.backend.expression.statements import ExplainOptions
+from rhosocial.activerecord.backend.impl.clickhouse.backend import ClickHouseBackend
+from rhosocial.activerecord.backend.impl.clickhouse.config import ClickHouseConnectionConfig
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.impl.clickhouse.explain import (
     ClickHouseExplainResult,
     ClickHouseExplainRow,
+)
+
+# Columns MySQL's tabular EXPLAIN exposes; ClickHouse plan text has none of them.
+_MYSQL_EXPLAIN_COLUMNS = (
+    "id",
+    "select_type",
+    "table",
+    "partitions",
+    "type",
+    "possible_keys",
+    "key",
+    "key_len",
+    "ref",
+    "rows",
+    "filtered",
+    "extra",
 )
 
 
@@ -123,6 +142,68 @@ class TestExplainQueryNode:
 
 
 # ---------------------------------------------------------------------------
+# Offline result parsing (no ClickHouse server required)
+# ---------------------------------------------------------------------------
+
+
+def _offline_backend() -> ClickHouseBackend:
+    """An unconnected backend: result parsing needs no server."""
+    return ClickHouseBackend(connection_config=ClickHouseConnectionConfig(database="test"))
+
+
+class TestExplainResultParsing:
+    """Parse EXPLAIN rows offline: the shape is plan text, not MySQL columns."""
+
+    def test_default_text_row_becomes_typed(self):
+        backend = _offline_backend()
+        raw = [{"explain": "ReadFromMergeTree (explain_orders)"}]
+        result = backend._parse_explain_result(raw, "EXPLAIN SELECT 1", 0.0)
+
+        assert isinstance(result, ClickHouseExplainResult)
+        assert len(result.rows) == 1
+        assert isinstance(result.rows[0], ClickHouseExplainRow)
+        assert result.rows[0].explain == "ReadFromMergeTree (explain_orders)"
+        assert result.plan_lines == ["ReadFromMergeTree (explain_orders)"]
+        assert result.plan_text == "ReadFromMergeTree (explain_orders)"
+        assert result.raw_rows == raw
+
+    def test_empty_result_has_no_rows_and_empty_plan(self):
+        result = _offline_backend()._parse_explain_result([], "EXPLAIN SELECT 1", 0.0)
+
+        assert result.rows == []
+        assert result.plan_lines == []
+        assert result.plan_text == ""
+
+    def test_unexpected_column_shape_raises(self):
+        """EXPLAIN ESTIMATE (or a MySQL-style row) is a different schema."""
+        backend = _offline_backend()
+        with pytest.raises(ValidationError):
+            backend._parse_explain_result(
+                [{"database": "test", "table": "t", "parts": 1, "rows": 3}],
+                "EXPLAIN ESTIMATE SELECT 1",
+                0.0,
+            )
+
+    def test_json_document_is_kept_opaque(self):
+        """json=1 arrives as text in the same column; it is not parsed here."""
+        payload = '{"Plan": {"Node Type": "ReadFromMergeTree"}}'
+        result = _offline_backend()._parse_explain_result(
+            [{"explain": payload}], "EXPLAIN json=1 SELECT 1", 0.0
+        )
+
+        assert result.plan_lines == [payload]
+        assert result.plan_text == payload
+
+    def test_query_tree_multiline_cell_is_kept_verbatim(self):
+        tree = "QUERY TREE\n  Select\n    ReadFromMergeTree"
+        result = _offline_backend()._parse_explain_result(
+            [{"explain": tree}], "EXPLAIN QUERY TREE SELECT 1", 0.0
+        )
+
+        assert result.plan_text == tree
+
+
+# ---------------------------------------------------------------------------
 # Sync explain – basic structure
 # ---------------------------------------------------------------------------
 
@@ -167,20 +248,25 @@ class TestSyncExplainBasic:
         assert isinstance(result.raw_rows, list)
         assert len(result.raw_rows) == len(result.rows)
 
-    def test_row_fields_present(self, indexed_backend):
-        """Verify ClickHouseExplainRow has expected attribute names."""
+    def test_rows_carry_the_plan_text(self, indexed_backend):
+        """Every typed row carries ClickHouse's ``explain`` cell."""
         dialect = indexed_backend.dialect
         expr = _explain_query(dialect)
         result = indexed_backend.explain(expr)
-        row = result.rows[0]
-        # All expected fields must exist (may be None for some)
-        assert hasattr(row, "id")
-        assert hasattr(row, "select_type")
-        assert hasattr(row, "table")
-        assert hasattr(row, "type")
-        assert hasattr(row, "key")
-        assert hasattr(row, "rows")
-        assert hasattr(row, "extra")
+        assert result.plan_lines
+        assert all(isinstance(line, str) and line for line in result.plan_lines)
+        assert result.plan_text.strip()
+        # No row is a MySQL-shaped all-None leftover: every row has its cell.
+        assert all(row.explain is not None for row in result.rows)
+
+    def test_rows_expose_no_mysql_columns(self, indexed_backend):
+        """ClickHouse rows are plan text, not MySQL access-path columns."""
+        dialect = indexed_backend.dialect
+        expr = _explain_query(dialect)
+        result = indexed_backend.explain(expr)
+        assert set(ClickHouseExplainRow.model_fields) == {"explain"}
+        for legacy in _MYSQL_EXPLAIN_COLUMNS:
+            assert not hasattr(result.rows[0], legacy), legacy
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +276,7 @@ class TestSyncExplainBasic:
 
 class TestExplainVariants:
     def test_explain_analyze(self, indexed_backend):
-        """EXPLAIN ANALYZE returns a result (if supported)."""
+        """EXPLAIN ANALYZE returns the plan text with a runtime header."""
         dialect = indexed_backend.dialect
         if not dialect.supports_explain_analyze():
             pytest.skip("ClickHouse version does not support EXPLAIN ANALYZE")
@@ -199,13 +285,19 @@ class TestExplainVariants:
         assert isinstance(result, ClickHouseExplainResult)
         assert result.sql.upper().startswith("EXPLAIN ANALYZE")
         assert len(result.raw_rows) > 0
+        assert result.plan_lines
+        assert all(row.explain is not None for row in result.rows)
 
     def test_explain_pipeline(self, indexed_backend):
-        """EXPLAIN PIPELINE returns rows.
+        """EXPLAIN PIPELINE rows are read through raw fetch_all, not the formatter.
 
-        The dialect has no structured option for the ClickHouse-only
-        ``PIPELINE`` keyword, so the raw query is executed directly.
+        The dialect's formatter never emits the ClickHouse-only ``PIPELINE``
+        keyword, so the raw statement is executed directly and its rows stay
+        untyped dictionaries (the typed result type describes plan text only).
         """
         rows = indexed_backend.fetch_all("EXPLAIN PIPELINE SELECT * FROM explain_orders")
         assert isinstance(rows, list)
         assert len(rows) > 0
+        assert any(
+            isinstance(row, dict) and "explain" in row for row in rows
+        ), "EXPLAIN PIPELINE exposes a single explain column"

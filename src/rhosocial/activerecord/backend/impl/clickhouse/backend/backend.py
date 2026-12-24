@@ -923,7 +923,17 @@ class ClickHouseBackend(
                 cursor.close()
 
     def _parse_explain_result(self, raw_rows, sql, duration):
-        """Return a typed ClickHouseExplainResult for ClickHouse's tabular EXPLAIN output.
+        """Return a typed ClickHouseExplainResult over the plan text rows.
+
+        ClickHouse answers ``EXPLAIN <stmt>``, ``EXPLAIN ANALYZE <stmt>`` and
+        ``EXPLAIN QUERY TREE <stmt>`` with plan text in a single ``explain``
+        column (``EXPLAIN json=1`` too, as one opaque JSON cell per row). Each
+        raw row therefore becomes a ``ClickHouseExplainRow`` carrying exactly
+        that cell. An empty row list is a valid empty result.
+
+        A column set other than ``explain`` (for example ``EXPLAIN ESTIMATE``'s
+        estimate table) raises when the row is validated instead of producing
+        typed rows whose fields are all ``None``.
 
         Note: This method must be defined on the backend class directly (not in
         ClickHouseBackendMixin) because _ExplainMixinBase appears earlier in the MRO
@@ -931,5 +941,5 @@ class ClickHouseBackend(
         """
         from ..explain import ClickHouseExplainResult, ClickHouseExplainRow
 
-        rows = [ClickHouseExplainRow(**r) for r in raw_rows]
+        rows = [ClickHouseExplainRow(**row) for row in raw_rows]
         return ClickHouseExplainResult(raw_rows=raw_rows, sql=sql, duration=duration, rows=rows)

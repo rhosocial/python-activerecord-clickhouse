@@ -20,7 +20,9 @@ generalized into the testsuite because dialects disagree on plan shape:
   String column whose lines name plan nodes (``Output``, ``Filter`` /
   ``Prewhere filter``, ``ReadFromMergeTree`` / ``ReadFromStorage``).
   ``EXPLAIN ANALYZE`` adds a runtime header. The plan is read from the
-  ``ClickHouseExplainResult`` returned by ``backend.explain()``.
+  ``ClickHouseExplainResult`` returned by ``backend.explain()``: each typed
+  row carries one ``explain`` cell (``plan_lines`` / ``plan_text`` join them),
+  and the row model rejects any other column set.
 
 ClickHouse is synchronous-only, so there is intentionally no async half.
 """
@@ -53,7 +55,10 @@ from rhosocial.activerecord.backend.expression.statements import (
 from rhosocial.activerecord.backend.expression.types import IntegerType
 
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
-from rhosocial.activerecord.backend.impl.clickhouse.explain import ClickHouseExplainResult
+from rhosocial.activerecord.backend.impl.clickhouse.explain import (
+    ClickHouseExplainResult,
+    ClickHouseExplainRow,
+)
 from rhosocial.activerecord.backend.impl.clickhouse.expression import (
     ClickHouseCreateTableOptions,
     ClickHouseEngineSpec,
@@ -366,6 +371,15 @@ class TestClickHouseExplainDeep:
         assert any(
             marker in text for marker in _PLAN_NODE_MARKERS
         ), f"expected a recognisable ClickHouse plan node in: {text!r}"
+        # Typed rows carry the same plan text, with no MySQL access-path fields.
+        assert result.rows and all(isinstance(row, ClickHouseExplainRow) for row in result.rows)
+        assert all(
+            row.explain is not None for row in result.rows
+        ), "each typed row carries an explain cell"
+        assert set(ClickHouseExplainRow.model_fields) == {"explain"}
+        assert any(
+            marker in result.plan_text for marker in _PLAN_NODE_MARKERS
+        ), f"typed plan text should name a plan node: {result.plan_text!r}"
 
     def test_filter_predicate_shows_filter_node(self, indexed_backend) -> None:
         self._gate(indexed_backend)
@@ -380,6 +394,8 @@ class TestClickHouseExplainDeep:
             "filter" in lowered or "where" in lowered
         ), f"a WHERE predicate must surface filter/WHERE evidence: {text!r}"
         assert _has_explain_column(result.raw_rows)
+        assert result.plan_text, "the typed result carries the same plan text"
+        assert "filter" in result.plan_text.lower() or "where" in result.plan_text.lower()
 
     def test_primary_key_predicate_still_yields_a_plan(self, indexed_backend) -> None:
         self._gate(indexed_backend)
@@ -390,6 +406,7 @@ class TestClickHouseExplainDeep:
         assert any(
             marker in text for marker in _PLAN_NODE_MARKERS
         ), f"expected a storage/scan node for a PK predicate: {text!r}"
+        assert result.plan_lines
 
     def test_explain_analyze_returns_runtime_summary_when_supported(self, indexed_backend) -> None:
         self._gate(indexed_backend)
@@ -407,3 +424,9 @@ class TestClickHouseExplainDeep:
         assert (
             "Query summary" in text or "Execution" in text or "Time:" in text
         ), f"expected an EXPLAIN ANALYZE runtime header: {text!r}"
+        assert all(row.explain is not None for row in result.rows)
+        assert (
+            "Query summary" in result.plan_text
+            or "Execution" in result.plan_text
+            or "Time:" in result.plan_text
+        ), f"typed rows should carry the ANALYZE header: {result.plan_text!r}"

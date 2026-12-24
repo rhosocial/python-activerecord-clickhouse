@@ -80,12 +80,17 @@ class ClickHouseExplainMixin:
     def format_explain_statement(self, expr: "ExplainStatement") -> tuple:
         """Build the ClickHouse EXPLAIN SQL string and return (sql, params).
 
-        ClickHouse syntax variants:
+        ClickHouse syntax variants this formatter emits:
         - ``EXPLAIN <stmt>`` (the default text plan)
-        - ``EXPLAIN json=1 <stmt>``
-        - ``EXPLAIN QUERY TREE <stmt>``
-        - ``EXPLAIN ANALYZE <stmt>``
-        - ``EXPLAIN PIPELINE <stmt>``
+        - ``EXPLAIN ANALYZE <stmt>``, gated on ``supports_explain_analyze()``
+          (accepted by ClickHouse from 26.7 only)
+        - ``EXPLAIN json=1 <stmt>`` (``ExplainFormat.JSON``)
+        - ``EXPLAIN QUERY TREE <stmt>`` (``ExplainFormat.TREE``)
+
+        ClickHouse-only forms outside the shared option vocabulary --
+        ``EXPLAIN ESTIMATE``, ``EXPLAIN PIPELINE``, ``EXPLAIN indexes=1`` --
+        are never emitted here; run them through ``fetch_all`` with a raw
+        statement if needed.
 
         Raises:
             UnsupportedFeatureError: A requested option is not available on

@@ -4,6 +4,7 @@ Coverage tests for ClickHouse column mixin, partition mixin, and explain types.
 """
 
 import pytest
+from pydantic import ValidationError
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.expression.statements import ColumnDefinition
@@ -200,36 +201,39 @@ class TestPartitionMixinCoverage:
 class TestExplainTypesCoverage:
     """ClickHouseExplainResult and ClickHouseExplainRow coverage."""
 
-    def test_clickhouse_explain_row_attributes(self, dialect):
+    def test_clickhouse_explain_row_exposes_plan_text(self):
         from rhosocial.activerecord.backend.impl.clickhouse.explain import ClickHouseExplainRow
 
-        row = ClickHouseExplainRow(
-            id=1, select_type="SIMPLE", table="t", type="ALL",
-            possible_keys=None, key=None, key_len=None, ref=None,
-            rows=100, extra="Using where",
-        )
-        assert row.id == 1
-        assert row.select_type == "SIMPLE"
-        assert row.type == "ALL"
-        assert row.rows == 100
-        assert row.extra == "Using where"
+        row = ClickHouseExplainRow(explain="ReadFromMergeTree")
+        assert row.explain == "ReadFromMergeTree"
+        # The only column ClickHouse's plan output uses for this result type.
+        assert set(ClickHouseExplainRow.model_fields) == {"explain"}
+
+    def test_clickhouse_explain_row_rejects_unknown_columns(self):
+        from rhosocial.activerecord.backend.impl.clickhouse.explain import ClickHouseExplainRow
+
+        # A MySQL-style EXPLAIN row (or an ESTIMATE row) is not a plan-text row:
+        # it must raise, not become a row whose fields are all None.
+        with pytest.raises(ValidationError):
+            ClickHouseExplainRow(id=1, select_type="SIMPLE", type="ALL", rows=100)
 
     def test_clickhouse_explain_result_from_raw_rows(self):
         from rhosocial.activerecord.backend.impl.clickhouse.explain import (
-            ClickHouseExplainResult, ClickHouseExplainRow
+            ClickHouseExplainResult,
+            ClickHouseExplainRow,
         )
-        raw = [{"id": 1, "select_type": "SIMPLE", "table": "t", "type": "ALL",
-                "possible_keys": None, "key": None, "key_len": None, "ref": None,
-                "rows": 10, "extra": ""}]
+
+        raw = [{"explain": "ReadFromMergeTree"}, {"explain": "Output"}]
         result = ClickHouseExplainResult(
-            raw_rows=raw, sql="EXPLAIN SELECT 1", duration=0.01,
+            raw_rows=raw,
+            sql="EXPLAIN SELECT 1",
+            duration=0.01,
             rows=[ClickHouseExplainRow(**r) for r in raw],
         )
         assert result.sql == "EXPLAIN SELECT 1"
         assert result.duration == 0.01
-        assert len(result.rows) == 1
-        assert result.is_full_scan is True
-        assert result.is_index_used is False
-        assert result.is_covering_index is False
-        # analyze_index_usage returns MySQL-style strings (legacy)
-        assert result.analyze_index_usage() == "full_scan"
+        assert len(result.rows) == 2
+        assert result.rows[0].explain == "ReadFromMergeTree"
+        assert result.plan_lines == ["ReadFromMergeTree", "Output"]
+        assert result.plan_text == "ReadFromMergeTree\nOutput"
+        assert result.raw_rows == raw
