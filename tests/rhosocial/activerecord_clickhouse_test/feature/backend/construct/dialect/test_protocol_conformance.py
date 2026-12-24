@@ -282,6 +282,9 @@ class TestDialectProtocolConformance:
 # ever satisfies one by accident, the negative test fails and forces a conscious
 # decision (move to CLICKHOUSE_PROTOCOLS or revert).
 CLICKHOUSE_NOT_IMPLEMENTED = [
+    # ClickHouse refuses INSERT OR IGNORE/REPLACE in its own formatter; the
+    # core node refuses the modifier before that formatter runs.
+    dialect_protocols.InsertOrClauseSupport,
     # UUID value expressions (generation / nil-max constants / cast) are not
     # implemented yet on this dialect. Listed here so the omission is a
     # recorded decision rather than a gap; move it to the implemented list
