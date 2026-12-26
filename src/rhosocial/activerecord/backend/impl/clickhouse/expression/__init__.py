@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/expression/__init__.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/expression/__init__.py
 """
 ClickHouse-specific expression classes.
 

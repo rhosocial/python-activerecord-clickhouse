@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_materialize.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_materialize.py
 """ClickHouse ALTER TABLE MATERIALIZE support.
 
 Renders:

@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/__init__.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/__init__.py
 from .introspection import ClickHouseIntrospectionMixin
 from .status import ClickHouseStatusQueryMixin
 from .transaction import ClickHouseTransactionMixin

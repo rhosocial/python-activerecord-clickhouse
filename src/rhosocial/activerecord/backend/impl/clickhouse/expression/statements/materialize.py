@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/expression/statements/materialize.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/expression/statements/materialize.py
 """ClickHouse ALTER TABLE MATERIALIZE statements.
 
 ClickHouse can materialize column or index data on demand:

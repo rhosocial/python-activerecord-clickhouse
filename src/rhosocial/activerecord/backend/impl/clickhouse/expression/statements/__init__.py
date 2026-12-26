@@ -1,4 +1,4 @@
-﻿# rhosocial/activerecord/backend/impl/clickhouse/expression/statements/__init__.py
+# rhosocial/activerecord/backend/impl/clickhouse/expression/statements/__init__.py
 """Lazy re-exports of ClickHouse ``statements`` expressions (PEP 562).
 
 Leaf modules are imported on first attribute access, never at package import

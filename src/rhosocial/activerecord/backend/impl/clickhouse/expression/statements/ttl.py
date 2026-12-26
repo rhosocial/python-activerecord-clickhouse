@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/expression/statements/ttl.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/expression/statements/ttl.py
 """ClickHouse ALTER TABLE TTL statements.
 
 ClickHouse manages table-level TTL with ALTER TABLE actions:

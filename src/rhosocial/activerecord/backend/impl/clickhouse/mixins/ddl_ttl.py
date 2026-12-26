@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_ttl.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_ttl.py
 """ClickHouse ALTER TABLE TTL support.
 
 Renders the table-level TTL actions:

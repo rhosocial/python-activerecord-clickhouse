@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/dialect.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/dialect.py
 """
 ClickHouse backend SQL dialect implementation.
 

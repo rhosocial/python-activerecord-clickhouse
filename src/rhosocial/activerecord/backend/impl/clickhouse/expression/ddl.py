@@ -1,4 +1,4 @@
-﻿# src/rhosocial/activerecord/backend/impl/clickhouse/expression/ddl.py
+# src/rhosocial/activerecord/backend/impl/clickhouse/expression/ddl.py
 """ClickHouse migration-facing DDL surface.
 
 Re-exports base DDL statements/actions and ClickHouse-specific DDL statements.
