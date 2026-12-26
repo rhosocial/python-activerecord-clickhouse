@@ -55,6 +55,17 @@ from .statements.comment import (
     ClickHouseModifyColumnCommentStatement,
 )
 from .statements.rename_table import ClickHouseRenameTableStatement
+from .statements.constraint_modify import (
+    ClickHouseModifyConstraintStatement,
+)
+from .statements.ttl import (
+    ClickHouseModifyTTLStatement,
+    ClickHouseRemoveTTLStatement,
+)
+from .statements.materialize import (
+    ClickHouseMaterializeColumnStatement,
+    ClickHouseMaterializeIndexStatement,
+)
 from .statements.routine import (
     ClickHouseCreateFunctionStatement,
     ClickHouseDropFunctionStatement,
@@ -107,6 +118,11 @@ __all__ = [
     "ClickHouseModifyTableCommentStatement",
     "ClickHouseModifyColumnCommentStatement",
     "ClickHouseRenameTableStatement",
+    "ClickHouseModifyConstraintStatement",
+    "ClickHouseModifyTTLStatement",
+    "ClickHouseRemoveTTLStatement",
+    "ClickHouseMaterializeColumnStatement",
+    "ClickHouseMaterializeIndexStatement",
     "ClickHouseCreateFunctionStatement",
     "ClickHouseDropFunctionStatement",
     "ClickHouseAddColumnAction",
@@ -125,4 +141,7 @@ __all__ = [
     "ClickHouseClearInPartitionStatement",
     "ClickHouseOptimizePartitionStatement",
 ]
+
+
+
 

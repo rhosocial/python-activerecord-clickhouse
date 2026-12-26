@@ -1,4 +1,4 @@
-# src/rhosocial/activerecord/backend/impl/clickhouse/dialect.py
+﻿# src/rhosocial/activerecord/backend/impl/clickhouse/dialect.py
 """
 ClickHouse backend SQL dialect implementation.
 
@@ -114,6 +114,8 @@ from .mixins import (
     ClickHouseMicrosecondTimestampMixin,
     ClickHouseModifyColumnMixin,
     ClickHouseModifyConstraintMixin,
+    ClickHouseTTLMixin,
+    ClickHouseMaterializeMixin,
     ClickHouseNamespaceMixin,
     ClickHouseOptimizerHintMixin,
     ClickHousePartitionMixin,
@@ -351,6 +353,8 @@ class ClickHouseDialect(
     ClickHouseRenameTableMixin,
     ClickHouseCommentMixin,
     ClickHouseModifyConstraintMixin,
+    ClickHouseTTLMixin,
+    ClickHouseMaterializeMixin,
     # Before TableMixin, and the position is load-bearing rather than tidy:
     # core's TableMixin answers supports_add_column_if_not_exists,
     # supports_drop_column_if_exists and supports_drop_constraint_if_exists
@@ -588,3 +592,4 @@ class ClickHouseDialect(
         shared action is not a spelling this backend accepts.
         """
         return False
+

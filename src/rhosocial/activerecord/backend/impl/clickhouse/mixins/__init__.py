@@ -1,4 +1,4 @@
-# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/__init__.py
+﻿# src/rhosocial/activerecord/backend/impl/clickhouse/mixins/__init__.py
 from .introspection import ClickHouseIntrospectionMixin
 from .status import ClickHouseStatusQueryMixin
 from .transaction import ClickHouseTransactionMixin
@@ -23,6 +23,8 @@ from .types import ClickHouseTypeSupportMixin
 from .ddl_rename_table import ClickHouseRenameTableMixin
 from .ddl_comment import ClickHouseCommentMixin
 from .ddl_constraint_modify import ClickHouseModifyConstraintMixin
+from .ddl_ttl import ClickHouseTTLMixin
+from .ddl_materialize import ClickHouseMaterializeMixin
 from .truncate import ClickHouseTruncateMixin
 from .ddl_table_statement import ClickHouseTableStatementMixin
 from .maintenance import ClickHouseMaintenanceMixin
@@ -88,6 +90,8 @@ __all__ = [
     "ClickHouseRenameTableMixin",
     "ClickHouseCommentMixin",
     "ClickHouseModifyConstraintMixin",
+    "ClickHouseTTLMixin",
+    "ClickHouseMaterializeMixin",
     "ClickHouseTruncateMixin",
     "ClickHouseTableStatementMixin",
     "ClickHouseMaintenanceMixin",
@@ -126,3 +130,5 @@ __all__ = [
     "ClickHouseLiteralValueMixin",
     "ClickHouseMicrosecondTimestampMixin",
 ]
+
+

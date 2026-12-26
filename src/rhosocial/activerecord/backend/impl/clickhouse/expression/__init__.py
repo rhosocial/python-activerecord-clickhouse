@@ -1,13 +1,13 @@
-# src/rhosocial/activerecord/backend/impl/clickhouse/expression/__init__.py
+﻿# src/rhosocial/activerecord/backend/impl/clickhouse/expression/__init__.py
 """
 ClickHouse-specific expression classes.
 
 Only ClickHouse-native expressions are exported from this package:
 
-- ``json``       — ClickHouse ``JSONExtract*`` / ``JSONObject`` / ``JSONArray``
+- ``json``       鈥?ClickHouse ``JSONExtract*`` / ``JSONObject`` / ``JSONArray``
                    function expressions (ClickHouse JSON is accessed via
                    functions, not MySQL arrow operators).
-- ``partition``  — ClickHouse's own partition maintenance, addressed by
+- ``partition``  鈥?ClickHouse's own partition maintenance, addressed by
                    partition id (``DROP`` / ``DETACH`` / ``ATTACH`` /
                    ``REPLACE ... FROM`` / ``MOVE ... TO`` / ``FREEZE`` /
                    ``UNFREEZE`` / ``CLEAR ... IN PARTITION`` / ``OPTIMIZE``).
@@ -15,8 +15,8 @@ Only ClickHouse-native expressions are exported from this package:
                    MergeTree table with ``PARTITION BY <expr>`` inside
                    ``CREATE TABLE``, rendered by the table-engine layer, and a
                    partition appears when a row lands in it.
-- ``rename_table`` — ClickHouse ``RENAME TABLE``.
-- ``types``      — ClickHouse-native ``DataType`` subclasses for DDL.
+- ``rename_table`` 鈥?ClickHouse ``RENAME TABLE``.
+- ``types``      鈥?ClickHouse-native ``DataType`` subclasses for DDL.
 
 MySQL-only expressions (``LOAD DATA``, ``JSON_TABLE``, ``MATCH ... AGAINST``,
 ``ST_*`` spatial, ``VECTOR``, ``JSON Duality View``, optimizer hints,
@@ -34,6 +34,14 @@ from .statements.comment import (
     ClickHouseModifyTableCommentStatement,
 )
 from .statements.constraint_modify import ClickHouseModifyConstraintStatement
+from .statements.ttl import (
+    ClickHouseModifyTTLStatement,
+    ClickHouseRemoveTTLStatement,
+)
+from .statements.materialize import (
+    ClickHouseMaterializeColumnStatement,
+    ClickHouseMaterializeIndexStatement,
+)
 from .query_parts.create_table_options import ClickHouseCreateTableOptions
 from .statements.database import (
     ClickHouseCreateDatabaseExpression,
@@ -141,6 +149,10 @@ __all__ = [
     "ClickHouseModifyColumnCommentStatement",
     "ClickHouseModifyTableCommentStatement",
     "ClickHouseModifyConstraintStatement",
+    "ClickHouseModifyTTLStatement",
+    "ClickHouseRemoveTTLStatement",
+    "ClickHouseMaterializeColumnStatement",
+    "ClickHouseMaterializeIndexStatement",
     "ClickHouseAddIndexStatement",
     "ClickHouseDropIndexStatement",
     "ClickHouseAddColumnAction",
@@ -240,7 +252,7 @@ __all__ = [
 # as a single word -- splits at the camel-case seam instead, so this backend
 # shipped ``click_house_flush_expression`` and ``click_house_load_xmle_xpression``:
 # two spellings of one identifier, neither of them the word the class is named
-# after. The kind is a wire contract (§3), so the identifier is declared whole
+# after. The kind is a wire contract (搂3), so the identifier is declared whole
 # and the kind is derived from that declaration: ``KIND_RESERVED`` is data, not
 # behaviour, so no class overrides ``kind()`` and class name, kind and
 # formatting entry keep one source.
@@ -293,4 +305,6 @@ from . import ddl  # migration-facing DDL surface
 
 
 from . import ddl  # migration-facing DDL surface
+
+
 

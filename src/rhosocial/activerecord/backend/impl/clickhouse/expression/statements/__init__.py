@@ -1,4 +1,4 @@
-# rhosocial/activerecord/backend/impl/clickhouse/expression/statements/__init__.py
+﻿# rhosocial/activerecord/backend/impl/clickhouse/expression/statements/__init__.py
 """Lazy re-exports of ClickHouse ``statements`` expressions (PEP 562).
 
 Leaf modules are imported on first attribute access, never at package import
@@ -56,6 +56,10 @@ _EXPORTS = {
     'ClickHouseModifyConstraintStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.constraint_modify',
     'ClickHouseModifyMaterializedViewRefreshStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.materialized_view',
     'ClickHouseModifyTableCommentStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.comment',
+    'ClickHouseModifyTTLStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.ttl',
+    'ClickHouseRemoveTTLStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.ttl',
+    'ClickHouseMaterializeColumnStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.materialize',
+    'ClickHouseMaterializeIndexStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.materialize',
     'ClickHouseOptimizeTableExpression': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.maintenance',
     'ClickHouseRefreshMaterializedViewStatement': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.materialized_view',
     'ClickHouseRefreshSchedule': 'rhosocial.activerecord.backend.impl.clickhouse.expression.statements.materialized_view',
@@ -231,3 +235,5 @@ def __getattr__(name):
     value = vars(module)[name]
     globals()[name] = value
     return value
+
+
