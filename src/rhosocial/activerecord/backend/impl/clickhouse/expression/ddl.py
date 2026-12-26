@@ -60,6 +60,13 @@ from .statements.routine import (
     ClickHouseDropFunctionStatement,
 )
 from .operators.alter_column import ClickHouseAddColumnAction
+from .query_parts.create_table_options import ClickHouseCreateTableOptions
+from .query_parts.storage_option import (
+    ClickHouseEngineSpec,
+    ClickHouseTTLExpression,
+    ClickHouseTableStorageOption,
+    ClickHouseSetting,
+)
 from .query_parts.partition import (
     ClickHouseDropPartitionStatement,
     ClickHouseDetachPartitionStatement,
@@ -103,6 +110,11 @@ __all__ = [
     "ClickHouseCreateFunctionStatement",
     "ClickHouseDropFunctionStatement",
     "ClickHouseAddColumnAction",
+    "ClickHouseCreateTableOptions",
+    "ClickHouseEngineSpec",
+    "ClickHouseTTLExpression",
+    "ClickHouseTableStorageOption",
+    "ClickHouseSetting",
     "ClickHouseDropPartitionStatement",
     "ClickHouseDetachPartitionStatement",
     "ClickHouseAttachPartitionStatement",
@@ -113,3 +125,4 @@ __all__ = [
     "ClickHouseClearInPartitionStatement",
     "ClickHouseOptimizePartitionStatement",
 ]
+
