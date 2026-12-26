@@ -96,7 +96,7 @@ class ClickHouseTTLMixin:
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE TTL")
         if not isinstance(expr.table, str) or not expr.table.strip():
             raise TypeError("MATERIALIZE TTL requires a non-empty table name")
-        partition_id = getattr(expr, "partition_id", None)
+        partition_id = expr.partition_id
         if partition_id is not None and (
             not isinstance(partition_id, str) or not partition_id.strip()
         ):

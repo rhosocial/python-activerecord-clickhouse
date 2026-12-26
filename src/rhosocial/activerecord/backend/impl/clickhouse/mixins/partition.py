@@ -319,7 +319,7 @@ class ClickHousePartitionMixin:
         if not isinstance(partition_id, str) or not partition_id.strip():
             raise UnsupportedFeatureError(self.name, "DROP PARTITION", _PARTITION_ALTERNATIVES)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "DROP PARTITION", _PARTITION_ALTERNATIVES)
+        cluster = self._partition_on_cluster(expr.on_cluster, "DROP PARTITION", _PARTITION_ALTERNATIVES)
         return (
             f"ALTER TABLE {table_sql}{cluster} DROP " f"{self._partition_expression(partition_id)}",
             (),
@@ -351,7 +351,7 @@ class ClickHousePartitionMixin:
         if not isinstance(partition_id, str) or not partition_id.strip():
             raise UnsupportedFeatureError(self.name, "DETACH PARTITION", _PARTITION_ALTERNATIVES)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "DETACH PARTITION", _PARTITION_ALTERNATIVES)
+        cluster = self._partition_on_cluster(expr.on_cluster, "DETACH PARTITION", _PARTITION_ALTERNATIVES)
         return (
             f"ALTER TABLE {table_sql}{cluster} DETACH " f"{self._partition_expression(partition_id)}",
             (),
@@ -383,7 +383,7 @@ class ClickHousePartitionMixin:
         if not isinstance(partition_id, str) or not partition_id.strip():
             raise UnsupportedFeatureError(self.name, "ATTACH PARTITION", _PARTITION_ALTERNATIVES)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "ATTACH PARTITION", _PARTITION_ALTERNATIVES)
+        cluster = self._partition_on_cluster(expr.on_cluster, "ATTACH PARTITION", _PARTITION_ALTERNATIVES)
         return (
             f"ALTER TABLE {table_sql}{cluster} ATTACH " f"{self._partition_expression(partition_id)}",
             (),
@@ -415,7 +415,7 @@ class ClickHousePartitionMixin:
         self._require_partition_target(expr, "REPLACE PARTITION", detail)
         self._require_name(expr.source_table, "REPLACE PARTITION", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "REPLACE PARTITION", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, "REPLACE PARTITION", detail)
         source_sql = self._partition_table_sql(expr.source_table, expr.source_schema)
         return (
             f"ALTER TABLE {table_sql}{cluster} REPLACE PARTITION ID "
@@ -453,7 +453,7 @@ class ClickHousePartitionMixin:
             )
         self._require_name(expr.target, "MOVE PARTITION", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "MOVE PARTITION", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, "MOVE PARTITION", detail)
         if destination == "TABLE":
             target_sql = self._partition_table_sql(expr.target, expr.target_schema)
         else:
@@ -490,7 +490,7 @@ class ClickHousePartitionMixin:
         self._require_optional_name(expr.partition_id, "FREEZE PARTITION", detail)
         self._require_optional_name(expr.name, "FREEZE PARTITION", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "FREEZE PARTITION", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, "FREEZE PARTITION", detail)
         parts = [f"ALTER TABLE {table_sql}{cluster} FREEZE"]
         if expr.partition_id is not None:
             parts.append(f"PARTITION ID {self.format_literal(expr.partition_id)}")
@@ -527,7 +527,7 @@ class ClickHousePartitionMixin:
         if expr.name is None or not isinstance(expr.name, str) or not expr.name.strip():
             raise UnsupportedFeatureError(self.name, "UNFREEZE PARTITION WITH NAME", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "UNFREEZE PARTITION", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, "UNFREEZE PARTITION", detail)
         parts = [f"ALTER TABLE {table_sql}{cluster} UNFREEZE"]
         if expr.partition_id is not None:
             parts.append(f"PARTITION ID {self.format_literal(expr.partition_id)}")
@@ -567,9 +567,9 @@ class ClickHousePartitionMixin:
         self._require_name(expr.name, f"CLEAR {kind} IN PARTITION", detail)
         self._require_optional_name(expr.partition_id, f"CLEAR {kind} IN PARTITION", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), f"CLEAR {kind} IN PARTITION", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, f"CLEAR {kind} IN PARTITION", detail)
         parts = [f"ALTER TABLE {table_sql}{cluster} CLEAR {kind}"]
-        if getattr(expr, "if_exists", False):
+        if expr.if_exists:
             parts.append("IF EXISTS")
         parts.append(self.format_identifier(expr.name))
         if expr.partition_id is not None:
@@ -603,7 +603,7 @@ class ClickHousePartitionMixin:
         if not isinstance(expr.final, bool):
             raise UnsupportedFeatureError(self.name, "OPTIMIZE TABLE ... FINAL", detail)
         table_sql = self._partition_table_sql(expr.table, expr.schema)
-        cluster = self._partition_on_cluster(getattr(expr, "on_cluster", None), "OPTIMIZE TABLE", detail)
+        cluster = self._partition_on_cluster(expr.on_cluster, "OPTIMIZE TABLE", detail)
         parts = [f"OPTIMIZE TABLE {table_sql}{cluster}"]
         if expr.partition_id is not None:
             parts.append(f"PARTITION ID {self.format_literal(expr.partition_id)}")

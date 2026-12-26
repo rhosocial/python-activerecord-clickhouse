@@ -89,7 +89,7 @@ class ClickHouseModifyConstraintMixin:
         table_sql, _ = self.format_table_object(
             Table(self, expr.table, catalog_name=expr.schema)
         )
-        on_cluster = getattr(expr, "on_cluster", None)
+        on_cluster = expr.on_cluster
         if on_cluster is not None:
             if not isinstance(on_cluster, str) or not on_cluster.strip():
                 raise TypeError(

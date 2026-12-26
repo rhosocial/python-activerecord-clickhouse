@@ -139,7 +139,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         """
         if not self.supports_ttl_clause():
             raise UnsupportedFeatureError(self.name, "TTL clause")
-        rules = getattr(expr, "rules", None)
+        rules = expr.rules
         if not isinstance(rules, (list, tuple)) or not rules:
             raise TypeError("TTL rules require at least one rule expression")
         params: List[Any] = []

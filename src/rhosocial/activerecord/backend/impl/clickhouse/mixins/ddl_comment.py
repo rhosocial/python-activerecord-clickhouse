@@ -94,7 +94,7 @@ class ClickHouseCommentMixin:
                 f"{type(expr.comment).__name__}"
             )
         table = self._comment_table_sql(expr.table, expr.schema)
-        cluster = self._comment_on_cluster(getattr(expr, "on_cluster", None), "MODIFY COMMENT")
+        cluster = self._comment_on_cluster(expr.on_cluster, "MODIFY COMMENT")
         comment = self.format_literal(expr.comment)  # type: ignore[attr-defined]
         return f"ALTER TABLE {table}{cluster} MODIFY COMMENT {comment}", ()
 
@@ -140,7 +140,7 @@ class ClickHouseCommentMixin:
             )
         table = self._comment_table_sql(expr.table, expr.schema)
         cluster = self._comment_on_cluster(
-            getattr(expr, "on_cluster", None), "MODIFY COLUMN COMMENT"
+            expr.on_cluster, "MODIFY COLUMN COMMENT"
         )
         column = self.format_identifier(expr.column)  # type: ignore[attr-defined]
         exists = " IF EXISTS" if expr.if_exists else ""

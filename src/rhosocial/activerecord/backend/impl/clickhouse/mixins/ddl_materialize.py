@@ -65,7 +65,7 @@ class ClickHouseMaterializeMixin:
         """Render ``ALTER TABLE ... MATERIALIZE COLUMN ...``."""
         if not self.supports_materialize_column():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE COLUMN")
-        if getattr(expr, "if_exists", False):
+        if expr.if_exists:
             raise UnsupportedFeatureError(
                 self.name,
                 "MATERIALIZE COLUMN IF EXISTS",
