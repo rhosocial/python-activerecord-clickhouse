@@ -62,6 +62,7 @@ class ClickHouseAddIndexStatement(BaseExpression):
         if_not_exists: bool = False,
         if_exists: bool = False,
         if_table_exists: bool = False,
+        on_cluster: Optional[str] = None,
     ):
         super().__init__(dialect)
         self.table = table
@@ -73,6 +74,7 @@ class ClickHouseAddIndexStatement(BaseExpression):
         self.if_not_exists = if_not_exists
         self.if_exists = if_exists
         self.if_table_exists = if_table_exists
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -149,6 +151,7 @@ class ClickHouseDropIndexStatement(BaseExpression):
         if_exists: bool = False,
         if_not_exists: bool = False,
         if_table_exists: bool = False,
+        on_cluster: Optional[str] = None,
     ):
         super().__init__(dialect)
         self.table = table
@@ -157,6 +160,7 @@ class ClickHouseDropIndexStatement(BaseExpression):
         self.if_exists = if_exists
         self.if_not_exists = if_not_exists
         self.if_table_exists = if_table_exists
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:

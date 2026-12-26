@@ -56,6 +56,7 @@ class ClickHouseModifyConstraintStatement(BaseExpression):
         condition: Any,
         *,
         schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         super().__init__(dialect)
         self.table = table
@@ -63,6 +64,7 @@ class ClickHouseModifyConstraintStatement(BaseExpression):
         self.kind = kind
         self.condition = condition
         self.schema = schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:

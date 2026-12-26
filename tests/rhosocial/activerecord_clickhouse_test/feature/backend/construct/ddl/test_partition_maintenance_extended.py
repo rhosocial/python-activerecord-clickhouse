@@ -394,16 +394,15 @@ class TestClearInPartition:
         )
 
     @pytest.mark.parametrize("kind", ["COLUMN", "INDEX"])
-    def test_column_and_index_without_a_partition_are_refused_by_name(
+    def test_column_and_index_without_a_partition_render_whole_table_clear(
         self, dialect, kind
     ):
-        """The reference spells ``IN PARTITION`` without brackets for both."""
-        assert (
-            _feature(
-                ClickHouseClearInPartitionStatement(dialect, TABLE, kind, "x", None)
-            )
-            == f"CLEAR {kind} IN PARTITION"
+        """ClickHouse allows CLEAR COLUMN/INDEX without IN PARTITION."""
+        sql, _params = _render(
+            ClickHouseClearInPartitionStatement(dialect, TABLE, kind, "x", None)
         )
+
+        assert sql == f"ALTER TABLE `{TABLE}` CLEAR {kind} `x`"
 
     def test_an_unknown_kind_is_refused_by_name(self, dialect):
         assert (

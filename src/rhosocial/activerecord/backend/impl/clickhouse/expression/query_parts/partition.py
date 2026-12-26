@@ -117,6 +117,7 @@ class ClickHousePartitionIdExpression(BaseExpression):
         partition_id: str,
         *,
         schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -126,6 +127,7 @@ class ClickHousePartitionIdExpression(BaseExpression):
                 partition this statement addresses.
             schema: Database name, when the table is not in the connection's
                 current database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         Raises:
             ValueError: if ``table`` or ``partition_id`` is empty/whitespace.
@@ -149,6 +151,7 @@ class ClickHousePartitionIdExpression(BaseExpression):
         self.table = table
         self.schema = schema
         self.partition_id = partition_id
+        self.on_cluster = on_cluster
 
     # No ``format_method`` here on purpose: this shared shape is not a kind of
     # its own. Each concrete subclass declares its formatter, which is also what
@@ -233,6 +236,7 @@ class ClickHouseReplacePartitionStatement(BaseExpression):
         *,
         schema: Optional[str] = None,
         source_schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -244,6 +248,7 @@ class ClickHouseReplacePartitionStatement(BaseExpression):
             schema: Database of *table*, when not the connected database.
             source_schema: Database of *source_table*, when not the connected
                 database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here: the constructor carries the parameters, and the
         dialect formatter decides whether the combination has a ClickHouse
@@ -256,6 +261,7 @@ class ClickHouseReplacePartitionStatement(BaseExpression):
         self.source_table = source_table
         self.schema = schema
         self.source_schema = source_schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -285,6 +291,7 @@ class ClickHouseMovePartitionStatement(BaseExpression):
         *,
         schema: Optional[str] = None,
         target_schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -297,6 +304,7 @@ class ClickHouseMovePartitionStatement(BaseExpression):
             schema: Database of *table*, when not the connected database.
             target_schema: Database of *target* when *destination* is
                 ``TABLE``; ignored otherwise.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see
         ``format_move_partition_statement`` for the spelling rules.
@@ -308,6 +316,7 @@ class ClickHouseMovePartitionStatement(BaseExpression):
         self.target = target
         self.schema = schema
         self.target_schema = target_schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -334,6 +343,7 @@ class ClickHouseFreezePartitionStatement(BaseExpression):
         name: Optional[str] = None,
         *,
         schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -342,6 +352,7 @@ class ClickHouseFreezePartitionStatement(BaseExpression):
             partition_id: The partition to freeze, or ``None`` for all.
             name: Backup name, or ``None`` to let the server number it.
             schema: Database of *table*, when not the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see ``format_freeze_partition_statement``.
         """
@@ -350,6 +361,7 @@ class ClickHouseFreezePartitionStatement(BaseExpression):
         self.partition_id = partition_id
         self.name = name
         self.schema = schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -377,6 +389,7 @@ class ClickHouseUnfreezePartitionStatement(BaseExpression):
         name: Optional[str] = None,
         *,
         schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -386,6 +399,7 @@ class ClickHouseUnfreezePartitionStatement(BaseExpression):
             name: Backup name. Required by the grammar; the formatter refuses
                 a missing or blank value.
             schema: Database of *table*, when not the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see ``format_unfreeze_partition_statement``.
         """
@@ -394,6 +408,7 @@ class ClickHouseUnfreezePartitionStatement(BaseExpression):
         self.partition_id = partition_id
         self.name = name
         self.schema = schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -430,6 +445,8 @@ class ClickHouseClearInPartitionStatement(BaseExpression):
         partition_id: Optional[str] = None,
         *,
         schema: Optional[str] = None,
+        if_exists: bool = False,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -439,9 +456,11 @@ class ClickHouseClearInPartitionStatement(BaseExpression):
                 render time).
             name: The column, index or projection name. An identifier, not a
                 value, so the formatter quotes it.
-            partition_id: The partition to clear in, or ``None`` for a
-                projection-wide clear.
+            partition_id: The partition to clear in. Optional for all kinds
+                (whole-table clear) when supported by ClickHouse.
             schema: Database of *table*, when not the connected database.
+            if_exists: Render ``IF EXISTS`` after ``CLEAR ...`` when supported.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see ``format_clear_in_partition_statement``.
         """
@@ -451,6 +470,8 @@ class ClickHouseClearInPartitionStatement(BaseExpression):
         self.name = name
         self.partition_id = partition_id
         self.schema = schema
+        self.if_exists = if_exists
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:
@@ -482,6 +503,7 @@ class ClickHouseOptimizePartitionStatement(BaseExpression):
         final: bool = True,
         *,
         schema: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ):
         """
         Args:
@@ -491,6 +513,7 @@ class ClickHouseOptimizePartitionStatement(BaseExpression):
             final: Render the ``FINAL`` keyword. ``False`` renders a plain
                 ``OPTIMIZE TABLE``, which is also valid ClickHouse.
             schema: Database of *table*, when not the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see ``format_optimize_partition_final_statement``.
         """
@@ -499,6 +522,7 @@ class ClickHouseOptimizePartitionStatement(BaseExpression):
         self.partition_id = partition_id
         self.final = final
         self.schema = schema
+        self.on_cluster = on_cluster
 
     @property
     def format_method(self) -> str:

@@ -208,6 +208,7 @@ class ClickHousePartitionMaintenance:
         partition_id: str,
         *,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Delete a partition and its data with ``DROP PARTITION ID``.
 
@@ -222,6 +223,7 @@ class ClickHousePartitionMaintenance:
                 :meth:`list` returns it.
             database: The ClickHouse database the table lives in; ``None`` means
                 the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         Returns:
             The backend's :class:`QueryResult` for the statement.
@@ -231,7 +233,9 @@ class ClickHousePartitionMaintenance:
             TypeError: if *partition_id* is not a string.
         """
         return self._run(
-            ClickHouseDropPartitionStatement(self.dialect, table, partition_id, schema=database)
+            ClickHouseDropPartitionStatement(
+                self.dialect, table, partition_id, schema=database, on_cluster=on_cluster
+            )
         )
 
     def detach(
@@ -240,6 +244,7 @@ class ClickHousePartitionMaintenance:
         partition_id: str,
         *,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Move a partition aside with ``DETACH PARTITION ID``.
 
@@ -253,6 +258,7 @@ class ClickHousePartitionMaintenance:
             partition_id: A value from ``system.parts.partition_id``.
             database: The ClickHouse database the table lives in; ``None`` means
                 the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         Returns:
             The backend's :class:`QueryResult` for the statement.
@@ -262,7 +268,9 @@ class ClickHousePartitionMaintenance:
             TypeError: if *partition_id* is not a string.
         """
         return self._run(
-            ClickHouseDetachPartitionStatement(self.dialect, table, partition_id, schema=database)
+            ClickHouseDetachPartitionStatement(
+                self.dialect, table, partition_id, schema=database, on_cluster=on_cluster
+            )
         )
 
     def attach(
@@ -271,6 +279,7 @@ class ClickHousePartitionMaintenance:
         partition_id: str,
         *,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Take a detached partition back with ``ATTACH PARTITION ID``.
 
@@ -285,6 +294,7 @@ class ClickHousePartitionMaintenance:
                 table, as ``system.parts.partition_id`` reported it.
             database: The ClickHouse database the table lives in; ``None`` means
                 the connected database.
+            on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         Returns:
             The backend's :class:`QueryResult` for the statement.
@@ -294,7 +304,9 @@ class ClickHousePartitionMaintenance:
             TypeError: if *partition_id* is not a string.
         """
         return self._run(
-            ClickHouseAttachPartitionStatement(self.dialect, table, partition_id, schema=database)
+            ClickHouseAttachPartitionStatement(
+                self.dialect, table, partition_id, schema=database, on_cluster=on_cluster
+            )
         )
 
     def replace(
@@ -305,6 +317,7 @@ class ClickHousePartitionMaintenance:
         *,
         database: Optional[str] = None,
         source_database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Replace a partition with ``REPLACE PARTITION ID ... FROM``.
 
@@ -337,6 +350,7 @@ class ClickHousePartitionMaintenance:
                 source_table,
                 schema=database,
                 source_schema=source_database,
+                on_cluster=on_cluster,
             )
         )
 
@@ -349,6 +363,7 @@ class ClickHousePartitionMaintenance:
         *,
         database: Optional[str] = None,
         target_database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Move a partition with ``MOVE PARTITION ID ... TO``.
 
@@ -377,6 +392,7 @@ class ClickHousePartitionMaintenance:
                 target,
                 schema=database,
                 target_schema=target_database,
+                on_cluster=on_cluster,
             )
         )
 
@@ -387,6 +403,7 @@ class ClickHousePartitionMaintenance:
         *,
         name: Optional[str] = None,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Create a local backup with ``FREEZE [PARTITION ID] [WITH NAME]``.
 
@@ -405,7 +422,7 @@ class ClickHousePartitionMaintenance:
         """
         return self._run(
             ClickHouseFreezePartitionStatement(
-                self.dialect, table, partition_id, name, schema=database
+                self.dialect, table, partition_id, name, schema=database, on_cluster=on_cluster
             )
         )
 
@@ -416,6 +433,7 @@ class ClickHousePartitionMaintenance:
         partition_id: Optional[str] = None,
         *,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Remove a frozen backup with ``UNFREEZE [PARTITION ID] WITH NAME``.
 
@@ -439,7 +457,7 @@ class ClickHousePartitionMaintenance:
         """
         return self._run(
             ClickHouseUnfreezePartitionStatement(
-                self.dialect, table, partition_id, name, schema=database
+                self.dialect, table, partition_id, name, schema=database, on_cluster=on_cluster
             )
         )
 
@@ -451,6 +469,8 @@ class ClickHousePartitionMaintenance:
         partition_id: Optional[str] = None,
         *,
         database: Optional[str] = None,
+        if_exists: bool = False,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Clear a column, index or projection with ``CLEAR ... IN PARTITION``.
 
@@ -479,6 +499,8 @@ class ClickHousePartitionMaintenance:
                 name,
                 partition_id,
                 schema=database,
+                if_exists=if_exists,
+                on_cluster=on_cluster,
             )
         )
 
@@ -489,6 +511,7 @@ class ClickHousePartitionMaintenance:
         *,
         database: Optional[str] = None,
         final: bool = True,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Run ``OPTIMIZE TABLE ... [PARTITION ID] [FINAL]``.
 
@@ -508,7 +531,12 @@ class ClickHousePartitionMaintenance:
         """
         return self._run(
             ClickHouseOptimizePartitionStatement(
-                self.dialect, table, partition_id, final, schema=database
+                self.dialect,
+                table,
+                partition_id,
+                final,
+                schema=database,
+                on_cluster=on_cluster,
             )
         )
 
@@ -519,6 +547,7 @@ class ClickHousePartitionMaintenance:
         partition_id: Optional[str] = None,
         *,
         database: Optional[str] = None,
+        on_cluster: Optional[str] = None,
     ) -> QueryResult:
         """Run one management verb by name.
 
@@ -559,7 +588,7 @@ class ClickHousePartitionMaintenance:
         if not partition_id.strip():
             raise ValueError(f"{name} needs a partition_id from system.parts.partition_id")
         handlers = {"drop": self.drop, "detach": self.detach, "attach": self.attach}
-        return handlers[name](table, partition_id, database=database)
+        return handlers[name](table, partition_id, database=database, on_cluster=on_cluster)
 
     # ------------------------------------------------------------------ #
     # Internals

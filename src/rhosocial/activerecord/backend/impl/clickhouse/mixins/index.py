@@ -195,9 +195,16 @@ class ClickHouseIndexMixin:
                 self.name, "ADD INDEX GRANULARITY", _ADD_INDEX_DETAIL
             )
 
+        cluster = getattr(expr, "on_cluster", None)
+        if cluster is not None:
+            if not isinstance(cluster, str) or not cluster.strip():
+                raise TypeError("ADD INDEX requires on_cluster to be a non-empty string when provided")
+            cluster_sql = f" ON CLUSTER {self.format_identifier(cluster)}"
+        else:
+            cluster_sql = ""
         parts = [
             "ALTER TABLE",
-            self._index_table_sql(expr.table, expr.schema),
+            self._index_table_sql(expr.table, expr.schema) + cluster_sql,
             "ADD INDEX",
         ]
         if expr.if_not_exists:
@@ -254,9 +261,16 @@ class ClickHouseIndexMixin:
         self._require_index_name(expr.table, "DROP INDEX", _DROP_INDEX_DETAIL)
         self._require_index_name(expr.name, "DROP INDEX", _DROP_INDEX_DETAIL)
 
+        cluster = getattr(expr, "on_cluster", None)
+        if cluster is not None:
+            if not isinstance(cluster, str) or not cluster.strip():
+                raise TypeError("DROP INDEX requires on_cluster to be a non-empty string when provided")
+            cluster_sql = f" ON CLUSTER {self.format_identifier(cluster)}"
+        else:
+            cluster_sql = ""
         parts = [
             "ALTER TABLE",
-            self._index_table_sql(expr.table, expr.schema),
+            self._index_table_sql(expr.table, expr.schema) + cluster_sql,
             "DROP INDEX",
         ]
         if expr.if_exists:

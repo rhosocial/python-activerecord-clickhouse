@@ -49,6 +49,13 @@ class ClickHouseCommentMixin:
         )
         return table_sql
 
+    def _comment_on_cluster(self, on_cluster: object, feature: str) -> str:
+        if on_cluster is None:
+            return ""
+        if not isinstance(on_cluster, str) or not on_cluster.strip():
+            raise TypeError(f"{feature} requires on_cluster to be a non-empty string when provided")
+        return f" ON CLUSTER {self.format_identifier(on_cluster)}"
+
     def format_clickhouse_modify_table_comment_statement(
         self, expr: "ClickHouseModifyTableCommentStatement"
     ) -> Tuple[str, tuple]:
@@ -87,8 +94,9 @@ class ClickHouseCommentMixin:
                 f"{type(expr.comment).__name__}"
             )
         table = self._comment_table_sql(expr.table, expr.schema)
+        cluster = self._comment_on_cluster(getattr(expr, "on_cluster", None), "MODIFY COMMENT")
         comment = self.format_literal(expr.comment)  # type: ignore[attr-defined]
-        return f"ALTER TABLE {table} MODIFY COMMENT {comment}", ()
+        return f"ALTER TABLE {table}{cluster} MODIFY COMMENT {comment}", ()
 
     def format_clickhouse_modify_column_comment_statement(
         self, expr: "ClickHouseModifyColumnCommentStatement"
@@ -131,10 +139,13 @@ class ClickHouseCommentMixin:
                 f"{type(expr.comment).__name__}"
             )
         table = self._comment_table_sql(expr.table, expr.schema)
+        cluster = self._comment_on_cluster(
+            getattr(expr, "on_cluster", None), "MODIFY COLUMN COMMENT"
+        )
         column = self.format_identifier(expr.column)  # type: ignore[attr-defined]
         exists = " IF EXISTS" if expr.if_exists else ""
         comment = self.format_literal(expr.comment)  # type: ignore[attr-defined]
         return (
-            f"ALTER TABLE {table} MODIFY COLUMN{exists} {column} COMMENT {comment}",
+            f"ALTER TABLE {table}{cluster} MODIFY COLUMN{exists} {column} COMMENT {comment}",
             (),
         )

@@ -5,6 +5,7 @@ Renders the table-level TTL actions:
 
     ALTER TABLE [db.]name [ON CLUSTER cluster] MODIFY TTL <ttl_expression>
     ALTER TABLE [db.]name [ON CLUSTER cluster] REMOVE TTL
+    ALTER TABLE [db.]name [ON CLUSTER cluster] MATERIALIZE TTL [IN PARTITION ID '<id>']
 
 Official reference:
 https://clickhouse.com/docs/sql-reference/statements/alter/ttl
@@ -19,6 +20,7 @@ if TYPE_CHECKING:  # pragma: no cover
     from ..expression.statements.ttl import (
         ClickHouseModifyTTLStatement,
         ClickHouseRemoveTTLStatement,
+        ClickHouseMaterializeTTLStatement,
     )
 
 
@@ -33,6 +35,10 @@ class ClickHouseTTLMixin:
 
     def supports_remove_ttl(self) -> bool:
         """ClickHouse supports ALTER TABLE ... REMOVE TTL."""
+        return True
+
+    def supports_materialize_ttl(self) -> bool:
+        """ClickHouse supports ALTER TABLE ... MATERIALIZE TTL."""
         return True
 
     def _ttl_table_sql(self, table: str, schema: Optional[str]) -> str:
@@ -81,3 +87,27 @@ class ClickHouseTTLMixin:
         table_sql = self._ttl_table_sql(expr.table, expr.schema)
         cluster = self._ttl_on_cluster(expr.on_cluster, "REMOVE TTL")
         return f"ALTER TABLE {table_sql}{cluster} REMOVE TTL", ()
+
+    def format_clickhouse_materialize_ttl_statement(
+        self, expr: "ClickHouseMaterializeTTLStatement"
+    ) -> Tuple[str, tuple]:
+        """Render ``ALTER TABLE ... MATERIALIZE TTL [IN PARTITION ID '<id>']``."""
+        if not self.supports_materialize_ttl():
+            raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE TTL")
+        if not isinstance(expr.table, str) or not expr.table.strip():
+            raise TypeError("MATERIALIZE TTL requires a non-empty table name")
+        partition_id = getattr(expr, "partition_id", None)
+        if partition_id is not None and (
+            not isinstance(partition_id, str) or not partition_id.strip()
+        ):
+            raise TypeError(
+                "MATERIALIZE TTL requires partition_id to be a non-empty string when provided"
+            )
+        table_sql = self._ttl_table_sql(expr.table, expr.schema)
+        cluster = self._ttl_on_cluster(expr.on_cluster, "MATERIALIZE TTL")
+        partition = (
+            f" IN PARTITION ID {self.format_literal(partition_id)}"
+            if partition_id is not None
+            else ""
+        )
+        return f"ALTER TABLE {table_sql}{cluster} MATERIALIZE TTL{partition}", ()

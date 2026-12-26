@@ -129,6 +129,31 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
             sql = f"{sql} {expr.action}"
         return sql, column_params
 
+    def format_clickhouse_ttl_rules_expression(
+        self, expr: "ClickHouseTTLRulesExpression"
+    ) -> Tuple[str, tuple]:
+        """Render multiple TTL rules joined by commas.
+
+        This supports ClickHouse multi-rule TTL payloads without guessing the
+        internal syntax of each rule; each rule is rendered by its own node.
+        """
+        if not self.supports_ttl_clause():
+            raise UnsupportedFeatureError(self.name, "TTL clause")
+        rules = getattr(expr, "rules", None)
+        if not isinstance(rules, (list, tuple)) or not rules:
+            raise TypeError("TTL rules require at least one rule expression")
+        params: List[Any] = []
+        rendered: List[str] = []
+        for item in rules:
+            if not isinstance(item, BaseExpression):
+                raise TypeError(
+                    f"TTL rules must be expression nodes, got {type(item).__name__}"
+                )
+            item_sql, item_params = item.to_sql()
+            rendered.append(item_sql)
+            params.extend(item_params)
+        return ", ".join(rendered), tuple(params)
+
     def format_clickhouse_table_storage_option(
         self, expr: "ClickHouseTableStorageOption"
     ) -> Tuple[str, tuple]:

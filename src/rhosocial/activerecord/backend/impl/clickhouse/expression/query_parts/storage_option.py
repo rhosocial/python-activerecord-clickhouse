@@ -43,6 +43,7 @@ __all__ = [
     "ClickHouseStorageOptionKind",
     "ClickHouseTableStorageOption",
     "ClickHouseTTLExpression",
+    "ClickHouseTTLRulesExpression",
 ]
 
 
@@ -205,6 +206,37 @@ class ClickHouseTTLExpression(BaseExpression):
     def format_method(self) -> str:
         """The dialect formatting method that renders this expression."""
         return "format_clickhouse_ttl_expression"
+
+
+class ClickHouseTTLRulesExpression(BaseExpression):
+    """A multi-rule ClickHouse TTL payload: ``rule1, rule2, ...``.
+
+    ClickHouse table TTL can contain multiple comma-separated rules (DELETE,
+    TO DISK/VOLUME, RECOMPRESS, GROUP BY, etc.). This node composes already
+    rendered rule expression nodes without guessing rule-specific syntax.
+
+    Args:
+        dialect: Dialect instance.
+        rules: Sequence of expression nodes, each rendering one TTL rule.
+    """
+
+    REGISTER_BY_DEFAULT = True
+
+    def __init__(self, dialect: "SQLDialectBase", rules: Sequence[BaseExpression]):
+        super().__init__(dialect)
+        items = tuple(rules)
+        if not items:
+            raise ValueError("TTL rules require at least one rule expression")
+        for item in items:
+            if not isinstance(item, BaseExpression):
+                raise TypeError(
+                    f"TTL rules must be expression nodes, got {type(item).__name__}"
+                )
+        self.rules = items
+
+    @property
+    def format_method(self) -> str:
+        return "format_clickhouse_ttl_rules_expression"
 
 
 class ClickHouseTableStorageOption(BaseExpression):

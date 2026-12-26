@@ -89,8 +89,17 @@ class ClickHouseModifyConstraintMixin:
         table_sql, _ = self.format_table_object(
             Table(self, expr.table, catalog_name=expr.schema)
         )
+        on_cluster = getattr(expr, "on_cluster", None)
+        if on_cluster is not None:
+            if not isinstance(on_cluster, str) or not on_cluster.strip():
+                raise TypeError(
+                    "MODIFY CONSTRAINT requires on_cluster to be a non-empty string when provided"
+                )
+            cluster_sql = f" ON CLUSTER {self.format_identifier(on_cluster)}"
+        else:
+            cluster_sql = ""
         name_sql = self.format_identifier(expr.name)
         return (
-            f"ALTER TABLE {table_sql} MODIFY CONSTRAINT {name_sql} {kind} {condition_sql}",
+            f"ALTER TABLE {table_sql}{cluster_sql} MODIFY CONSTRAINT {name_sql} {kind} {condition_sql}",
             (),
         )

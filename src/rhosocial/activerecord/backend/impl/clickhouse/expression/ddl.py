@@ -61,6 +61,7 @@ from .statements.constraint_modify import (
 from .statements.ttl import (
     ClickHouseModifyTTLStatement,
     ClickHouseRemoveTTLStatement,
+    ClickHouseMaterializeTTLStatement,
 )
 from .statements.materialize import (
     ClickHouseMaterializeColumnStatement,
@@ -75,6 +76,7 @@ from .query_parts.create_table_options import ClickHouseCreateTableOptions
 from .query_parts.storage_option import (
     ClickHouseEngineSpec,
     ClickHouseTTLExpression,
+    ClickHouseTTLRulesExpression,
     ClickHouseTableStorageOption,
     ClickHouseSetting,
 )
@@ -121,6 +123,7 @@ __all__ = [
     "ClickHouseModifyConstraintStatement",
     "ClickHouseModifyTTLStatement",
     "ClickHouseRemoveTTLStatement",
+    "ClickHouseMaterializeTTLStatement",
     "ClickHouseMaterializeColumnStatement",
     "ClickHouseMaterializeIndexStatement",
     "ClickHouseCreateFunctionStatement",
@@ -129,6 +132,7 @@ __all__ = [
     "ClickHouseCreateTableOptions",
     "ClickHouseEngineSpec",
     "ClickHouseTTLExpression",
+    "ClickHouseTTLRulesExpression",
     "ClickHouseTableStorageOption",
     "ClickHouseSetting",
     "ClickHouseDropPartitionStatement",
