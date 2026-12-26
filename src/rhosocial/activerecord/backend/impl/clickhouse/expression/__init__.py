@@ -288,3 +288,9 @@ del (
     _BaseExpression,
     _CLICKHOUSE_KIND_RESERVED,
 )
+
+from . import ddl  # migration-facing DDL surface
+
+
+from . import ddl  # migration-facing DDL surface
+
