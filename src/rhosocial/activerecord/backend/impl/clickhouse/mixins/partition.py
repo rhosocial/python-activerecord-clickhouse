@@ -16,7 +16,7 @@ https://clickhouse.com/docs/engines/table-engines/mergetree-family/custom-partit
 https://clickhouse.com/docs/sql-reference/statements/alter/partition
 """
 
-from typing import TYPE_CHECKING, NoReturn, Optional, Tuple
+from typing import TYPE_CHECKING, Any, NoReturn, Optional, Tuple
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
