@@ -170,6 +170,8 @@ CLICKHOUSE_PROTOCOLS = [
     dialect_protocols.AlterTableModifierSupport,
     dialect_protocols.DataTypeSupport,
     dialect_protocols.SetOperationSupport,
+    dialect_protocols.NamedArgumentSupport,
+    dialect_protocols.OperatorPredicateSupport,
     dialect_protocols.TruncateSupport,
     # TYPE and DOMAIN DDL: ClickHouse has neither, but the core mixins are
     # composed and every switch answers False, so the statements fail fast.
