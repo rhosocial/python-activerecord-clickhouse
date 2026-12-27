@@ -1,12 +1,39 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/set_operation.py
-from typing import Tuple, TYPE_CHECKING
+"""ClickHouse set-operation spelling and clause placement.
+
+ClickHouse's select grammar has no bare set operator: it rejects a bare
+``UNION`` when ``union_default_mode`` is empty (the default) -- measured
+26.7.3.19: ``Code: 558. Expected ALL or DISTINCT in SelectWithUnion query`` --
+and a bare SQL-standard ``UNION`` would mean ``UNION DISTINCT`` anyway. Every
+spelling therefore carries the explicit modifier.
+
+That is a *spelling*, so it is answered by the one hook both node shapes call
+(:meth:`set_operation_keyword`) rather than by an override of the binary
+formatter: a ``SetOperation`` (``a UNION DISTINCT b``) and a
+``SetOperationStatement`` (``a UNION DISTINCT b``) spell the same word, and
+neither can drift from the other or skip the capability probes that the core
+formatters apply.
+
+Clause placement is left at the conservative defaults on purpose. ClickHouse
+applies ``ORDER BY`` / ``LIMIT`` to *each* query of a union rather than to the
+combined result; a result-level clause is written by wrapping the whole
+compound in a subquery, which the expression layer already expresses with
+``Subquery``. So this mixin advertises no trailing clause of its own
+(``supports_set_operation_order_by`` / ``..._limit_offset`` stay ``False``),
+and an arm carrying its own trailing clause is refused with the arm named
+instead of being rendered as if the clause applied to the compound. Nothing
+here guesses a server behaviour that has not been measured.
+"""
+
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover
-    from rhosocial.activerecord.backend.expression import bases
+    from rhosocial.activerecord.backend.expression.sources.query_sources import (
+        SetOperationKind,
+    )
 
 #: The node's operation words mapped to the spelling ClickHouse needs. Every
-#: entry carries the explicit ALL/DISTINCT modifier the grammar demands --
-#: see the method docstring for why none of them can drop it.
+#: entry carries the explicit ALL/DISTINCT modifier the grammar demands.
 _OP_SPELLINGS = {
     "union": "UNION DISTINCT",
     "union_all": "UNION ALL",
@@ -17,6 +44,7 @@ _OP_SPELLINGS = {
 
 class ClickHouseSetOperationMixin:
     """ClickHouse set operation support (UNION, INTERSECT, EXCEPT)."""
+
     #: No group-level master gate: each member probe answers its own question.
     __capability_gate__ = False
 
@@ -36,37 +64,19 @@ class ClickHouseSetOperationMixin:
         """EXCEPT is supported."""
         return True
 
-    def format_set_operation(self, expr: "bases.BaseExpression") -> Tuple[str, tuple]:
-        """Format a set operation with an explicit ALL/DISTINCT modifier.
+    def set_operation_keyword(self, op: "SetOperationKind") -> str:
+        """The spelling ClickHouse writes for *op*, modifier included.
 
-        The node carries the operation as a **word** (``union`` /
-        ``union_all`` / ``intersect`` / ``except``); this method maps each
-        word to the spelling this backend writes. Every spelling carries an
-        explicit ``ALL`` or ``DISTINCT``, because ClickHouse's grammar has no
-        bare form: it rejects a bare ``UNION`` when ``union_default_mode`` is
-        empty (the default) -- measured 26.7.3.19: ``Code: 558. Expected ALL
-        or DISTINCT in SelectWithUnion query`` -- and a bare SQL-standard
-        ``UNION`` means ``UNION DISTINCT``. So ``union`` and ``union_all``
-        are told apart by the modifier rather than by the keyword, and
-        ``intersect`` / ``except`` take the same required ``DISTINCT`` default.
-
-        The former ``all_`` / ``distinct`` flag pair is gone with the trailing
-        clauses that no longer live on the node: ordering, row limiting and
-        locking of a compound query are statement-level clauses, not part of
-        this node, so this formatter renders the two operands and the
-        operator word and nothing else.
+        Every spelling carries an explicit ``ALL`` or ``DISTINCT``: ClickHouse
+        has no bare form (``Code: 558`` above), and the modifier is what tells
+        ``union`` from ``union_all`` -- the SQL-standard bare ``UNION`` is the
+        distinct form, so writing it without the word would leave the reader
+        and the server disagreeing about which one was meant.
 
         Args:
-            expr: The node exposing ``op``, ``left`` and ``right``.
+            op: The operation word the node carries.
 
         Returns:
-            Tuple of (SQL string, parameters tuple), carrying the operands'
-            parameters in order.
+            ClickHouse's spelling of the operator.
         """
-        spelling = _OP_SPELLINGS[expr.op]
-        left_sql, left_params = expr.left.to_sql()
-        right_sql, right_params = expr.right.to_sql()
-        return (
-            f"{left_sql} {spelling} {right_sql}",
-            tuple(left_params) + tuple(right_params),
-        )
+        return _OP_SPELLINGS[str(op)]

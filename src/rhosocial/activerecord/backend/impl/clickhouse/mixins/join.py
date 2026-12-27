@@ -29,6 +29,39 @@ class ClickHouseJoinMixin:
         """Wildcard (*) is supported."""
         return True
 
+    def validate_join_type_supported(self, join_type) -> bool:
+        """One check: this dialect answers for *join_type*. Returns True or raises.
+
+        The shared formatter asks the probe that sits on the join member before
+        writing the phrase. This mixin walks a chain itself (to flatten it), so
+        the same question has to be asked here -- otherwise a chain could render
+        a join form the group's own probes refuse, which is a capability bypass.
+
+        Args:
+            join_type: The member on the join clause.
+
+        Returns:
+            True, or raises :class:`UnsupportedFeatureError`.
+        """
+        from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+        from rhosocial.activerecord.backend.expression.query_parts.query_parts import JoinType
+
+        probe = {
+            JoinType.INNER: self.supports_inner_join,
+            JoinType.JOIN: self.supports_inner_join,
+            JoinType.LEFT: self.supports_left_join,
+            JoinType.LEFT_OUTER: self.supports_left_join,
+            JoinType.RIGHT: self.supports_right_join,
+            JoinType.RIGHT_OUTER: self.supports_right_join,
+            JoinType.FULL: self.supports_full_join,
+            JoinType.FULL_OUTER: self.supports_full_join,
+            JoinType.CROSS: self.supports_cross_join,
+            JoinType.STRAIGHT: self.supports_straight_join,
+        }.get(join_type)
+        if probe is not None and not probe():
+            raise UnsupportedFeatureError(self.name, join_type.phrase)
+        return True
+
     # ------------------------------------------------------------------
     # Two renderings the shared formatter cannot give this engine
     # ------------------------------------------------------------------
@@ -81,6 +114,8 @@ class ClickHouseJoinMixin:
         self.validate_join_has_condition(expr)
         if expr.natural and not self.supports_natural_join():
             raise UnsupportedFeatureError(self.name, "NATURAL JOIN")
+        for step in joined.steps:
+            self.validate_join_type_supported(step.join_type)
 
         parts = [joined.left_sql]
         for step in joined.steps:
