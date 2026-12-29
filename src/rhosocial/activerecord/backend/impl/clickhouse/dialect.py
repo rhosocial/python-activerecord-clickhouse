@@ -152,6 +152,7 @@ from .suggestion import (
     ClickHouseAlterTableSuggestionMixin,
     ClickHouseDataTypeSuggestionsMixin,
     ClickHouseDMLReturningSuggestionMixin,
+    ClickHouseUpsertSuggestionMixin,
     ClickHouseDropTableSuggestionMixin,
     ClickHouseGeneratedKeySuggestionMixin,
     ClickHouseIndexTypeSuggestionMixin,
@@ -209,6 +210,9 @@ class ClickHouseDialect(
     ClickHouseGeneratedKeySuggestionMixin,
     ClickHouseIndexTypeSuggestionMixin,
     ClickHouseDMLReturningSuggestionMixin,
+    # The conflict question: the engine enforces no uniqueness, so there is no
+    # INSERT conflict to answer and the refusal names no route at all.
+    ClickHouseUpsertSuggestionMixin,
     ClickHouseCreateTableLayoutSuggestionMixin,
     ClickHouseStringConcatenationSuggestionMixin,
     ClickHousePartitionBuildSuggestionMixin,

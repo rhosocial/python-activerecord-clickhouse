@@ -25,6 +25,7 @@ from .data_adapter_suggestion import ClickHouseDataAdapterSuggestionMixin
 from .data_type_suggestion import ClickHouseDataTypeSuggestionMixin
 from .data_type_suggestions import ClickHouseDataTypeSuggestionsMixin
 from .dml_returning_suggestion import ClickHouseDMLReturningSuggestionMixin
+from .upsert_suggestion import ClickHouseUpsertSuggestionMixin
 from .drop_table_suggestion import ClickHouseDropTableSuggestionMixin
 from .function_suggestion import ClickHouseFunctionSuggestionMixin
 from .general_suggestions import (
@@ -95,6 +96,7 @@ __all__ = [
     "ClickHouseGeneratedKeySuggestionMixin",
     "ClickHouseIndexTypeSuggestionMixin",
     "ClickHouseDMLReturningSuggestionMixin",
+    "ClickHouseUpsertSuggestionMixin",
     "ClickHouseCreateTableLayoutSuggestionMixin",
     "ClickHouseStringConcatenationSuggestionMixin",
     "ClickHousePartitionAddSuggestionMixin",
