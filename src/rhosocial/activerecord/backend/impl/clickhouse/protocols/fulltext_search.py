@@ -5,9 +5,12 @@ Split out of the former single-module ``clickhouse/protocols.py``; one
 concern per module so the protocol surface stays legible.
 """
 
-from typing import Protocol, runtime_checkable, Tuple
+from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.protocols import IndexObjectSupport
+
+if TYPE_CHECKING:
+    from ..expression.functions.match_against import ClickHouseMatchAgainstExpression
 
 
 @runtime_checkable
@@ -57,6 +60,6 @@ class ClickHouseFullTextSearchSupport(IndexObjectSupport, Protocol):
         """Whether query expansion mode is supported (ClickHouse 5.6.7+)."""
         ...
 
-    def format_match_against_expression(self, expr) -> Tuple[str, tuple]:
+    def format_match_against_expression(self, expr: "ClickHouseMatchAgainstExpression") -> Tuple[str, tuple]:
         """Format MATCH ... AGAINST expression."""
         ...

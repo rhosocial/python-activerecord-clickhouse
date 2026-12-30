@@ -7,6 +7,9 @@ concern per module so the protocol surface stays legible.
 
 from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
+if TYPE_CHECKING:
+    from ..expression.statements.maintenance import ClickHouseTableMaintenanceStatement
+
 @runtime_checkable
 class ClickHouseMaintenanceSupport(Protocol):
     """ClickHouse whole-table maintenance statements support protocol.
@@ -40,6 +43,6 @@ class ClickHouseMaintenanceSupport(Protocol):
         """Whether REPAIR TABLE is supported."""
         ...
 
-    def format_table_maintenance_statement(self, expr) -> Tuple[str, tuple]:
+    def format_table_maintenance_statement(self, expr: "ClickHouseTableMaintenanceStatement") -> Tuple[str, tuple]:
         """Format a whole-table maintenance statement."""
         ...

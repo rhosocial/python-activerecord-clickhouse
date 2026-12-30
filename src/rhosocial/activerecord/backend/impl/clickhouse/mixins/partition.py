@@ -21,6 +21,10 @@ from typing import TYPE_CHECKING, Any, NoReturn, Optional, Tuple
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
 if TYPE_CHECKING:  # pragma: no cover
+    from rhosocial.activerecord.backend.expression.statements.ddl_partition import (
+        PartitionClause,
+        PartitionDefinitionExpression,
+    )
     from ..expression.query_parts.partition import (
         ClickHouseAttachPartitionStatement,
         ClickHouseClearInPartitionStatement,
@@ -257,7 +261,7 @@ class ClickHousePartitionMixin:
     # Refusals
     # ------------------------------------------------------------------
 
-    def format_partition_clause(self, expr) -> Tuple[str, tuple]:
+    def format_partition_clause(self, expr: "PartitionClause") -> Tuple[str, tuple]:
         """Refuse a generic ``PartitionClause``.
 
         A generic ``PartitionClause`` can only be spelled ``RANGE``/``LIST``/
@@ -276,7 +280,7 @@ class ClickHousePartitionMixin:
         """
         self._refuse_mysql_partition("inline partition definitions")
 
-    def format_partition_definition_expression(self, expr) -> Tuple[str, tuple]:
+    def format_partition_definition_expression(self, expr: "PartitionDefinitionExpression") -> Tuple[str, tuple]:
         """Node entry for an inline ``PARTITION ... VALUES ...`` definition.
 
         Core's PartitionDefinitionExpression dispatches to this name; ClickHouse

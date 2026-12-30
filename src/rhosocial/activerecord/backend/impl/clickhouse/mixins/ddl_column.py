@@ -6,6 +6,11 @@ from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeature
 from rhosocial.activerecord.backend.expression.bases import BaseExpression
 
 if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements.ddl_alter import (
+        AddColumnAction,
+        AlterColumnAction,
+        DropTableConstraintAction,
+    )
     from rhosocial.activerecord.backend.impl.clickhouse.expression.operators import (
         ClickHouseAddColumnAction,
     )
@@ -75,7 +80,7 @@ class ClickHouseDDLColumnMixin:
         """
         return True
 
-    def format_drop_table_constraint_action(self, expr) -> Tuple[str, tuple]:
+    def format_drop_table_constraint_action(self, expr: "DropTableConstraintAction") -> Tuple[str, tuple]:
         """Refuse a kind-based drop; ClickHouse drops a constraint by name.
 
         There is exactly one ``DROP`` spelling for a constraint here --
@@ -149,7 +154,7 @@ class ClickHouseDDLColumnMixin:
         """Whether generated columns are supported (alias for protocol)."""
         return False
 
-    def format_add_column_action(self, expr) -> Tuple[str, tuple]:
+    def format_add_column_action(self, expr: "AddColumnAction") -> Tuple[str, tuple]:
         column_sql, column_params = self.format_column_definition(expr.column)
         parts = []
         if expr.if_not_exists is True:
@@ -183,7 +188,7 @@ class ClickHouseDDLColumnMixin:
             sql = f"{sql} AFTER {self.format_identifier(expr.after)}"
         return sql, params
 
-    def format_alter_column_action(self, expr) -> Tuple[str, tuple]:
+    def format_alter_column_action(self, expr: "AlterColumnAction") -> Tuple[str, tuple]:
         """Format ALTER TABLE ... ALTER/MODIFY COLUMN for a default change.
 
         ClickHouse has no ``SET DEFAULT`` / ``DROP DEFAULT`` action. What it has,

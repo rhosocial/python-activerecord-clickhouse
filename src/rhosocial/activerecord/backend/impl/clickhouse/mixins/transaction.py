@@ -1,8 +1,14 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/transaction.py
 import logging
-from typing import Optional, Tuple
+from typing import Optional, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.transaction import IsolationLevel, TransactionManagerBase
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements.transaction import (
+        BeginTransactionStatement,
+        SetTransactionStatement,
+    )
 
 
 class ClickHouseTransactionMixin:
@@ -108,7 +114,7 @@ class ClickHouseTransactionMixin:
                 f"ClickHouse does not support the {feature} transaction clause.",
             )
 
-    def format_set_transaction_statement(self, expr) -> Tuple[str, tuple]:
+    def format_set_transaction_statement(self, expr: "SetTransactionStatement") -> Tuple[str, tuple]:
         """ClickHouse does not support transactions."""
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 
@@ -118,7 +124,7 @@ class ClickHouseTransactionMixin:
             "ClickHouse does not support SET TRANSACTION."
         )
 
-    def format_begin_transaction_statement(self, expr) -> Tuple[str, tuple]:
+    def format_begin_transaction_statement(self, expr: "BeginTransactionStatement") -> Tuple[str, tuple]:
         """ClickHouse does not support transactions."""
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 

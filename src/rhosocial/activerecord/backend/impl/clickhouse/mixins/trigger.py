@@ -1,7 +1,13 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/trigger.py
-from typing import Any, Tuple
+from typing import Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.statements.ddl_trigger import (
+        CreateTriggerStatement,
+        DropTriggerStatement,
+    )
 
 
 class ClickHouseTriggerMixin:
@@ -33,13 +39,13 @@ class ClickHouseTriggerMixin:
     def supports_trigger_if_not_exists(self) -> bool:
         return False
 
-    def format_create_trigger_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_create_trigger_statement(self, expr: "CreateTriggerStatement") -> Tuple[str, tuple]:
         raise UnsupportedFeatureError(
             self.name, "triggers",
             suggestion="ClickHouse does not support triggers.",
         )
 
-    def format_drop_trigger_statement(self, expr: Any) -> Tuple[str, tuple]:
+    def format_drop_trigger_statement(self, expr: "DropTriggerStatement") -> Tuple[str, tuple]:
         raise UnsupportedFeatureError(
             self.name, "triggers",
             suggestion="ClickHouse does not support triggers.",

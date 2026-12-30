@@ -1,7 +1,10 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/locking.py
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.query_parts.query_parts import ForUpdateClause
 
 
 class ClickHouseLockingMixin:
@@ -23,7 +26,7 @@ class ClickHouseLockingMixin:
     def supports_for_update_skip_locked(self) -> bool:
         return False
 
-    def format_for_update_clause(self, expr) -> Tuple[str, tuple]:
+    def format_for_update_clause(self, expr: "ForUpdateClause") -> Tuple[str, tuple]:
         raise UnsupportedFeatureError(
             self.name, "FOR UPDATE / FOR SHARE / NOWAIT / SKIP LOCKED",
             suggestion="ClickHouse does not support row-level locking clauses."

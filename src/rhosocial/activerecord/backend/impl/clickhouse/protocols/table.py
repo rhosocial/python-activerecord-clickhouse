@@ -5,7 +5,7 @@ Split out of the former single-module ``clickhouse/protocols.py``; one
 concern per module so the protocol surface stays legible.
 """
 
-from typing import Any, Protocol, runtime_checkable, Tuple, TYPE_CHECKING
+from typing import Protocol, runtime_checkable, Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.protocols import (
     AlterTableSupport,
@@ -21,6 +21,18 @@ from rhosocial.activerecord.backend.dialect.protocols import (
 if TYPE_CHECKING:  # pragma: no cover
     from rhosocial.activerecord.backend.expression.statements import (
         CreateTableLikeStatement,
+    )
+    from rhosocial.activerecord.backend.expression.statements.ddl_table import (
+        ColumnDefinition,
+        IndexDefinition,
+        TableConstraint,
+    )
+    from ..expression.query_parts.create_table_options import ClickHouseCreateTableOptions
+    from ..expression.query_parts.storage_option import (
+        ClickHouseEngineSpec,
+        ClickHouseSetting,
+        ClickHouseTableStorageOption,
+        ClickHouseTTLExpression,
     )
 
 
@@ -101,7 +113,7 @@ class ClickHouseTableSupport(
         """
         ...
 
-    def format_column_definition(self, expr: Any) -> Tuple[str, tuple]:
+    def format_column_definition(self, expr: "ColumnDefinition") -> Tuple[str, tuple]:
         """Format a column definition with ClickHouse-specific syntax (AUTO_INCREMENT, etc.)."""
         ...
 
@@ -109,31 +121,31 @@ class ClickHouseTableSupport(
         """Whether an inline column COMMENT is supported (ClickHouse: yes)."""
         ...
 
-    def format_table_constraint(self, expr: Any) -> Tuple[str, tuple]:
+    def format_table_constraint(self, expr: "TableConstraint") -> Tuple[str, tuple]:
         """Format a table-level constraint."""
         ...
 
-    def format_index_definition(self, expr: Any) -> Tuple[str, tuple]:
+    def format_index_definition(self, expr: "IndexDefinition") -> Tuple[str, tuple]:
         """Format an inline data-skipping INDEX definition within CREATE TABLE."""
         ...
 
-    def format_clickhouse_create_table_options(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_create_table_options(self, expr: "ClickHouseCreateTableOptions") -> Tuple[str, tuple]:
         """Format the ClickHouse ``CREATE`` header qualifier (``OR REPLACE``)."""
         ...
 
-    def format_clickhouse_engine_spec(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_engine_spec(self, expr: "ClickHouseEngineSpec") -> Tuple[str, tuple]:
         """Format an engine name and its parameters (``ReplacingMergeTree(version)``)."""
         ...
 
-    def format_clickhouse_setting(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_setting(self, expr: "ClickHouseSetting") -> Tuple[str, tuple]:
         """Format one ``name = value`` pair of a ``SETTINGS`` clause."""
         ...
 
-    def format_clickhouse_ttl_expression(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_ttl_expression(self, expr: "ClickHouseTTLExpression") -> Tuple[str, tuple]:
         """Format a typed TTL expression (``ts + INTERVAL 90 DAY DELETE``)."""
         ...
 
-    def format_clickhouse_table_storage_option(self, expr: Any) -> Tuple[str, tuple]:
+    def format_clickhouse_table_storage_option(self, expr: "ClickHouseTableStorageOption") -> Tuple[str, tuple]:
         """Format one ClickHouse table storage clause (``ENGINE``, ``ORDER BY``, …)."""
         ...
 

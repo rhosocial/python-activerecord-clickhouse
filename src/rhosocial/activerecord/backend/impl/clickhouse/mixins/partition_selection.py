@@ -8,12 +8,15 @@ placed after the table (DELETE) or after the SET assignments (UPDATE), and they
 address one partition by id.
 """
 
-from typing import Tuple
+from typing import Tuple, TYPE_CHECKING
 
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 from rhosocial.activerecord.backend.dialect.mixins.partition_selection import (
     PartitionSelectionMixin,
 )
+
+if TYPE_CHECKING:
+    from rhosocial.activerecord.backend.expression.query_parts.partition_selection import PartitionSelection
 
 
 class ClickHousePartitionSelectionMixin(PartitionSelectionMixin):
@@ -44,7 +47,7 @@ class ClickHousePartitionSelectionMixin(PartitionSelectionMixin):
             )
         return True
 
-    def format_partition_selection(self, expr) -> Tuple[str, tuple]:
+    def format_partition_selection(self, expr: "PartitionSelection") -> Tuple[str, tuple]:
         """Format ``IN PARTITION ID '<id>'``.
 
         Args:
