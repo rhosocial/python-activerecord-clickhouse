@@ -31,7 +31,11 @@ from typing import Any, Callable, Iterable, List, Optional, Protocol, Sequence, 
 
 from rhosocial.activerecord.backend.expression import Column
 from rhosocial.activerecord.backend.expression.objects import Table
-from rhosocial.activerecord.backend.expression.statements import DropTableStatement
+from rhosocial.activerecord.backend.expression.statements import (
+    DropTableStatement,
+    TableConstraint,
+    TableForeignKeyConstraint,
+)
 from rhosocial.activerecord.backend.expression.types import IntegerType
 from rhosocial.activerecord.backend.suggestion import (
     CommentShape,
@@ -403,7 +407,15 @@ def _run_table_lifecycle(backend, dialect, apply: bool) -> None:
                     kind=ConstraintKind.FOREIGN_KEY,
                     name="fk_ar_partition_regression_user",
                     columns=("user_id",),
-                    references="users(id)",
+                    declaration=TableConstraint(
+                        dialect,
+                        branch=TableForeignKeyConstraint(
+                            dialect,
+                            columns=["user_id"],
+                            references=(Table(dialect, "users"), ["id"]),
+                        ),
+                        name="fk_ar_partition_regression_user",
+                    ),
                 ),
             ),
             partition=PartitionBuildRequest(STRATEGY, keys=(PARTITION_COLUMN,)),
