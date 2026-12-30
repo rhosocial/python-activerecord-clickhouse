@@ -61,7 +61,7 @@ def _request_reports(
     honoured: Tuple[str, ...] = _REQUESTED,
     reasons: Optional[Dict[str, str]] = None,
 ) -> Tuple[Any, ...]:
-    """Build one report per request attribute, in request order."""
+    """Create one report per request attribute, in request order."""
     return suggestion_property_reports(_REQUESTED, honoured, reasons)
 
 

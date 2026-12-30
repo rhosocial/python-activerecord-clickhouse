@@ -41,7 +41,7 @@ class ClickHouseCommentMixin:
         return self.version_at_least(_MODIFY_COMMENT_SINCE)  # type: ignore[attr-defined]
 
     def _comment_table_sql(self, table: str, schema: Optional[str]) -> str:
-        """Render a table name with the database in ClickHouse's catalog slot."""
+        """Format a table name with the database in ClickHouse's catalog slot."""
         from rhosocial.activerecord.backend.expression.objects import Table
 
         table_sql, _params = self.format_table_object(
@@ -59,14 +59,14 @@ class ClickHouseCommentMixin:
     def format_clickhouse_modify_table_comment_statement(
         self, expr: "ClickHouseModifyTableCommentStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE <t> MODIFY COMMENT '<text>'``.
+        """Format ``ALTER TABLE <t> MODIFY COMMENT '<text>'``.
 
         ``IF EXISTS`` is not part of this production, so requesting it is
         refused by name; an empty comment is legal and removes the comment.
 
         Raises:
             TypeError: if the comment is not a string, or if the table name is
-                missing/blank (a caller error; a blank name cannot be rendered).
+                missing/blank (a caller error; a blank name cannot be formatted).
             UnsupportedFeatureError: below 23.9, or with the table-level
                 ``IF EXISTS`` qualifier this production does not carry.
         """
@@ -101,7 +101,7 @@ class ClickHouseCommentMixin:
     def format_clickhouse_modify_column_comment_statement(
         self, expr: "ClickHouseModifyColumnCommentStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE <t> MODIFY COLUMN [IF EXISTS] <c> COMMENT '<text>'``.
+        """Format ``ALTER TABLE <t> MODIFY COLUMN [IF EXISTS] <c> COMMENT '<text>'``.
 
         Only the comment modifier is modelled. ``IF EXISTS`` belongs after
         ``MODIFY COLUMN``; the table-level qualifier is refused by name.
@@ -109,7 +109,7 @@ class ClickHouseCommentMixin:
         Raises:
             TypeError: if the comment is not a string, or if the table or
                 column name is missing/blank (a caller error; a blank name
-                cannot be rendered).
+                cannot be formatted).
             UnsupportedFeatureError: below 23.9, or with the table-level
                 ``IF EXISTS`` qualifier this production does not carry.
         """

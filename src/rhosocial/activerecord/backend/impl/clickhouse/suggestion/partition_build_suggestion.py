@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/partition_build_suggestion.py
-"""ClickHouse's partition build suggestion.
+"""ClickHouse's partition suggestion.
 
 A partition is declared inline on ``CREATE TABLE`` as a ``PARTITION BY <expr>``
 storage clause. When the request carries real ``BaseExpression`` nodes the

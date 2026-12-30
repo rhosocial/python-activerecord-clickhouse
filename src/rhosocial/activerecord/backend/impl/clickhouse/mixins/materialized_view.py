@@ -10,7 +10,7 @@ rejected with ``UnsupportedFeatureError`` instead of being silently dropped.
 Every name here -- the view, the ``TO`` target, each ``DEPENDS ON`` upstream --
 is formatted by the object's own ``to_sql()``, which reaches the matching
 ``format_<kind>_object``. There is deliberately no second ``_qualified()``
-helper: clicking the shared renderer is what keeps the database a name carries
+helper: clicking the shared formatter is what keeps the database a name carries
 from being dropped between the statement that wrote it and the statement that
 reads it back.
 """
@@ -105,13 +105,13 @@ class ClickHouseMaterializedViewMixin:
             TypeError: ``expr.view`` is not a MaterializedView, or ``expr.to_table``
                 is present and is not a Table. The generic
                 ``CreateMaterializedViewStatement`` carries neither kind of
-                check, and every object renders its own name, so without this a
+                check, and every object formats its own name, so without this a
                 View or a Table would produce a well-formed CREATE MATERIALIZED
                 VIEW naming something else.
             UnsupportedFeatureError: for clauses ClickHouse does not have. The
                 WITH DATA / WITH NO DATA duo is gated the way core gates it:
                 only a requested spelling is refused (by name); with neither
-                requested the statement renders the dialect's default form,
+                requested the statement formats the dialect's default form,
                 without the clause.
         """
         if not isinstance(expr.view, MaterializedView):
@@ -132,7 +132,7 @@ class ClickHouseMaterializedViewMixin:
             # express, and each is refused by the name of its spelling -- the
             # WITH DATA / WITH NO DATA duo included, and only when a spelling
             # is requested. With neither requested there is nothing to refuse,
-            # and the statement renders ClickHouse's default form.
+            # and the statement formats ClickHouse's default form.
             self._reject_unsupported_clauses(expr, "CREATE MATERIALIZED VIEW")
             # TO and ENGINE are not fields of the generic node; a caller that
             # carries them attaches them on the instance, and they are read
@@ -156,8 +156,8 @@ class ClickHouseMaterializedViewMixin:
             )
 
         # The clauses of the ClickHouse spelling are declared on this backend's
-        # own node only, so a generic statement reaching the render below
-        # carries none of them; ``getattr`` keeps one render path for both.
+        # own node only, so a generic statement reaching the format below
+        # carries none of them; ``getattr`` keeps one format path for both.
         parts = ["CREATE"]
         if vars(expr).get("or_replace", False):
             parts.append("OR REPLACE")
@@ -253,7 +253,7 @@ class ClickHouseMaterializedViewMixin:
 
         Raises:
             TypeError: ``expr.view`` is not a MaterializedView. The generic
-                ``RefreshMaterializedViewStatement`` would otherwise render any
+                ``RefreshMaterializedViewStatement`` would otherwise format any
                 object's name as the view refreshed.
             UnsupportedFeatureError: ``CONCURRENTLY``, ``WITH DATA`` or
                 ``WITH NO DATA``, none of which ClickHouse spells this way.
@@ -306,7 +306,7 @@ class ClickHouseMaterializedViewMixin:
 
         Raises:
             TypeError: ``expr.view`` is not a MaterializedView, or an entry of
-                ``expr.schedule.depends_on`` is not one. ``DEPENDS ON`` renders
+                ``expr.schedule.depends_on`` is not one. ``DEPENDS ON`` formats
                 each upstream through its own ``to_sql()``, so a Table there
                 would name a table in a list documented as materialized views.
         """
@@ -339,7 +339,7 @@ class ClickHouseMaterializedViewMixin:
     def format_clickhouse_refresh_schedule(
         self, expr: "ClickHouseRefreshSchedule"
     ) -> Tuple[str, tuple]:
-        """Render the ``REFRESH`` clause of a refreshable materialized view.
+        """Format the ``REFRESH`` clause of a refreshable materialized view.
 
         The schedule is an expression node (``format_method`` names this
         method), so both ``CREATE MATERIALIZED VIEW ... REFRESH ...`` and
@@ -349,7 +349,7 @@ class ClickHouseMaterializedViewMixin:
         return self._format_refresh_clause(expr), ()
 
     def _format_refresh_clause(self, schedule: "ClickHouseRefreshSchedule") -> str:
-        """Render a ``REFRESH ...`` clause body (without the leading keyword)."""
+        """Format a ``REFRESH ...`` clause body (without the leading keyword)."""
         parts = ["REFRESH"]
         if schedule.every:
             parts.append(f"EVERY {schedule.every}")
@@ -372,7 +372,7 @@ class ClickHouseMaterializedViewMixin:
     def _materialized_view_query_sql(self, expr: Any) -> Tuple[str, tuple]:
         """Return the defining query SQL, accepting an expression or raw SQL.
 
-        ``query`` is a declared field of both node kinds this mixin renders:
+        ``query`` is a declared field of both node kinds this mixin formats:
         the generic statement's and this backend's own expression's.
         """
         if expr.query is None:

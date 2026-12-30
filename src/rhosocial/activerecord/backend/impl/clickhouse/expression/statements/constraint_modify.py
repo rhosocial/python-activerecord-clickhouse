@@ -37,14 +37,14 @@ class ClickHouseModifyConstraintStatement(BaseExpression):
 
     Args:
         dialect: The dialect this statement is bound to; ``None`` is accepted
-            and the tree can be rendered later through ``to_sql(dialect)``.
+            and the tree can be formatted later through ``to_sql(dialect)``.
         table: Target table name.
         name: Name of the existing constraint to redefine.
         kind: ``"CHECK"`` or ``"ASSUME"``. The formatter validates the word.
         condition: The new condition, as an expression node (core
-            ``SQLPredicate`` nodes render inline). A bind-carrying condition is
+            ``SQLPredicate`` nodes format inline). A bind-carrying condition is
             refused because DDL has no bind parameters.
-        schema: Optional database name, rendered in ClickHouse's catalog slot.
+        schema: Optional database name, formatted in ClickHouse's catalog slot.
     """
 
     def __init__(
@@ -68,5 +68,5 @@ class ClickHouseModifyConstraintStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this statement."""
+        """The dialect formatting method that formats this statement."""
         return "format_clickhouse_modify_constraint_statement"

@@ -10,7 +10,7 @@ ClickHouse's measured contract with it.  A declaration here is the pin.
 The measurements behind every value were taken against the instance
 ``tests/config/clickhouse_scenarios.yaml`` names ``clickhouse_http``:
 
-* **ClickHouse 26.7.3.19 (official build)**, HTTP interface on
+* **ClickHouse 26.7.3.19 (official create)**, HTTP interface on
   ``127.0.0.1:18682``, database ``test_db``.
 
 Every refusal quoted below is the server's own error -- code and message text --
@@ -18,7 +18,7 @@ so a claim can be re-checked without re-measuring the family.
 
 Three things about ClickHouse are worth reading before the individual
 docstrings, because the first two invert what most SQL backends do and the
-third is a trap a naive renderer falls into without any error at all.
+third is a trap a naive formatter falls into without any error at all.
 
 **1. ClickHouse has exactly two constraint kinds, and one of them is not a
 constraint.**  ``ADD CONSTRAINT`` accepts ``CHECK`` and ``ASSUME`` and nothing
@@ -48,7 +48,7 @@ handed to the query planner, so no row is ever rejected for violating it::
 
 So ``ASSUME`` is deliberately **not** routed through the ``CHECK`` capability:
 it must stay a separate opt-in (:meth:`ClickHouseConstraintMixin.supports_assume_constraint`)
-and must never be rendered under a name that implies enforcement.
+and must never be formatted under a name that implies enforcement.
 
 **2. Constraints are TABLE-LEVEL ONLY.  A column cannot carry one.**  Both the
 bare and the named column-level spelling are syntax errors, and the expected-token
@@ -124,9 +124,9 @@ to 0/1::
     -- (1, 7, 1)   (2, -7, 0)
 
 Nothing is rejected and nothing is warned about: the intended constraint check
-becomes a boolean default column.  **The render path must reject this
+becomes a boolean default column.  **The format path must reject this
 construction itself** -- it cannot be delegated to the server, because the
-server accepts it.  That gate is a render-path concern and is not part of the
+server accepts it.  That gate is a format-path concern and is not part of the
 switch declarations below; the ``True`` here records only that the *server*
 accepts an expression in the ``DEFAULT`` position.
 
@@ -150,19 +150,19 @@ node's class, and they land on *public* formatters of this dialect:
 * column level -- no override.  Core's own branch formatters read this
   module's probes: ``format_column_check_constraint`` refuses on
   ``supports_check_constraint`` (Code 62; a column cannot carry a CHECK), and
-  ``format_column_primary_key_constraint`` renders the ``PRIMARY KEY`` modifier
+  ``format_column_primary_key_constraint`` formats the ``PRIMARY KEY`` modifier
   on ``supports_primary_key_constraint``, which is ``True`` because the
   modifier is measured accepted while the per-level constraint switches stay
   ``False``.
 * table level, CREATE position -- :meth:`ClickHouseTableMixin.format_table_constraint`
   narrows on the branch class: ``TablePrimaryKeyConstraint`` /
-  ``TableCheckConstraint`` render (both measured accepted in a column list),
+  ``TableCheckConstraint`` format (both measured accepted in a column list),
   and ``TableUniqueConstraint`` / ``TableForeignKeyConstraint`` /
   ``TableExcludeConstraint`` refuse by name, measurement quoted.
 * table level, ADD position -- :meth:`ClickHouseTableMixin.format_add_table_constraint_action`
   narrows before delegating to core: ``ALTER TABLE ... ADD CONSTRAINT`` accepts
   only ``CHECK`` and ``ASSUME``, so every other branch refuses there even
-  though the same branch renders in the column list.  That asymmetry is the
+  though the same branch formats in the column list.  That asymmetry is the
   engine's, not an inconsistency: ``ADD CONSTRAINT pk PRIMARY KEY (id)`` is
   Code 62 while ``CREATE TABLE ... PRIMARY KEY (id)`` is accepted.
 
@@ -213,7 +213,7 @@ class ClickHouseConstraintMixin:
         which emits that modifier into a column definition.  The measured answer
         for the thing this switch gates is therefore ``True``.
 
-        What is measured, on 26.7.3.19.  A primary key built through the
+        What is measured, on 26.7.3.19.  A primary key created through the
         constraint-shaped spellings does not exist::
 
             CREATE TABLE probe_pk (id Int32, c Int32, PRIMARY KEY (id))
@@ -247,13 +247,13 @@ class ClickHouseConstraintMixin:
         layer appends a ``ColumnPrimaryKeyConstraint`` to the column constraints
         of every non-composite ``__primary_key__`` field, and this package's own
         fixtures declare a PRIMARY KEY column constraint on each table's ``id``
-        column.  Answering ``False`` here would refuse to render a CREATE TABLE
+        column.  Answering ``False`` here would refuse to format a CREATE TABLE
         for any model with a primary key -- a statement the server accepts --
         while claiming nothing the measurements support.  The refusal the
         measurements do support happens one level up: ``ADD CONSTRAINT ...
         PRIMARY KEY`` is Code 62, so
         :meth:`ClickHouseTableMixin.format_add_table_constraint_action`
-        narrows the ADD position to CHECK before core renders it.
+        narrows the ADD position to CHECK before core formats it.
         """
         return True
 
@@ -350,7 +350,7 @@ class ClickHouseConstraintMixin:
             ALTER TABLE probe_t ADD COLUMN e4 Int32 REFERENCES probe_t(id)
             -> Code: 62 ... Expected one of: SIGNED, UNSIGNED, COLLATE, ...
 
-        There is no referential-integrity mechanism to build on, so this is
+        There is no referential-integrity mechanism to create on, so this is
         not an "unsupported for now": ``REFERENCES`` is absent from both the
         table-constraint grammar and the column-modifier grammar.
         """
@@ -433,7 +433,7 @@ class ClickHouseConstraintMixin:
         Note the deliberate split with the flat
         :meth:`supports_primary_key_constraint`, which is ``True`` on the same
         release: that switch gates the ``PRIMARY KEY`` column *modifier* (which
-        renders), this one names the per-level *constraint* (which does not
+        formats), this one names the per-level *constraint* (which does not
         exist). One boolean cannot carry both halves, which is why the two
         coexist; see the flat switch's docstring for the full measurement.
         """
@@ -512,7 +512,7 @@ class ClickHouseConstraintMixin:
         ``DEFAULT a + b`` -- and evaluates it per row on write.
 
         **This is also the backend's sharpest trap, and it is why the ``True``
-        here must not be read as licence to render anything.**  A column default
+        here must not be read as licence to format anything.**  A column default
         is an arbitrary expression, so a *comparison* parses in that position
         too, is accepted, and is silently evaluated to 0/1::
 
@@ -523,11 +523,11 @@ class ClickHouseConstraintMixin:
             -- (2, -7, 0)
 
         No error, no warning: an intended constraint check has become a boolean
-        default column.  A renderer that turns a CHECK-shaped predicate into a
+        default column.  A formatter that turns a CHECK-shaped predicate into a
         column ``DEFAULT`` will therefore *succeed* and produce a table that
-        stores the violating row.  The refusal has to happen in the render path
+        stores the violating row.  The refusal has to happen in the format path
         before the SQL is emitted -- the server will not do it.  That gate is a
-        render-path concern rather than a switch value, so this declaration
+        format-path concern rather than a switch value, so this declaration
         records only that the server accepts an expression here.
         """
         return True
@@ -537,7 +537,7 @@ class ClickHouseConstraintMixin:
 
         ClickHouse has no generated-column clause; the nearest spellings are
         its own four default kinds -- ``MATERIALIZED`` / ``ALIAS`` /
-        ``EPHEMERAL`` / ``DEFAULT`` -- which are rendered from
+        ``EPHEMERAL`` / ``DEFAULT`` -- which are formatted from
         :class:`~rhosocial.activerecord.backend.impl.clickhouse.expression.column_types.column.ClickHouseColumnDefinition`
         rather than from a ``GENERATED`` constraint.  ``ALIAS`` in particular is
         not stored at all and ``EPHEMERAL`` is not visible after INSERT, so
@@ -668,7 +668,7 @@ class ClickHouseConstraintMixin:
 
         That is the whole reason this switch exists and is separate from
         :meth:`supports_table_check_constraint`: an expression that can never
-        reject a row is not a constraint, and rendering it under a CHECK-shaped
+        reject a row is not a constraint, and formatting it under a CHECK-shaped
         node would tell the caller their predicate is being enforced when the
         server will happily store the violating row.  Callers opt in explicitly.
 
@@ -677,7 +677,7 @@ class ClickHouseConstraintMixin:
         no core protocol for it and no core branch class for it -- core's
         table-constraint branches are PRIMARY KEY, UNIQUE, CHECK, FOREIGN KEY
         and EXCLUDE -- so it survives S3 with its name and its measured value.
-        A renderer must never spell ``ASSUME`` where ``CHECK`` is implied.
+        A formatter must never spell ``ASSUME`` where ``CHECK`` is implied.
         """
         return True
 
@@ -724,8 +724,8 @@ class ClickHouseConstraintMixin:
         The column level has no constraint to name at all (Code 62; see
         :meth:`supports_column_check_constraint`), so this switch speaks only
         about the table-level ``CONSTRAINT <name>`` prefix.  Core consults it in
-        ``format_table_constraint``; this backend renders the prefix itself, so
-        the value is pinned by test rather than by a render.
+        ``format_table_constraint``; this backend formats the prefix itself, so
+        the value is pinned by test rather than by a format.
         """
         return True
 
@@ -843,7 +843,7 @@ class ClickHouseConstraintMixin:
 
         Declared here rather than inherited from core's ``False`` default so
         the answer is this backend's own, like every other switch in this
-        mixin. The renderer resolves the address first: a declaration alone is
+        mixin. The formatter resolves the address first: a declaration alone is
         refused by this switch (``DROP CONSTRAINT by kind``), a declaration
         beside a name only confirms it when it repeats that name, and a
         differing or unnamed declaration is refused as an ambiguous address

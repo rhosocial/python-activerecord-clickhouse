@@ -69,7 +69,7 @@ def is_ascii_identifier(text: str) -> bool:
     """Whether *text* is exactly ``[A-Za-z_][A-Za-z0-9_]*``.
 
     The stricter, ASCII-only predicate used for tuple field names: those are
-    identifiers the dialect renders, not arbitrary server words.
+    identifiers the dialect formats, not arbitrary server words.
     """
     if not text:
         return False

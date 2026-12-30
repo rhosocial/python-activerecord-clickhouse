@@ -10,7 +10,7 @@ from typing import List, Optional, Tuple
 
 from rhosocial.activerecord.backend.dialect.base import SQLDialectBase
 
-# The object tree: each *NameMixin renders one object kind and inherits
+# The object tree: each *NameMixin formats one object kind and inherits
 # NamespaceMixin for the namespace levels, so they precede it.
 # ColumnAttributeSupport gained two members that no longer come from
 # DDLColumnMixin. Compose core's standalone mixin so ClickHouseDialect still
@@ -79,7 +79,7 @@ from rhosocial.activerecord.backend.dialect.mixins import (
 # New feature-specific ClickHouse mixins. ``ClickHouseMaterializedViewMixin``
 # overrides ``ClickHouseViewMixin`` and core's ``ViewMixin`` for MV DDL.
 # TRIM differs and is overridden by ClickHouseTrimMixin (above): the direction
-# is the function name, and the no-characters ANSI form the default renders is
+# is the function name, and the no-characters ANSI form the default formats is
 # a syntax error here.
 from .mixins import (
     ClickHouseMaterializedViewMixin,  # MV DDL overrides ClickHouseViewMixin and ViewMixin
@@ -258,7 +258,7 @@ class ClickHouseDialect(
     # for ClickHouse.
     ClickHouseTableStatementMixin,
     RelationSourceMixin,
-    # The object tree: each *NameMixin renders one object kind and inherits
+    # The object tree: each *NameMixin formats one object kind and inherits
     # NamespaceMixin for the namespace levels, so they precede it. Both sit
     # ahead of the DDL mixins because naming an object and changing one are
     # independent capabilities.
@@ -277,7 +277,7 @@ class ClickHouseDialect(
     PropertyGraphNameMixin,
     # ClickHouse has a database and no inner schema, so the catalog switches
     # answer True and ``supports_schema_qualification`` keeps its default
-    # False: a name carrying a schema is reported rather than rendered as a
+    # False: a name carrying a schema is reported rather than formatted as a
     # namespace ClickHouse does not have.
     #
     # ORDER IS LOAD-BEARING. This mixin also spells the name in
@@ -286,7 +286,7 @@ class ClickHouseDialect(
     # ``format_qualified_name``. C3 linearisation gives the earlier name in
     # this list priority, so it must stay AHEAD of ``NamespaceMixin``, whose
     # defaults are no catalog and a two-slot spelling. Listed after it,
-    # ``CREATE TABLE analytics.users`` silently renders as ``users``: the
+    # ``CREATE TABLE analytics.users`` silently formats as ``users``: the
     # statement is still well-formed, so nothing about the SQL looks wrong and
     # only a test asserting the qualified spelling catches it.
     ClickHouseNamespaceMixin,
@@ -331,7 +331,7 @@ class ClickHouseDialect(
     # No core SequenceMixin here, and its absence is deliberate rather than an
     # oversight: ClickHouse has no sequence object, so CREATE / DROP / ALTER
     # SEQUENCE is not a statement the server parses -- and the core formatters
-    # never consult supports_sequence(), so inheriting them would render
+    # never consult supports_sequence(), so inheriting them would format
     # well-formed SQL ClickHouse would refuse rather than refuse it here.
     # Leaving the mixin out makes the absence structural: the dispatch finds no
     # formatter and raises UnsupportedFeatureError naming the dialect and the
@@ -339,13 +339,13 @@ class ClickHouseDialect(
     # switches it answers are the ones ClickHouse states for itself; and
     # SequenceObjectMixin above stays too, because naming an object and creating
     # one are different jobs -- a Sequence is still accepted as an identifier
-    # and Sequence(dialect, "s").to_sql() keeps rendering.
+    # and Sequence(dialect, "s").to_sql() keeps formatting.
     ClickHouseSequenceMixin,
     ClickHouseAutoIncrementColumnMixin,
     AutoIncrementColumnMixin,
     # IdentityColumnMixin carries the fail-closed identity formatter and the
     # seven probes; ClickHouse answers the mechanism probe False above, so the
-    # clause is refused by name instead of rendered and rejected by the server.
+    # clause is refused by name instead of formatted and rejected by the server.
     # Added after the namespace pair on purpose: it cannot disturb the MRO
     # order that keeps ClickHouseNamespaceMixin ahead of NamespaceMixin.
     IdentityColumnMixin,
@@ -555,10 +555,10 @@ class ClickHouseDialect(
         """ClickHouse supports ``ALTER TABLE ... DROP COLUMN``.
 
         Core's ``ConstraintMixin`` answers False by default, which made the
-        shared testsuite's unconditional plain-form DROP COLUMN rendering test
+        shared testsuite's unconditional plain-form DROP COLUMN formatting test
         fail. The engine has supported the clause on every version this backend
         targets, so the honest answer is True; the dialect's core formatter
-        then renders it. Declared here, ahead of ``ConstraintMixin`` in the
+        then formats it. Declared here, ahead of ``ConstraintMixin`` in the
         MRO, because placing it on a backend mixin below it would be dead code.
         """
         return True
@@ -569,7 +569,7 @@ class ClickHouseDialect(
         It does not: ClickHouse spells a type change as ``MODIFY COLUMN name
         type``. The intent "a type can be changed" is answered True by
         ``supports_modify_column``; this probe names the standard spelling the
-        shared ``AlterColumnAction`` node renders, so it answers False here and
+        shared ``AlterColumnAction`` node formats, so it answers False here and
         the formatter refuses instead of emitting grammar ClickHouse rejects.
         """
         return False

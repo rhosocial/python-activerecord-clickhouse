@@ -47,7 +47,7 @@ class ClickHouseTruncateMixin:
 
         Raises:
             TypeError: ``expr.table`` is not a Table. Any other object kind
-                carries its own ``format_method``, so the dialect would render a
+                carries its own ``format_method``, so the dialect would format a
                 well-formed ``TRUNCATE TABLE`` over e.g. an index's name.
             UnsupportedFeatureError: ``RESTART IDENTITY``, ``CONTINUE IDENTITY``,
                 ``CASCADE`` or ``RESTRICT``, none of which ClickHouse has.

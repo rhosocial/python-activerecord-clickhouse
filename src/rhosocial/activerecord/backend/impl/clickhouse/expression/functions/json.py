@@ -54,7 +54,7 @@ class ClickHouseJSONExtractExpression(AliasableMixin, ComparisonMixin, SQLValue)
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_extract_expression"
 
 
@@ -66,7 +66,7 @@ class ClickHouseJSONObjectExpression(AliasableMixin, SQLValue):
     The members arrive as ``data`` -- a dict, or an iterable of
     ``(key, value)`` pairs -- and never as ``**kwargs``: the artifact carries
     its parameters by name (§4.11.4), and a ``**kwargs`` parameter cannot be
-    matched by name, so the class refuses that shape rather than building a
+    matched by name, so the class refuses that shape rather than constructing a
     node the wire format cannot carry.
 
     Example:
@@ -99,7 +99,7 @@ class ClickHouseJSONObjectExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_object_expression"
 
 
@@ -145,7 +145,7 @@ class ClickHouseJSONArrayExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_array_expression"
 
 
@@ -175,7 +175,7 @@ class ClickHouseJSONContainsExpression(AliasableMixin, ComparisonMixin, SQLValue
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_contains_expression"
 
 
@@ -201,7 +201,7 @@ class ClickHouseJSONUnquoteExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_unquote_expression"
 
 
@@ -233,7 +233,7 @@ class ClickHouseJSONSetExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_set_expression"
 
 
@@ -263,7 +263,7 @@ class ClickHouseJSONRemoveExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_remove_expression"
 
 
@@ -289,7 +289,7 @@ class ClickHouseJSONTypeExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_type_expression"
 
 
@@ -315,7 +315,7 @@ class ClickHouseJSONValidExpression(AliasableMixin, ComparisonMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_valid_expression"
 
 
@@ -347,7 +347,7 @@ class ClickHouseJSONSearchExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_search_expression"
 
 

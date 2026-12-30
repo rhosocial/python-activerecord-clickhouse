@@ -327,7 +327,7 @@ class ClickHouseBackend(
         and use its result as the affected-row count.
 
         The predicate goes in as the node it already is. The concatenated form
-        rendered it, then stripped the leading ``WHERE`` word back off the text,
+        formatted it, then stripped the leading ``WHERE`` word back off the text,
         which put the query's structure in a string twice over.
         """
         from rhosocial.activerecord.backend.impl.clickhouse.expression.introspection import (
@@ -371,11 +371,11 @@ class ClickHouseBackend(
         The companion setting that used to ride along --
         ``joined_subquery_requires_alias=0`` -- is gone. ClickHouse does
         require a subquery in a JOIN to be named and does not expose the
-        aliases inside a parenthesised join tree, and the generic renderer
+        aliases inside a parenthesised join tree, and the generic formatter
         answers neither. Rather than relaxing the server for every statement,
-        the ClickHouse join formatter now renders the engine's own spelling:
+        the ClickHouse join formatter now formats the engine's own spelling:
         a chain flattened so each ``ON`` sits at one level, and every subquery
-        side named. Measured on 26.7.38.18: the rendered SQL is accepted with
+        side named. Measured on 26.7.38.18: the formatted SQL is accepted with
         no session settings at all.
         """
         settings = {"mutations_sync": 1}

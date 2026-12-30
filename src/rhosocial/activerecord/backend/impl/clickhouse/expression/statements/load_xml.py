@@ -110,5 +110,5 @@ class ClickHouseLoadXMLStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_load_xml_statement"

@@ -17,7 +17,7 @@ own spellings. This module gives each clause its own node:
 * :class:`ClickHouseSetting` -- one ``name = value`` pair, an item of
   ``SETTINGS``.
 * :class:`ClickHouseTTLExpression` -- the typed payload of ``TTL``, with the
-  interval count rendered inline because TTL does not take bind parameters.
+  interval count formatted inline because TTL does not take bind parameters.
 
 Every node declares its own formatting entry (``format_clickhouse_*``) and
 therefore its own kind, so none of them collides with a core kind the way
@@ -50,7 +50,7 @@ __all__ = [
 class ClickHouseStorageOptionKind(str, Enum):
     """The storage clauses ClickHouse accepts after the column list.
 
-    The members are ordered as ClickHouse's grammar orders them; a renderer
+    The members are ordered as ClickHouse's grammar orders them; a formatter
     emits them in this order regardless of the order the caller supplied.
     """
 
@@ -64,7 +64,7 @@ class ClickHouseStorageOptionKind(str, Enum):
 
     @property
     def keyword(self) -> str:
-        """The SQL keyword(s) this member renders as."""
+        """The SQL keyword(s) this member formats as."""
         return self.value
 
     @property
@@ -115,7 +115,7 @@ class ClickHouseEngineSpec(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_engine_spec"
 
 
@@ -140,7 +140,7 @@ class ClickHouseSetting(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_setting"
 
 
@@ -148,9 +148,9 @@ class ClickHouseTTLExpression(BaseExpression):
     """A ClickHouse table TTL value: ``column + INTERVAL n UNIT [DELETE]``.
 
     ClickHouse's TTL grammar does not accept a bind parameter for the interval
-    count, so the count is rendered inline. Only a non-negative ``int`` is
+    count, so the count is formatted inline. Only a non-negative ``int`` is
     accepted here, which keeps caller text out of the clause. The column is a
-    real expression node, rendered by its own formatter, and the optional TTL
+    real expression node, formatted by its own formatter, and the optional TTL
     action comes from a closed vocabulary.
     """
 
@@ -204,7 +204,7 @@ class ClickHouseTTLExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_ttl_expression"
 
 
@@ -213,11 +213,11 @@ class ClickHouseTTLRulesExpression(BaseExpression):
 
     ClickHouse table TTL can contain multiple comma-separated rules (DELETE,
     TO DISK/VOLUME, RECOMPRESS, GROUP BY, etc.). This node composes already
-    rendered rule expression nodes without guessing rule-specific syntax.
+    formatted rule expression nodes without guessing rule-specific syntax.
 
     Args:
         dialect: Dialect instance.
-        rules: Sequence of expression nodes, each rendering one TTL rule.
+        rules: Sequence of expression nodes, each formatting one TTL rule.
     """
 
     REGISTER_BY_DEFAULT = True
@@ -244,7 +244,7 @@ class ClickHouseTableStorageOption(BaseExpression):
 
     The node is singular on purpose: each clause has its own payload shape, so
     one node carrying the whole run would have to degrade ``value`` to
-    ``Any``. A caller declares a sequence of these; the renderer orders them
+    ``Any``. A caller declares a sequence of these; the formatter orders them
     by :attr:`ClickHouseStorageOptionKind.rank` and refuses a repeated clause.
 
     ``value`` is validated against ``option`` here, at construction, and
@@ -262,7 +262,7 @@ class ClickHouseTableStorageOption(BaseExpression):
     ``SETTINGS``        sequence of :class:`ClickHouseSetting`
     ==================  =============================================
 
-    Use :class:`ClickHouseTTLExpression` for ``TTL``: it renders the interval
+    Use :class:`ClickHouseTTLExpression` for ``TTL``: it formats the interval
     inline, which the clause requires, instead of binding a parameter.
     """
 
@@ -347,5 +347,5 @@ class ClickHouseTableStorageOption(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_table_storage_option"

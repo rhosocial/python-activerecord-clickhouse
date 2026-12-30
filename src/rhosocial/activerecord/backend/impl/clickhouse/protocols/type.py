@@ -21,7 +21,7 @@ class ClickHouseTypeSupport(DataTypeSupport, Protocol):
     Feature Source: ClickHouse native (not SQL standard)
 
     ClickHouse owns a large set of types core does not model, and the framework
-    renders them through the naming convention rather than through an interface:
+    formats them through the naming convention rather than through an interface:
     a ``ClickHouse`` type declares ``name = "clickhouse_<type>"`` and the dialect
     answers with ``format_data_type_clickhouse_<type>`` /
     ``supports_data_type_clickhouse_<type>``. Enumerating all of them here would
@@ -43,7 +43,7 @@ class ClickHouseTypeSupport(DataTypeSupport, Protocol):
         """Core concepts this dialect cannot spell, and the types it stores instead.
 
         Keys are core concept ``name``s; values are ``DataType`` subclasses this
-        dialect renders through their own ``name``. Disjoint from the set of
-        rendered names by contract.
+        dialect formats through their own ``name``. Disjoint from the set of
+        formatted names by contract.
         """
         ...

@@ -436,7 +436,7 @@ class ClickHouseStatusIntrospectorMixin:
 
         ClickHouse numbers releases ``YY.M.patch``, so the major component is a
         two-digit year. Examples, using the shape of the string this server
-        returns (``SELECT version()`` is ``'26.7.3.19'``) plus the build-suffix
+        returns (``SELECT version()`` is ``'26.7.3.19'``) plus the create-suffix
         form:
 
             '26.7.3.19'     -> (26, 7, 3)

@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/suggestion/function_suggestion.py
 """ClickHouse's function-catalogue answer.
 
-The catalogue this dialect renders is a *suggestion* -- which spellings exist
+The catalogue this dialect formats is a *suggestion* -- which spellings exist
 here -- so it belongs in the fixed suggestion namespace. The version table
 itself is data that also feeds the version gate and stays with the function
 mixin that declares it; the gate helper reads it lazily so this module never
@@ -30,12 +30,12 @@ _DEFAULT_FUNCTION_REQUEST = FunctionRequest()
 
 
 class ClickHouseFunctionSuggestionMixin:
-    """ClickHouse's answer to "which function names does this dialect render"."""
+    """ClickHouse's answer to "which function names does this dialect format"."""
 
     def suggest_functions(
         self, request: FunctionRequest = _DEFAULT_FUNCTION_REQUEST
     ) -> FunctionSuggestion:
-        """Return the SQL function catalogue this dialect renders.
+        """Return the SQL function catalogue this dialect formats.
 
         The answer is a suggestion value, not a capability switch: ``functions``
         is the set of supported names. A name the request named but the

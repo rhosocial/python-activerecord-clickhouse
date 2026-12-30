@@ -14,8 +14,8 @@ function and is intentionally NOT represented here because it is an
 installation-time administrative action (see admin expressions instead).
 
 The routine is named by a schema object carrying its own ``catalog_name``. There
-is no ``(database, name)`` tuple input and no rendering here: the expression
-holds the identity and the dialect renders it.
+is no ``(database, name)`` tuple input and no formatting here: the expression
+holds the identity and the dialect formats it.
 """
 
 from typing import Any, Optional, Sequence, TYPE_CHECKING
@@ -33,7 +33,7 @@ class ClickHouseRoutineExpression(BaseExpression):
     Attributes:
         routine: The routine being named -- a :class:`Function` or
             :class:`Procedure` carrying its own ``catalog_name``. The
-            expression never renders it; the dialect does, through the
+            expression never formats it; the dialect does, through the
             routine's own ``to_sql()``.
         params: Parameter definitions list.
         body: Routine body SQL text (for CREATE statements).

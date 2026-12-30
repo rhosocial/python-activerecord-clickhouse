@@ -12,7 +12,7 @@ time. Core models only CHECK among the two accepted kinds (ASSUME has no
 branch class), so CHECK is the only kind this suggestion may add.
 
 The request carries *frozen projections*, not necessarily expression nodes. A
-drop needs only a name and can be built from a projection; an add needs a real
+drop needs only a name and can be created from a projection; an add needs a real
 :class:`~...expression.statements.ddl_table.TableConstraint` node with a CHECK
 branch, because neither SQL text nor a predicate can be recovered from a
 frozen projection. When an add cannot be rebuilt honestly, the whole answer is

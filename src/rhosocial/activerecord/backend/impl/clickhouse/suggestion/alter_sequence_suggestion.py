@@ -2,7 +2,7 @@
 """ClickHouse's per-operation ALTER sequence suggestions.
 
 ClickHouse has no sequence object at all, so creating, dropping or altering
-one is refused with the migration route rather than rendered as SQL the server
+one is refused with the migration route rather than formatted as SQL the server
 does not parse.
 """
 

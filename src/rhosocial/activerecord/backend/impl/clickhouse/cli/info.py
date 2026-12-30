@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/cli/info.py
 """ClickHouse's adapter for the shared backend ``info`` command.
 
-The section vocabulary, selection, rendering, JSON envelope and exit codes
+The section vocabulary, selection, formatting, JSON envelope and exit codes
 live in :mod:`rhosocial.activerecord.backend.cli.info`. This module supplies
 only what ClickHouse alone answers: its connection flags, a backend factory
 that stays offline unless a connection was asked for, the capability family
@@ -141,7 +141,7 @@ class _OfflineBackend:
         return self._dialect
 
     def introspect_and_adapt(self) -> None:
-        """Nothing to adapt: the dialect was built for the requested version."""
+        """Nothing to adapt: the dialect was created for the requested version."""
 
     def get_server_version(self) -> tuple:
         """No server, so there is no live version to report."""

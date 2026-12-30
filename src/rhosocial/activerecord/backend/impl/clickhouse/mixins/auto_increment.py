@@ -13,9 +13,9 @@ class ClickHouseAutoIncrementColumnMixin:
 
     Both probes answer ``False`` and the formatters inherited from core consult
     them: each request is refused with ``UnsupportedFeatureError`` instead of
-    rendering SQL the server rejects. That is the point of the split -- the old
+    formatting SQL the server rejects. That is the point of the split -- the old
     single ``supports_auto_increment()`` answered ``False`` while the formatter
-    rendered the standard clause anyway, because nothing read the probe.
+    formatted the standard clause anyway, because nothing read the probe.
     """
     #: No group-level master gate: each member probe answers its own question.
     __capability_gate__ = False

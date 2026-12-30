@@ -377,7 +377,7 @@ class ClickHouseStringType(TextType):
     The unbounded-text concept: ClickHouse's manual recommends it for UTF-8 text
     and appends nothing, so what is stored is what was written. It is *not* a
     ``CHAR(n)`` — ClickHouse has no fixed-width character type at all, which is
-    why ``CharType`` and ``VarCharType`` both render ``String`` here and the
+    why ``CharType`` and ``VarCharType`` both format ``String`` here and the
     declared length is dropped.
     """
 
@@ -453,7 +453,7 @@ class ClickHouseDateTimeType(TimestampType):
     """ClickHouse ``DateTime`` — seconds since the Unix epoch, no sub-second part.
 
     Core's ``TimestampType`` is ``TIMESTAMP[(p)]``: a point on the timeline,
-    stored as an epoch count and rendered in a session or column time zone. That
+    stored as an epoch count and formatted in a session or column time zone. That
     is exactly what ClickHouse's ``DateTime`` is, so it is the same concept — and
     specifically *not* core's ``DateTimeType``, which is MySQL's wall-clock
     ``DATETIME`` with no epoch to convert against.
@@ -467,7 +467,7 @@ class ClickHouseDateTimeType(TimestampType):
 
     The dispatch key is ``clickhouse_timestamp``, **not**
     ``clickhouse_datetime``, even though the server's word is ``DateTime``. The
-    key names the concept; the renderer writes ClickHouse's spelling of it —
+    key names the concept; the formatter writes ClickHouse's spelling of it —
     exactly as this backend writes ``String`` for a text column. An earlier key
     of ``clickhouse_datetime`` said "datetime" while the class derived from
     ``TimestampType``: a reader comparing the key against core's type list would
@@ -496,7 +496,7 @@ class ClickHouseDateTime64Type(TimestampType):
 
     The dispatch key is ``clickhouse_timestamp64``, not
     ``clickhouse_datetime64``, even though the server's word is ``DateTime64``.
-    The key names the *concept*; the renderer writes ClickHouse's spelling. The
+    The key names the *concept*; the formatter writes ClickHouse's spelling. The
     old key said "datetime" while the class derived from ``TimestampType``, which
     is the one claim a reader would act on and get wrong. See
     :class:`ClickHouseDateTimeType` for why the concept is a timestamp here.
@@ -768,7 +768,7 @@ class ClickHouseTupleType(DataType):
 # Type wrappers (Nullable, LowCardinality)
 #
 # The briefing's shelved list names these four wrappers explicitly as out of
-# scope for this refactor, so they keep their classes and their rendering; what
+# scope for this refactor, so they keep their classes and their formatting; what
 # follows is only the D7 justification for each of them sitting on ``DataType``.
 # ---------------------------------------------------------------------------
 
@@ -780,7 +780,7 @@ class ClickHouseNullableType(DataType):
     thing and writes it into the type name instead. That difference is not
     cosmetic — a ``Nullable(String)`` column cannot hold the empty string
     distinctly from ``''``, and a non-nullable one cannot hold ``NULL`` at all —
-    so the wrapper has to be a type in order to be rendered and compared.
+    so the wrapper has to be a type in order to be formatted and compared.
 
     On ``DataType``: there is no core concept to derive from, because the concept
     it wraps is a *modifier*, and modifiers are not in the identity of a type.
@@ -849,7 +849,7 @@ class ClickHouseAggregateFunctionType(DataType):
     """ClickHouse ``AggregateFunction(name, T...)`` — an intermediate state.
 
     Not a column's storage type: it is the partially-accumulated state an
-    aggregate query builds in memory and writes into
+    aggregate query creates in memory and writes into
     ``AggregatingMergeTree``'s columns, to be merged later. Its identity is the
     *function* plus the argument types, which is why ``function_name`` and
     ``arg_types`` are the parameters.
@@ -1042,9 +1042,9 @@ class ClickHouseVectorType(DataType):
     ``VECTOR_TO_STRING`` / ``DISTANCE_*`` family, and ClickHouse has never had
     it — ``CREATE TABLE t (a VECTOR(4))`` is rejected with ``Unknown data type
     family: VECTOR``. ClickHouse's own vector type is ``QBit``, so that is what
-    this class renders. ``name`` stays ``clickhouse_vector`` because the concept
+    this class formats. ``name`` stays ``clickhouse_vector`` because the concept
     really is ClickHouse-specific rather than a core one, and the dispatch key
-    must carry the ``clickhouse_`` prefix; it is the *rendering* that was wrong,
+    must carry the ``clickhouse_`` prefix; it is the *formatting* that was wrong,
     not the name.
 
     ``QBit``'s own spelling is ``QBit(element_type, dimension[, stride])``, with

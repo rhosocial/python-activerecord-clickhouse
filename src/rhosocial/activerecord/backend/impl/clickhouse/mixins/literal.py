@@ -9,9 +9,9 @@ types and no more:
 
 * ``bytes`` becomes ``unhex('0102')``. ClickHouse has no blob literal; the
   string functions are byte-oriented, and ``unhex`` is the documented way
-  to build one. Measured on the scenario server named by
+  to create one. Measured on the scenario server named by
   ``tests/config/clickhouse_scenarios.yaml`` (``clickhouse_http``:
-  **ClickHouse 26.7.3.19 official build**, HTTP on ``127.0.0.1:18682``,
+  **ClickHouse 26.7.3.19 official create**, HTTP on ``127.0.0.1:18682``,
   database ``test_db``)::
 
       CREATE TABLE probe_tier2_bin (id Int32, s String DEFAULT unhex('0102'))
@@ -26,7 +26,7 @@ types and no more:
 
 **``timedelta`` is deliberately left to the base's refusal.** The grammar's
 ``INTERVAL`` is date-arithmetic syntax -- ``INTERVAL n UNIT``, with the unit
-part of the spelling -- while a ``timedelta`` carries no unit, so a renderer
+part of the spelling -- while a ``timedelta`` carries no unit, so a formatter
 would have to invent one. The measurements that close the question, on the
 same instance::
 
@@ -70,7 +70,7 @@ class ClickHouseLiteralValueMixin:
     __capability_kind__ = "container"
 
     def format_literal(self, expr: Any) -> str:
-        """Render *value* as inline SQL text, ClickHouse's spelling where it
+        """Format *value* as inline SQL text, ClickHouse's spelling where it
         has one.
 
         Args:

@@ -82,7 +82,7 @@ class ClickHouseDatabaseMixin:
 
         Raises:
             TypeError: ``expr.database`` is not a Database. A Table or a View
-                would otherwise render its own name as the created database's.
+                would otherwise format its own name as the created database's.
         """
         if not isinstance(expr.database, Database):
             raise TypeError(
@@ -114,7 +114,7 @@ class ClickHouseDatabaseMixin:
 
         Raises:
             TypeError: ``expr.database`` is not a Database. Anything else would
-                have its own name rendered as the dropped database's.
+                have its own name formatted as the dropped database's.
         """
         if not isinstance(expr.database, Database):
             raise TypeError(
@@ -148,7 +148,7 @@ class ClickHouseDatabaseMixin:
 
         Raises:
             TypeError: ``expr.database`` is not a Database. Anything else would
-                have its own name rendered as the altered database's.
+                have its own name formatted as the altered database's.
             UnsupportedFeatureError: An action ClickHouse's ALTER DATABASE has
                 no form for.
         """

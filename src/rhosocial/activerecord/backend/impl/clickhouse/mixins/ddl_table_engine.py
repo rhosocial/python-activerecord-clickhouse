@@ -72,22 +72,22 @@ class ClickHouseTableEngineSupport:
 
 
 class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
-    """ClickHouse table storage clause rendering.
+    """ClickHouse table storage clause formatting.
 
-    Renders the clauses ClickHouse appends to ``CREATE TABLE`` after the
+    Formats the clauses ClickHouse appends to ``CREATE TABLE`` after the
     column list: ``ENGINE``, ``PRIMARY KEY``, ``PARTITION BY``, ``ORDER BY``,
     ``SAMPLE BY``, ``TTL`` and ``SETTINGS``.
 
     Each clause is one :class:`ClickHouseTableStorageOption` node. The nodes
-    are declared on ``ClickHouseCreateTableOptions``; the statement renderer
+    are declared on ``ClickHouseCreateTableOptions``; the statement formatter
     orders them by :attr:`ClickHouseStorageOptionKind.rank` and joins them.
     """
 
     def format_clickhouse_engine_spec(self, expr: "ClickHouseEngineSpec") -> Tuple[str, tuple]:
-        """Render an engine name and its parameters.
+        """Format an engine name and its parameters.
 
         ``ENGINE = MergeTree`` has no parameters; ``ReplacingMergeTree(version)``
-        renders the parameter node in the parentheses.
+        formats the parameter node in the parentheses.
         """
         if not expr.parameters:
             return expr.engine, ()
@@ -100,10 +100,10 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         return f"{expr.engine}({', '.join(formatted)})", tuple(params)
 
     def format_clickhouse_setting(self, expr: "ClickHouseSetting") -> Tuple[str, tuple]:
-        """Render one ``name = value`` pair of a ``SETTINGS`` clause.
+        """Format one ``name = value`` pair of a ``SETTINGS`` clause.
 
         A scalar goes through :meth:`format_literal`, so the caller's text is
-        never pasted into the statement; a node renders itself.
+        never pasted into the statement; a node formats itself.
         """
         value = expr.value
         if isinstance(value, BaseExpression):
@@ -114,7 +114,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
     def format_clickhouse_ttl_expression(
         self, expr: "ClickHouseTTLExpression"
     ) -> Tuple[str, tuple]:
-        """Render ``column + INTERVAL n UNIT [DELETE]`` with an inline count.
+        """Format ``column + INTERVAL n UNIT [DELETE]`` with an inline count.
 
         The interval count is written into the clause rather than bound: a
         bind parameter there would change the DDL's meaning. Only a validated
@@ -132,7 +132,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
     def format_clickhouse_ttl_rules_expression(
         self, expr: "ClickHouseTTLRulesExpression"
     ) -> Tuple[str, tuple]:
-        """Render multiple TTL rules joined by commas.
+        """Format multiple TTL rules joined by commas.
 
         This supports ClickHouse multi-rule TTL payloads without guessing the
         internal syntax of each rule; each rule is formatted by its own node.
@@ -157,10 +157,10 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
     def format_clickhouse_table_storage_option(
         self, expr: "ClickHouseTableStorageOption"
     ) -> Tuple[str, tuple]:
-        """Render one ClickHouse table storage clause.
+        """Format one ClickHouse table storage clause.
 
         The clause's spelling is decided here, not by the caller: the caller
-        chooses the option and supplies a typed payload, the renderer owns
+        chooses the option and supplies a typed payload, the formatter owns
         the keyword.
         """
         from ..expression.query_parts.storage_option import (
@@ -199,12 +199,12 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
     def format_clickhouse_create_table_options(
         self, expr: "ClickHouseCreateTableOptions"
     ) -> Tuple[str, tuple]:
-        """Render the ClickHouse ``CREATE`` header qualifier.
+        """Format the ClickHouse ``CREATE`` header qualifier.
 
         ClickHouse places ``OR REPLACE`` between ``CREATE`` and ``TABLE``, the
-        position the generic renderer reserves for this entry. ``ON CLUSTER``
+        position the generic formatter reserves for this entry. ``ON CLUSTER``
         is **not** a header qualifier -- it follows the table name -- so the
-        statement renderer reads it off the node and places it there.
+        statement formatter reads it off the node and places it there.
         """
         parts: List[str] = []
         if expr.or_replace:

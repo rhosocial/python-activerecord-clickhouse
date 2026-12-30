@@ -212,7 +212,7 @@ def _steps(dialect, table: Table, names: Sequence[str]) -> List[Step]:
             method=operation.method,
             probe=operation.probe,
             request=requests[operation.name],
-            # ``build`` answers a CREATE TABLE clause, not a standalone
+            # ``create`` answers a CREATE TABLE clause, not a standalone
             # statement; a MOVE target is deployment-specific (it needs a
             # second configured disk/volume), so it is shown, not applied.
             executable=operation.name not in ("build", "move"),

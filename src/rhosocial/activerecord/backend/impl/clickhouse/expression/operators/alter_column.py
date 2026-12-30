@@ -7,7 +7,7 @@ equivalent:
 * ``AFTER <column>`` — place the new column immediately after ``column``.
 
 It lives on ``ClickHouseAddColumnAction`` (deriving the generic
-``AddColumnAction``) and is rendered by the ClickHouse
+``AddColumnAction``) and is formatted by the ClickHouse
 ``format_clickhouse_add_column_action`` entry. ClickHouse does **not** share
 it with any other backend.
 """

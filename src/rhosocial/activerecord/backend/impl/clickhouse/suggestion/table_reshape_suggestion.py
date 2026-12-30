@@ -4,7 +4,7 @@
 ClickHouse has no transactional DDL, so a structural reshape is a **shadow
 rebuild**: a staging table is created from the caller's full ``CREATE TABLE``
 declaration, the rows are copied with ``INSERT ... SELECT`` batches the
-ActiveRecord layer builds (or with ``ATTACH PARTITION`` when the caller targets
+ActiveRecord layer creates (or with ``ATTACH PARTITION`` when the caller targets
 a partition), and one ``RENAME TABLE`` statement moves the old names aside and
 the staging names into place.
 

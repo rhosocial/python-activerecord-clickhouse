@@ -28,7 +28,7 @@ if TYPE_CHECKING:
         JSONTextValue,
     )
 
-    #: Core has one class per JSON operator, and this dialect renders either
+    #: Core has one class per JSON operator, and this dialect formats either
     #: from the same code path -- so the parameter is a union, not one of the
     #: two. ``JSONTextValue`` subclasses ``JSONDocumentValue`` so a
     #: path chain can keep going after ``->>``; that inheritance is about

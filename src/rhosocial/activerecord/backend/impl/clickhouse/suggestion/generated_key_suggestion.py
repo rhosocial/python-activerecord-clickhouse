@@ -8,7 +8,7 @@ the INSERT, so the mechanism lives in the plain integer storage type rather
 than in a DDL clause.
 
 The storage type reported for ``ANY`` is the type ``CREATE TABLE`` will actually
-render for the key, not the narrower type the caller declared. A generated key
+format for the key, not the narrower type the caller declared. A generated key
 holds a 64-bit snowflake id (up to ``2**63 - 1``), while ClickHouse truncates an
 overflowing integer silently, so the create-table projection widens the key to
 ``Int64`` (or ``UInt64`` for the unsigned family). An ordinary integer field
@@ -17,7 +17,7 @@ ordinary field is not this suggestion's subject and keeps its declared width.
 Reporting the unwidened ``default_type`` would make the suggestion disagree
 with its own DDL.
 
-The widening reads the type by class, never by rendering it: a suggestion is a
+The widening reads the type by class, never by formatting it: a suggestion is a
 value layer and must not call ``to_sql()`` on the declaration it was handed.
 
 This mixin is a plain class on purpose: inheriting the runtime-checkable
@@ -55,7 +55,7 @@ class ClickHouseGeneratedKeySuggestionMixin:
 
         ``ANY`` reports that the storage type itself carries the client-generated
         id (``EMBED_IN_TYPE``), with no clause. The type is the widened one the
-        create-table projection renders, not the narrower declared type. An
+        create-table projection formats, not the narrower declared type. An
         explicit server-side preference is refused with ``CLIENT`` as the only
         alternative -- it is never silently replaced by another mechanism.
         """
@@ -106,12 +106,12 @@ class ClickHouseGeneratedKeySuggestionMixin:
         )
 
     def _widen_generated_key_storage_type(self, default_type: "DataType") -> "DataType":
-        """Return the storage type ``CREATE TABLE`` renders for a generated key.
+        """Return the storage type ``CREATE TABLE`` formats for a generated key.
 
         The create-table projection widens the narrow integer families to the
         64-bit signed (or unsigned) type that can hold a snowflake id. The
-        mapping is read by class -- the same families the projection's rendered
-        table names -- because a suggestion must not render ``default_type``.
+        mapping is read by class -- the same families the projection's formatted
+        table names -- because a suggestion must not format ``default_type``.
         A type that is already wide enough is returned untouched.
         """
         from rhosocial.activerecord.backend.expression.types import (

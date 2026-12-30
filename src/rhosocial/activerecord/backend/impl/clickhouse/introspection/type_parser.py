@@ -260,7 +260,7 @@ class ClickHouseTypeParser:
         accepts every one of those words — ``CREATE TABLE t (a VARCHAR(10))``
         and ``(a TINYINT)`` are measured to succeed and store ``String`` and
         ``Int8`` — but none is a word this parser claims: the vocabulary is the
-        native names this dialect renders.  In the type grammar, case decides
+        native names this dialect formats.  In the type grammar, case decides
         only the native names, and only against their exact spelling: measured
         on 26.7.3.19, ``(a Int8)`` and ``(a String)`` succeed while ``(a INT8)``,
         ``(a int8)`` and ``(a string)`` are rejected with code 50 ``Unknown data
@@ -275,7 +275,7 @@ class ClickHouseTypeParser:
         introspection caller only ever hands this parser canonical names.  An
         unclaimed spelling therefore matters for hand-written DDL only, where it
         falls through to :class:`~...types.custom.CustomType`, which this
-        dialect cannot render — a reported failure rather than a silently
+        dialect cannot format — a reported failure rather than a silently
         written type the caller may not have meant.  What a caller holding such
         a name should use is answered by :meth:`suggest_substitute_types`, which is
         also what the ``TypeError`` from an unrenderable ``CustomType`` points
@@ -286,17 +286,17 @@ class ClickHouseTypeParser:
         ``DateTime(tz)`` and ``DateTime64(p, tz)`` carry a time zone that
         :class:`ClickHouseDateTimeType` and
         :class:`ClickHouseDateTime64Type` cannot hold, so the zone is dropped and
-        the parsed type renders without it. The server reports those forms, so an
+        the parsed type formats without it. The server reports those forms, so an
         introspected zone-aware column comes back as the server-default zone.
         Carrying the zone is a change to those two classes' identity, and this
-        refactor does not change rendering — reported rather than fixed.
+        refactor does not change formatting — reported rather than fixed.
 
         ``QBit(element_type, dimension[, stride])`` loses two of its three
         arguments for the same reason. The ``stride`` is dropped because it is a
         storage detail that does not change what the vector *is*, and
         ``element_type`` is dropped because
         :class:`ClickHouseVectorType` models the dimension only; the formatter
-        renders ``Float32``. So a ``QBit(BFloat16, 1536)`` column introspects as
+        formats ``Float32``. So a ``QBit(BFloat16, 1536)`` column introspects as
         ``QBit(Float32, 1536)``. The dimension round-trips exactly, which is the
         part that cannot change without rewriting the column. Making
         ``element_type`` part of the class's identity is a wider change than
@@ -451,7 +451,7 @@ class ClickHouseTypeParser:
                 # docstring for the evidence). Feeding ``"name Type"`` to
                 # ``parse`` whole fell through to CustomType, whose
                 # type-name validation refused the space -- so the word this
-                # dialect renders was the one its own parse raised on. Split
+                # dialect formats was the one its own parse raised on. Split
                 # the leading identifier off when a second word follows; the
                 # names are carried into ``element_names`` so the round trip
                 # keeps them, which is why the class records them in
@@ -512,7 +512,7 @@ class ClickHouseTypeParser:
             # ``startswith`` loop read a collection column as the generic
             # geometry type -- the same defect MariaDB's and MySQL's
             # branches of this family each found and fixed, found here by
-            # the render-parse-re-render sweep. Every one of the eight words
+            # the format-parse-re-format sweep. Every one of the eight words
             # is a single identifier, so the leading word is the whole name.
             word = leading_ascii_letters(upper) or upper
             return spatial_map.get(word, ClickHouseGeometryType)(
@@ -538,7 +538,7 @@ class ClickHouseTypeParser:
 
         # Fallback: a type name this dialect does not know. It is a
         # ``CustomType`` because that is honest — the framework has no class for
-        # it — but rendering one will raise, and that is the point rather than an
+        # it — but formatting one will raise, and that is the point rather than an
         # oversight: an unclaimed name may be one ClickHouse rejects outright, or
         # one it accepts as an alias (``VARCHAR(10)`` means ``String``), so
         # writing ``data_type.raw`` back out would either fail at the server or

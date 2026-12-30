@@ -21,7 +21,7 @@ is not overridden here.
 
 **Evidence level: measured.** On the scenario server named by
 ``tests/config/clickhouse_scenarios.yaml`` (``clickhouse_http``: ClickHouse
-26.7.3.19 official build, HTTP on ``127.0.0.1:18682``, database
+26.7.3.19 official create, HTTP on ``127.0.0.1:18682``, database
 ``test_db``)::
 
     INSERT INTO probe_distinct_star VALUES (1, 1), (1, 1), (1, 2), (2, 2)
@@ -31,7 +31,7 @@ is not overridden here.
 
 so the extension is accepted and counts the distinct combinations of every
 column's value, exactly the different count this node exists to spell. The
-rendering contract is verified by test.
+formatting contract is verified by test.
 """
 
 from typing import TYPE_CHECKING, Tuple
@@ -47,7 +47,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class ClickHouseWildcardMixin:
-    """Render ClickHouse's row-count wildcard, and delegate everything else.
+    """Format ClickHouse's row-count wildcard, and delegate everything else.
 
     The check is a class test, never a missing-attribute probe: core's
     ``RowCountWildcard`` is the bare asterisk and has no distinctness field to
@@ -62,14 +62,14 @@ class ClickHouseWildcardMixin:
     def format_row_count_wildcard(
         self, expr: "ClickHouseRowCountDistinctWildcard"
     ) -> Tuple[str, tuple]:
-        """Render ``COUNT``'s argument: the bare ``*``, or ``DISTINCT *``.
+        """Format ``COUNT``'s argument: the bare ``*``, or ``DISTINCT *``.
 
-        Core's node renders ``*``; the ClickHouse node adds the ``DISTINCT``,
+        Core's node formats ``*``; the ClickHouse node adds the ``DISTINCT``,
         which is what makes it a different count rather than a modifier on the
         same one.
 
         Args:
-            expr: The wildcard being rendered.
+            expr: The wildcard being formatted.
 
         Returns:
             A ``(sql, params)`` tuple; ``params`` is empty.
@@ -83,7 +83,7 @@ class ClickHouseWildcardMixin:
         return "DISTINCT *", ()
 
     def format_count_function(self, expr: "BaseExpression") -> Tuple[str, tuple]:
-        """Render ``COUNT`` over the row-count position: ``(*)`` or ``(DISTINCT *)``.
+        """Format ``COUNT`` over the row-count position: ``(*)`` or ``(DISTINCT *)``.
 
         Core's shared aggregate helper answers every ``RowCountWildcard``
         with the bare asterisk -- which would silently drop this backend's

@@ -215,7 +215,7 @@ class ClickHouseIntrospectionMixin:
             IntrospectionScope.VIEW,
         ]
 
-    # ========== Shared building blocks ==========
+    # ========== Shared expression components ==========
 
     def _system_relation(self, name: str):
         """One ClickHouse ``system`` table as a ``FROM`` source.
@@ -399,7 +399,7 @@ class ClickHouseIntrospectionMixin:
 
         ``IS_NULLABLE`` is derived from the type name: ClickHouse encodes
         nullability in the type (``Nullable(String)``), not in a column flag, so
-        the projection tests the rendered type for that prefix.
+        the projection tests the formatted type for that prefix.
 
         The ``%`` in that pattern is written doubled, and the doubling is
         load-bearing. The introspector executor executes this statement through
@@ -644,14 +644,14 @@ class ClickHouseIntrospectionMixin:
         """
         return True
 
-    # ---- The profile's own building blocks ----
+    # ---- The profile's own expression components ----
 
     def _user_relation(self, table_name: str, alias: str, database: Optional[str]):
         """A user table as a ``FROM`` source, quoted by the dialect.
 
         The opposite of :meth:`_system_relation`: a user table is whatever its
         owner declared, so the name and the database are left to the dialect's
-        identifier renderer, and the alias is what tells the two sides of a
+        identifier formatter, and the alias is what tells the two sides of a
         coverage measurement apart.
         """
         from rhosocial.activerecord.backend.expression import NamedRelationRef
@@ -685,7 +685,7 @@ class ClickHouseIntrospectionMixin:
         the runtime types.
 
         The null count is a ``SUM`` over a ``CASE`` rather than ``countIf``: the
-        shared function formatter renders a name in upper case, and ``SUM`` and
+        shared function formatter formats a name in upper case, and ``SUM`` and
         ``CASE`` are both spelled that way by the engine, while the conditional
         aggregates this engine spells in camel case are not names this
         formatter is known to produce correctly. ``SUM`` also makes an empty
@@ -712,7 +712,7 @@ class ClickHouseIntrospectionMixin:
         default, and every combinator suffix (``OrNull``, ``If``, ``State``) is
         matched against the tail of the name *as written*. An upper-cased
         camelCase name therefore matches neither map, and the server answers
-        ``Function with name `MINORNULL` does not exist``. The renderer cannot
+        ``Function with name `MINORNULL` does not exist``. The formatter cannot
         know which map a name lands in, so this arm asks for the spellings that
         are registered, verbatim, through :meth:`_engine_function`.
         """
@@ -759,7 +759,7 @@ class ClickHouseIntrospectionMixin:
 
             The spellings are ``MIN``/``MAX`` because those two ``Case``-safe
             names are the ones the aggregate factory registers
-            ``Case::Insensitive``, which is why the shared renderer's
+            ``Case::Insensitive``, which is why the shared formatter's
             upper-casing is right here and nowhere else in this arm.
             """
             return CastExpression(self, aggregate, endpoint_type, alias=alias)
@@ -810,8 +810,8 @@ class ClickHouseIntrospectionMixin:
         owns its projection, its identifiers and its relation -- because a
         ``UNION ALL`` over a column list known only at run time has no node to
         represent it: the list is a tuple on the expression, not an operand in
-        the tree. So each arm renders on its own, its parameters are
-        concatenated in arm order, and the rendered arms are joined by the set
+        the tree. So each arm formats on its own, its parameters are
+        concatenated in arm order, and the formatted arms are joined by the set
         operator's word.
 
         The aliases are lower case, unlike the catalogue statements above.
@@ -825,7 +825,7 @@ class ClickHouseIntrospectionMixin:
         rather than a bare ``SELECT``: ClickHouse allows a ``WHERE`` only over a
         source, and there is no user table to name here. A real table always has
         at least one column, so the branch exists for a statement that has to
-        render, not for a case a caller can hit.
+        format, not for a case a caller can hit.
 
         Two consequences of the union are worth reading before the figures are.
         ClickHouse refuses a ``UNION ALL`` whose arms disagree on a column's
@@ -1237,7 +1237,7 @@ class ClickHouseIntrospectionMixin:
         The table itself is release-dependent: it does not exist on 25.8 or
         26.3 (``UNKNOWN_TABLE``, measured), and appears by 26.7. A line without
         it does not answer "no constraints" -- it cannot answer at all -- so the
-        statement refuses by name rather than rendering SQL the server will
+        statement refuses by name rather than formatting SQL the server will
         reject. The introspector's ``list_constraint_states`` therefore raises
         :class:`~rhosocial.activerecord.backend.introspection.errors.IntrospectionNotSupportedError`
         on those lines, with the catalogue table named in the message.

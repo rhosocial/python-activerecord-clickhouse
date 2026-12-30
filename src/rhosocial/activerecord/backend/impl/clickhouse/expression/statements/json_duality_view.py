@@ -113,7 +113,7 @@ class DualityObjectSpec:
 class ClickHouseCreateJsonDualityViewStatement(BaseExpression):
     """``CREATE JSON RELATIONAL DUALITY VIEW`` — a statement ClickHouse does not have.
 
-    Kept as a fail-fast switch, not as a renderer: ``to_sql()`` raises
+    Kept as a fail-fast switch, not as a formatter: ``to_sql()`` raises
     ``UnsupportedFeatureError`` through the dialect, naming
     ``CREATE FUNCTION ... AS`` plus a MATERIALIZED VIEW as the ClickHouse way to
     react to a row. There is no ClickHouse version at which this statement

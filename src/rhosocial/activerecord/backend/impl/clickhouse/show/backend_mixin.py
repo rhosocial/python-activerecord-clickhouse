@@ -9,7 +9,7 @@ ClickHouse backend mixins for the ``show()`` factory method.
     not by reading. The reachable path into this package is
     ``backend.introspector.show`` (``ShowIntrospector`` /
     ``AsyncShowIntrospector`` in ``..introspection.show_introspector``), which
-    builds the same expressions through the same dialect mixin and carries its
+    creates the same expressions through the same dialect mixin and carries its
     own parsers.
 
     They are kept because they are importable, documented API: deleting them

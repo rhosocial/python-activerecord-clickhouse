@@ -22,7 +22,7 @@ class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
         """``name(operands...)`` with the name spelled the way ClickHouse spells it.
 
         The shared :meth:`~...dialect.mixins.function.format_function_call`
-        upper-cases every function name it renders, and on this engine that is
+        upper-cases every function name it formats, and on this engine that is
         right for exactly the SQL-standard spellings -- ``SUM``, ``COUNT``,
         ``MIN``, ``MAX``, which the aggregate factory registers
         ``Case::Insensitive`` so any casing resolves. It is wrong for every
@@ -34,11 +34,11 @@ class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
         and the server answers ``Function with name `X` does not exist`` --
         which is how ``MINORNULL`` failed all five data-profile CI jobs.
 
-        A name the renderer cannot case correctly is therefore carried by a
+        A name the formatter cannot case correctly is therefore carried by a
         dedicated expression node rather than by the generic function call, so
         no companion code path re-applies the case rule to it. The *operands*
-        still render through their own nodes -- a column is quoted and
-        catalog-qualified by the dialect's identifier renderer, and a literal
+        still format through their own nodes -- a column is quoted and
+        catalog-qualified by the dialect's identifier formatter, and a literal
         binds where ``Parameter`` says it binds -- so the call is assembled from
         typed parts, never from caller-vouched SQL text.
 
@@ -48,7 +48,7 @@ class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
             alias: Optional result alias.
 
         Returns:
-            A typed node rendering ``name(operand_sql, ...)``, carrying the
+            A typed node formatting ``name(operand_sql, ...)``, carrying the
             parameters the operands collected, in argument order.
         """
         return ClickHouseEngineFunctionExpression(self, name, *operands, alias=alias)
@@ -56,7 +56,7 @@ class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
     def format_clickhouse_engine_function_expression(
         self, expr: "ClickHouseEngineFunctionExpression"
     ) -> Tuple[str, tuple]:
-        """Render a case-preserving engine call from its typed operand nodes."""
+        """Format a case-preserving engine call from its typed operand nodes."""
         parts: List[str] = []
         collected: List = []
         for operand in expr.operands:
@@ -84,7 +84,7 @@ class ClickHouseFunctionMixin(ClickHouseFunctionSuggestionMixin):
     }
 
     def format_char_length_function(self, expr: "BaseExpression") -> Tuple[str, tuple]:
-        """Render ``lengthUTF8(operand)`` -- the character count.
+        """Format ``lengthUTF8(operand)`` -- the character count.
 
         ClickHouse's ``LENGTH`` answers in **bytes**, so the core's default
         spelling answers a different question than the node asks. Measured

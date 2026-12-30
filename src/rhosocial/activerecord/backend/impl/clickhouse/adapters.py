@@ -319,7 +319,7 @@ class ClickHouseTimeAdapter(SQLTypeAdapter):
     """
     Adapts Python time to ClickHouse TIME string (HH:MM:SS) and vice-versa.
 
-    ClickHouse has no time-of-day type: ``TIME`` is rendered as ``DateTime``,
+    ClickHouse has no time-of-day type: ``TIME`` is formatted as ``DateTime``,
     so a stored value comes back as a ``datetime`` and only the time part is
     meaningful. This adapter accepts the string form for insertion, the
     ``timedelta`` the connector sometimes returns for time columns, and the

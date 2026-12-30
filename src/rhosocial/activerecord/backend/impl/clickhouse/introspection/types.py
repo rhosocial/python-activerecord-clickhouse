@@ -54,7 +54,7 @@ def _enum_value(value: Any) -> Any:
 class ClickHousePartitionInfo:
     """One partition of a table, aggregated from its active parts.
 
-    Built from ``system.parts`` grouped by ``partition_id``. Only *active* parts
+    Created from ``system.parts`` grouped by ``partition_id``. Only *active* parts
     are read, because inactive parts are those a merge has already replaced and
     are waiting for removal: counting them would report the same rows twice.
 

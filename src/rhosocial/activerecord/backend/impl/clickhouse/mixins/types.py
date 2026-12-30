@@ -90,7 +90,7 @@ class ClickHouseTypeSupportMixin(
 ):
     """ClickHouse DataType formatting.
 
-    Satisfies ``DataTypeSupport`` structurally so the dialect can render
+    Satisfies ``DataTypeSupport`` structurally so the dialect can format
     ``DataType`` expressions to SQL strings. Reading a server-reported type
     spelling back into a ``DataType`` is an introspection-only concern handled
     by ``ClickHouseTypeParser`` in ``introspection/type_parser.py``.
@@ -98,7 +98,7 @@ class ClickHouseTypeSupportMixin(
     Formatting dispatches by the type instance's ``name`` through the
     naming-convention ``format_data_type_<name>`` methods (see
     ``DataTypeMixin``). ClickHouse-specific types carry ``clickhouse_``-prefixed
-    names; core types render their real ClickHouse SQL.
+    names; core types format their real ClickHouse SQL.
     """
     #: This module aggregates statement kinds; it answers no single question.
     __capability_kind__ = "container"
@@ -127,7 +127,7 @@ class ClickHouseTypeSupportMixin(
         ``unsigned`` is in the integer concepts' ``PARAMETERS``, so it is part of
         their identity: ``ClickHouseInt8Type(unsigned=True)`` is a different
         column from ``ClickHouseInt8Type()``, and the differ compares them as such.
-        A dialect may therefore honour the field — the rendered SQL changes when it
+        A dialect may therefore honour the field — the formatted SQL changes when it
         flips — or refuse it, naming the field and why. There is no third option,
         and in particular no "accept it and write the same SQL either way": that
         would create a column that does not match the declaration and report
@@ -153,12 +153,12 @@ class ClickHouseTypeSupportMixin(
           ``INTEGER UNSIGNED``, ``UNSIGNED`` / ``BIGINT UNSIGNED`` — resolve to
           ``UInt8``…``UInt64``. Verified on 26.7.3.19:
           ``SELECT toTypeName(CAST(1 AS TINYINT UNSIGNED))`` returns ``UInt8``.
-          So rendering one of those aliases *would* honour the flag — and that is
+          So formatting one of those aliases *would* honour the flag — and that is
           exactly why honouring is refused.
 
         **Why the alias is not the answer.** Writing ``TINYINT UNSIGNED`` for
         ``ClickHouseInt8Type(unsigned=True)`` produces a column byte-for-byte
-        identical to the one :class:`ClickHouseUInt8Type` renders, because both are
+        identical to the one :class:`ClickHouseUInt8Type` formats, because both are
         ``UInt8``. Two declarations for one column is the thing one-concept-one-class
         forbids: the caller would have two ways to name the same storage with no way
         to tell them apart except by reading a docstring, and a differ comparing
@@ -178,7 +178,7 @@ class ClickHouseTypeSupportMixin(
         formatter knows which backend must honour it, so a non-boolean arrives
         here rather than being rejected at construction.  A truth test cannot
         see it — ``unsigned=0``, ``unsigned=""`` and ``unsigned=None`` are all
-        falsy, so they would pass the test below and render a signed ``Int8``
+        falsy, so they would pass the test below and format a signed ``Int8``
         (or a core ``TINYINT``) while reporting success.  ``bool`` is also the
         only shape that means what the field says: the flag *is* the identity,
         so ``"yes"`` and ``1`` are not spellings of ``True`` but wrong values.
@@ -287,7 +287,7 @@ class ClickHouseTypeSupportMixin(
         :meth:`_refuse_unsigned_integer`, and it covers the same four numeric
         concepts through their own dispatch keys: a non-boolean reaches this
         gate unjudged, and a falsy one — ``0``, ``""``, ``None``, an empty
-        container — is invisible to the truth test below, so it would render a
+        container — is invisible to the truth test below, so it would format a
         signed ``Float32`` / ``Float64`` / ``Decimal(P, S)`` and report success.
         """
         unsigned = data_type.unsigned
@@ -560,7 +560,7 @@ class ClickHouseTypeSupportMixin(
         return "GEOMETRYCOLLECTION", ()
 
     def format_data_type_clickhouse_vector(self, expr: ClickHouseVectorType) -> Tuple[str, tuple]:
-        """Render ClickHouse's fixed-dimension vector as ``QBit(Float32, dim)``.
+        """Format ClickHouse's fixed-dimension vector as ``QBit(Float32, dim)``.
 
         ``QBit`` is ClickHouse's vector type, not ``VECTOR(n)``: ``VECTOR(n)`` is
         MySQL 9.0's spelling and ClickHouse rejects it with ``Unknown data type
@@ -723,7 +723,7 @@ class ClickHouseTypeSupportMixin(
     def supports_data_type_clickhouse_vector(self) -> bool:
         return True
 
-    # Core types that ClickHouse renders natively
+    # Core types that ClickHouse formats natively
 
     def supports_data_type_integer(self) -> bool:
         return True
@@ -787,7 +787,7 @@ class ClickHouseTypeSupportMixin(
 
         Checked against the 26.7 scenario server: ``CREATE TABLE t (u UUID)``
         is accepted and ``system.columns`` reports ``UUID``. So the concept is
-        rendered here rather than substituted — the alternative would be to send a
+        formatted here rather than substituted — the alternative would be to send a
         UUID column to ``String``, which is what ``ClickHouseUUIDType`` avoided
         doing.
         """
@@ -797,7 +797,7 @@ class ClickHouseTypeSupportMixin(
     # DataTypeSuggestionSupport — suggest_substitute_types()
     # ------------------------------------------------------------------
 
-    # --- Core types (pure names) rendered to real ClickHouse SQL ---
+    # --- Core types (pure names) formatted to real ClickHouse SQL ---
 
     def format_data_type_integer(self, expr: IntegerType) -> Tuple[str, tuple]:
         """``INTEGER`` and ``INT`` are SQL's two spellings of one 4-byte signed
@@ -806,7 +806,7 @@ class ClickHouseTypeSupportMixin(
         Both spellings are accepted and both normalise to ``Int32``: the caller
         asked for the concept, and refusing the non-default one would turn a
         ``VarCharType(spelling="character varying")``-style choice into an error
-        without saying anything the rendered column does not already say.
+        without saying anything the formatted column does not already say.
 
         ``unsigned`` is refused rather than ignored; see
         :meth:`_refuse_unsigned_integer`, which is also where the reason is
@@ -822,7 +822,7 @@ class ClickHouseTypeSupportMixin(
     def format_data_type_bigint(self, expr: BigIntType) -> Tuple[str, tuple]:
         """``BIGINT`` and ``INT8`` are the standard's and PostgreSQL's spellings of
         the 8-byte signed integer. ClickHouse writes ``Int64`` and has no other
-        word for it; both spellings are accepted and render as written above.
+        word for it; both spellings are accepted and format as written above.
 
         ``unsigned`` is refused rather than ignored; see
         :meth:`_refuse_unsigned_integer`."""
@@ -846,7 +846,7 @@ class ClickHouseTypeSupportMixin(
 
         Neither spelling is ClickHouse's own (unlike ``BOOL``/``BOOLEAN``, which
         ClickHouse does write), but both name the same 1-byte signed integer
-        ``Int8`` holds, so both are accepted and render ``Int8``.
+        ``Int8`` holds, so both are accepted and format ``Int8``.
 
         Note that ClickHouse *also* reads ``TINYINT UNSIGNED`` and ``INT1
         UNSIGNED`` — as aliases for ``UInt8``, which is the alias table's purpose.
@@ -871,7 +871,7 @@ class ClickHouseTypeSupportMixin(
     def format_data_type_char(self, expr: CharType) -> Tuple[str, tuple]:
         """``CHAR`` / ``CHARACTER`` — a fixed-length character string.
 
-        Rendered ``String``, which is a **widening**, and the caller should know
+        Formatted ``String``, which is a **widening**, and the caller should know
         it: ClickHouse has no fixed-width character type, so a ``CHAR(10)`` column
         becomes an unbounded one. ``ClickHouseFixedStringType`` is the fixed-length
         type on this backend, but it is a fixed number of *bytes*, zero-padded —
@@ -918,7 +918,7 @@ class ClickHouseTypeSupportMixin(
         ClickHouse has no such type; its ``DateTime`` is a count of seconds since
         the epoch. The nearest storage is ``DateTime``, and the difference is
         visible: a ``DATETIME`` value has no epoch to convert against, so on this
-        backend it is stored as an instant. ``format_data_type_timestamp`` renders
+        backend it is stored as an instant. ``format_data_type_timestamp`` formats
         the same word for core's ``TIMESTAMP``, which is the same storage and the
         honest reading of it.
         """
@@ -929,9 +929,9 @@ class ClickHouseTypeSupportMixin(
 
         A declared sub-second precision is honoured as ``DateTime64(p)``
         (``p`` = 0..9); without one the plain ``DateTime`` (whole seconds) is
-        rendered. Dropping a requested precision would make the column narrower
+        formatted. Dropping a requested precision would make the column narrower
         than the type the caller asked for, and a value written through it would
-        come back truncated — so the precision is rendered, not discarded.
+        come back truncated — so the precision is formatted, not discarded.
         ``ClickHouseDateTime64Type`` is the type that carries that parameter.
         """
         precision = vars(expr).get("precision", None)
@@ -947,8 +947,8 @@ class ClickHouseTypeSupportMixin(
         """``TIME`` — time of day, with no date attached.
 
         ClickHouse has no time-only type; the closest storage is ``DateTime``,
-        which is what is rendered. A column declared ``TIME`` on this backend
-        therefore holds an instant, not a time of day. ``timetz`` is not rendered
+        which is what is formatted. A column declared ``TIME`` on this backend
+        therefore holds an instant, not a time of day. ``timetz`` is not formatted
         at all — see :meth:`suggest_substitute_types`.
         """
         return "DateTime", ()
@@ -956,7 +956,7 @@ class ClickHouseTypeSupportMixin(
     def format_data_type_float(self, expr: FloatType) -> Tuple[str, tuple]:
         """``FLOAT[(p)]`` — approximate numeric.
 
-        Rendered ``Float32``, the default approximate type. A declared
+        Formatted ``Float32``, the default approximate type. A declared
         ``precision`` is **not** honoured: ClickHouse's ``Float32`` has a fixed
         32-bit mantissa and there is no ``FLOAT(p)`` spelling to widen it to, so
         honouring the request would mean substituting a different type for the one
@@ -975,7 +975,7 @@ class ClickHouseTypeSupportMixin(
         """``DOUBLE`` / ``DOUBLE PRECISION`` — the 8-byte float, ``Float64``.
 
         Both spellings accepted; the concept's default spelling is ``double``, so
-        it must render, and the long form names the same 53-bit mantissa.
+        it must format, and the long form names the same 53-bit mantissa.
 
         ``unsigned`` is refused rather than ignored, before the spelling check;
         see :meth:`_refuse_unsigned_numeric`.
@@ -986,7 +986,7 @@ class ClickHouseTypeSupportMixin(
 
     def format_data_type_real(self, expr: RealType) -> Tuple[str, tuple]:
         """``REAL`` — single precision. ClickHouse's word for it is ``Float32``,
-        which is also what ``FLOAT`` renders, because ClickHouse has no separate
+        which is also what ``FLOAT`` formats, because ClickHouse has no separate
         ``REAL`` family.
 
         ``unsigned`` is refused rather than ignored; see
@@ -1001,11 +1001,11 @@ class ClickHouseTypeSupportMixin(
         ClickHouse's spelling vocabulary for this concept is *exactly* the core
         list: verified against the 26.7 scenario server, ``NUMERIC(10,2)`` and
         ``DEC(10,2)`` are both accepted and both reported back as
-        ``Decimal(10, 2)``. So all three are accepted and render the same.
+        ``Decimal(10, 2)``. So all three are accepted and format the same.
 
         A precision of 38 is ClickHouse's maximum and is reached by
         ``Decimal128``; ``Decimal(P, S)`` with a smaller P is a different storage,
-        which is why the precision is rendered rather than normalised.
+        which is why the precision is formatted rather than normalised.
 
         ``unsigned`` is refused rather than ignored, before the spelling check;
         see :meth:`_refuse_unsigned_numeric`.  ClickHouse's ``Decimal`` family
@@ -1024,9 +1024,9 @@ class ClickHouseTypeSupportMixin(
         return "Decimal(10, 0)", ()
 
     def format_data_type_json(self, expr: JsonType) -> Tuple[str, tuple]:
-        """``JSON`` — rendered ``String``, not ClickHouse's native ``JSON``.
+        """``JSON`` — formatted ``String``, not ClickHouse's native ``JSON``.
 
-        The native type exists (``ClickHouseJSONType`` renders it) but it arrived
+        The native type exists (``ClickHouseJSONType`` formats it) but it arrived
         in 24.10 and this dialect does not check the server version for it, so
         the portable column is a byte string and a caller who wants the native
         type asks for ``ClickHouseJSONType`` by name. Reporting this honestly
@@ -1051,7 +1051,7 @@ class ClickHouseTypeSupportMixin(
     def format_data_type_uuid(self, expr: UUIDType) -> Tuple[str, tuple]:
         """``UUID`` — ClickHouse has a type with that exact name and meaning.
 
-        128 bits, stored as two 64-bit halves. ``ClickHouseUUIDType`` renders the
+        128 bits, stored as two 64-bit halves. ``ClickHouseUUIDType`` formats the
         same SQL through its own namespaced name; both are the UUID concept, one
         reached through the core type and one through the backend's.
         """
@@ -1061,7 +1061,7 @@ class ClickHouseTypeSupportMixin(
         """``T[]`` — ClickHouse's ``Array(T)``, always one dimension.
 
         ClickHouse has no multi-dimensional array syntax, so ``dimensions > 1``
-        is rendered as a single level rather than rejected: a nested
+        is formatted as a single level rather than rejected: a nested
         ``Array(Array(T))`` is the same value, and this is the documented
         ClickHouse spelling for it.
         """

@@ -11,10 +11,10 @@ following the expression-dialect pattern used throughout the codebase.
 
 Key design:
 - **Every parameter is a constructor parameter.** A node is complete the moment
-  it is built, so ``get_params()`` reads the declared fields and nothing has to
+  it is created, so ``get_params()`` reads the declared fields and nothing has to
   be filled in afterwards. The ``schema()`` / ``full()`` / ``like()`` /
   ``for_user()`` setters this module used to carry made "the node" a thing that
-  was only sometimes finished, and an artifact built from one could not say
+  was only sometimes finished, and an artifact created from one could not say
   which state it had captured (expression-dialect §16.1).
 - Expressions hold a dialect reference
 - to_sql() delegates to dialect.format_show_* methods
@@ -32,7 +32,7 @@ after the statement text plus the requested output format. The rest of the
 MySQL ``SHOW`` set is ClickHouse's to not have, and each of those expressions
 carries a NOTE saying so — their dialect formatter raises
 ``UnsupportedFeatureError`` naming the ClickHouse replacement, so no expression
-here renders SQL the server would reject.
+here formats SQL the server would reject.
 """
 
 from typing import TYPE_CHECKING, Optional
@@ -51,7 +51,7 @@ class ClickHouseShowExpression(BaseExpression):
     because every subclass that can carry one declares it in its own
     ``__init__`` too: ``get_params()`` reads the *class's own* signature, so a
     qualifier declared on the base alone would be invisible to the artifact and
-    silently dropped from the rendered statement.
+    silently dropped from the formatted statement.
     """
 
     def __init__(self, dialect: "ClickHouseDialect", *, schema: Optional[str] = None):
@@ -331,7 +331,7 @@ class ClickHouseShowProcessListStatement(ClickHouseShowExpression):
     """Expression for SHOW PROCESSLIST command.
 
     ClickHouse has this statement; it is ``SELECT * FROM system.processes``.
-    ``full`` is accepted and never rendered — the statement has no ``FULL``
+    ``full`` is accepted and never formatted — the statement has no ``FULL``
     variant.
     """
 
@@ -464,7 +464,7 @@ class ClickHouseShowGrantsStatement(ClickHouseShowExpression):
 
     ClickHouse has this statement. Its ``FOR`` clause takes access-entity names
     only — there is no ``user@host`` form — so ``host`` is recorded and not
-    rendered. It stays a parameter because the callers that drive SHOW from a
+    formatted. It stays a parameter because the callers that drive SHOW from a
     MySQL-shaped interface pass it; the dialect formatter is where the fact that
     ClickHouse cannot spell it is stated.
     """

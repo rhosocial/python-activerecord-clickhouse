@@ -14,7 +14,7 @@ Each node carries only its parameters, as every other expression in this
 backend does (expression-dialect §16.2): the dialect writes the statement, the
 introspector constructs and executes it. The formatters live in
 ``..mixins.introspection``, beside the core introspection formatters they share
-their building blocks with.
+their components with.
 
 The parameter is named ``database`` rather than ``schema`` on purpose:
 ClickHouse has no schema layer, and its top-level namespace is a database. See
@@ -69,7 +69,7 @@ class ClickHouseTablePartitionsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_table_partitions_query"
 
 
@@ -81,7 +81,7 @@ class ClickHouseSchemaListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_schema_list_query"
 
 
@@ -95,7 +95,7 @@ class ClickHouseIndexStateListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_index_state_list_query"
 
 
@@ -109,7 +109,7 @@ class ClickHouseConstraintStateListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_constraint_state_list_query"
 
 
@@ -123,7 +123,7 @@ class ClickHouseProjectionListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_projection_list_query"
 
 
@@ -142,7 +142,7 @@ class ClickHouseMaterializedViewListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_materialized_view_list_query"
 
 
@@ -156,7 +156,7 @@ class ClickHouseTableEngineQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_table_engine_query"
 
 
@@ -175,7 +175,7 @@ class ClickHouseFunctionListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_function_list_query"
 
 
@@ -199,7 +199,7 @@ class ClickHouseDictionaryListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_dictionary_list_query"
 
 
@@ -217,7 +217,7 @@ class ClickHouseClusterListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_cluster_list_query"
 
 
@@ -230,7 +230,7 @@ class ClickHouseQuotaListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_quota_list_query"
 
 
@@ -243,7 +243,7 @@ class ClickHouseIntrospectionUserListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_introspection_user_list_query"
 
 
@@ -256,5 +256,5 @@ class ClickHouseRoleListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_role_list_query"

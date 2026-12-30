@@ -39,11 +39,11 @@ class ClickHouseModifyConstraintMixin:
     def format_clickhouse_modify_constraint_statement(
         self, expr: "ClickHouseModifyConstraintStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE <t> MODIFY CONSTRAINT <name> <kind> <condition>``.
+        """Format ``ALTER TABLE <t> MODIFY CONSTRAINT <name> <kind> <condition>``.
 
         Validation lives here: the kind must be ``CHECK`` or ``ASSUME``, the
         table and constraint name must be non-empty, and the condition is
-        rendered inline because DDL carries no bind parameters. A condition
+        formatted inline because DDL carries no bind parameters. A condition
         that yields parameters is refused rather than silently inlined. Every
         one of those checks describes a caller defect, so each raises
         ``TypeError``; only the capability probe below raises

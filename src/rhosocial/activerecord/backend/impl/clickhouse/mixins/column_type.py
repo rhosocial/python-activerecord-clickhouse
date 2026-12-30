@@ -38,14 +38,14 @@ them would be a ruling nobody has made:
   fallback this entry used to reach no longer exists; if 议题 A decides
   that ``Tuple`` gets a class, this entry moves with it.
 
-Two rendering facts recorded here and **not** acted on, because rendering
+Two formatting facts recorded here and **not** acted on, because formatting
 belongs to Phase 2b:
 
 * ``LENGTH`` on a ClickHouse ``String`` returns **bytes** (``length(s) = 9`` for
   five characters / nine UTF-8 bytes; ``lengthUTF8`` is the character count) --
   one of only two backends where that is true. A length operation must not
   assume a character count.
-* Equality on a ``JSON`` column has to render as ``toString(doc) = ?``; the
+* Equality on a ``JSON`` column has to format as ``toString(doc) = ?``; the
   comparison exists and is not narrowed, but the bare ``=`` is not what the
   server accepts.
 
@@ -134,14 +134,14 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # width and precision -- the operations are the same whatever the value was
     # declared as, and the difference between a `Decimal(18, 4)` and a
     # `Float64` belongs to the DDL layer's DataType. So both entries answer
-    # NumericColumn, and the width stays a rendering concern.
+    # NumericColumn, and the width stays a formatting concern.
     float: NumericColumn,
     decimal.Decimal: NumericColumn,
     # --- booleans ------------------------------------------------------
     # `Bool` storage, and ClickHouse's Bool is UInt8 underneath
     # (suggested-mappings.md §1). The column class is unaffected: the
     # boolean-domain surface (`is_true` / `is_false` / `&` / `|` / `~`) is
-    # BooleanColumn's, and core renders the literals as TRUE / FALSE.
+    # BooleanColumn's, and core formats the literals as TRUE / FALSE.
     bool: BooleanColumn,
     # --- integers ------------------------------------------------------
     # The UInt question (议题 C) is open and this cell does not decide it:
@@ -152,7 +152,7 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # probe: ClickHouse compares bytes / code points, `Zebra` = `zebra` is
     # false). `ilike` is **not** narrowed -- ClickHouse is one of only two
     # backends that has it, and it was measured hitting both 'aXc' and
-    # 'ABC'. LENGTH returning bytes is a Phase 2b rendering fact, noted in
+    # 'ABC'. LENGTH returning bytes is a Phase 2b formatting fact, noted in
     # the module docstring.
     str: StringColumn,
     # Bytes live in `String`, which is already byte-oriented; the driver
@@ -164,7 +164,7 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # --- date / time ---------------------------------------------------
     # TimestampColumn for all three temporal entries, which is the shared
     # baseline. Two are provisional and say so: core has no DateColumn yet
-    # (appendix C, `date`), and this backend's own TimeType renders DateTime
+    # (appendix C, `date`), and this backend's own TimeType formats DateTime
     # even though ClickHouse has had Time/Time64 for a while (appendix D-①,
     # 待办 #7). Neither gap is a reason to refuse an entry; both are reasons
     # the answer may move.
@@ -216,7 +216,7 @@ CLICKHOUSE_COLUMN_TYPES: Dict[Any, Optional[Type[ColumnBase]]] = {
     # value-layer property and the storage family is `Array(T)`.
     frozenset: ArrayColumn,
     # Native `Enum8` / `Enum16` storage holding string values, so the value
-    # semantics are text: comparison, `IN` and `ORDER BY` render. Two
+    # semantics are text: comparison, `IN` and `ORDER BY` format. Two
     # measured facts a caller must not assume away: `ORDER BY` on a native
     # enum is **declaration order**, not lexicographic, and an illegal member
     # is refused by the server (code 691) rather than by a CHECK constraint.

@@ -63,7 +63,7 @@ class ClickHouseViewMixin:
         Both keywords are in the grammar, but they are not combinable: the
         same page states that ``OR REPLACE`` and ``IF NOT EXISTS`` are
         mutually exclusive, and that combining them is a syntax error. The
-        renderer refuses that pair rather than emitting it.
+        formatter refuses that pair rather than emitting it.
         """
         return True
 
@@ -83,11 +83,11 @@ class ClickHouseViewMixin:
         """Format CREATE VIEW statement for ClickHouse.
 
         Args:
-            expr: The ``CreateViewStatement`` to render.
+            expr: The ``CreateViewStatement`` to format.
 
         Raises:
             TypeError: ``CreateViewStatement.view`` is not a View. A
-                materialized view passed here would render as a well-formed
+                materialized view passed here would format as a well-formed
                 ``CREATE VIEW`` over the MV's name; an Index or a Table would do
                 the same. The object carries its own ``format_method``, so the
                 dialect has no way to notice on its own.
@@ -97,7 +97,7 @@ class ClickHouseViewMixin:
                 is not supported for temporary views), or ``temporary`` with
                 a database qualifier (temporary objects live outside
                 databases). Each has no ClickHouse spelling, so each is
-                refused by name rather than rendered.
+                refused by name rather than formatted.
         """
         if not isinstance(expr.view, View):
             raise TypeError(
@@ -175,7 +175,7 @@ class ClickHouseViewMixin:
 
         Raises:
             TypeError: ``DropViewStatement.view`` is not a View. Anything else
-                would have its own name rendered as the dropped view's.
+                would have its own name formatted as the dropped view's.
             UnsupportedFeatureError: ``CASCADE`` or ``RESTRICT``, neither of
                 which ClickHouse accepts (measured: Code 62).
         """

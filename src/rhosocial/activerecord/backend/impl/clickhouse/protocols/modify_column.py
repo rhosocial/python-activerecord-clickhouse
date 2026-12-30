@@ -24,7 +24,7 @@ class ClickHouseModifyColumnSupport(Protocol):
     There is no MySQL-style ``CHANGE COLUMN`` that renames and redefines in
     one clause, so the probe for it must answer False and the formatter must
     fail fast. ``FIRST`` / ``AFTER`` is an ``ADD COLUMN`` position clause; it
-    is not part of the portable ``ModifyColumnAction`` rendering.
+    is not part of the portable ``ModifyColumnAction`` formatting.
 
     Official documentation:
     https://clickhouse.com/docs/sql-reference/statements/alter/column

@@ -2,7 +2,7 @@
 """ClickHouse status-introspection expressions.
 
 The status introspector held the catalog SQL itself: f-strings assembled at the
-call site, and `SELECT ... WHERE x IN (` + placeholders built by counting a
+call site, and `SELECT ... WHERE x IN (` + placeholders created by counting a
 list's length. A SQL string is a formatting artefact, so it belongs to the
 dialect formatter, not to the layer that executes the query
 (expression-dialect §16.2): the node collects the parameters, the formatter
@@ -18,7 +18,7 @@ shortlist, and the server's intersection with it is what comes back.
 Every class here declares its own formatter. The five inventory reads share a
 shape, but sharing it through a common base would put an intermediate class in
 the tree that has no kind and no formatter -- a node-shaped thing that can
-never render. The shape is therefore written out per class, which is also what
+never format. The shape is therefore written out per class, which is also what
 lets each one's projection differ without a mode parameter.
 """
 
@@ -64,7 +64,7 @@ class ClickHouseSettingsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_settings_query"
 
 
@@ -77,7 +77,7 @@ class ClickHouseServerSettingsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_server_settings_query"
 
 
@@ -90,7 +90,7 @@ class ClickHouseMetricsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_metrics_query"
 
 
@@ -103,7 +103,7 @@ class ClickHouseEventsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_events_query"
 
 
@@ -116,7 +116,7 @@ class ClickHouseAsynchronousMetricsQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_asynchronous_metrics_query"
 
 
@@ -135,7 +135,7 @@ class ClickHouseConnectionGaugesQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_connection_gauges_query"
 
 
@@ -148,7 +148,7 @@ class ClickHouseServerSettingQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_server_setting_query"
 
 
@@ -166,7 +166,7 @@ class ClickHouseSettingQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_setting_query"
 
 
@@ -184,7 +184,7 @@ class ClickHouseConnectionProbeQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_connection_probe_query"
 
 
@@ -197,7 +197,7 @@ class ClickHouseDatabaseTotalSizeQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_database_total_size_query"
 
 
@@ -209,7 +209,7 @@ class ClickHouseDiskListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_disk_list_query"
 
 
@@ -222,7 +222,7 @@ class ClickHouseTableCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_table_count_query"
 
 
@@ -234,7 +234,7 @@ class ClickHouseUserListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_user_list_query"
 
 
@@ -246,7 +246,7 @@ class ClickHouseGrantListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_grant_list_query"
 
 
@@ -258,7 +258,7 @@ class ClickHouseRoleGrantListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_role_grant_list_query"
 
 
@@ -270,7 +270,7 @@ class ClickHouseCurrentUserQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_current_user_query"
 
 
@@ -282,7 +282,7 @@ class ClickHouseVersionQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_version_query"
 
 
@@ -294,7 +294,7 @@ class ClickHouseProcessListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_process_list_query"
 
 
@@ -307,7 +307,7 @@ class ClickHouseReplicaListQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_replica_list_query"
 
 
@@ -317,7 +317,7 @@ class ClickHouseRowCountQuery(BaseExpression):
     ClickHouse reports no affected-row count for a mutation, so the backend
     pre-counts with this read. The predicate is the same node the mutation
     carries -- it is not re-derived from text, which is what the concatenated
-    form did (it rendered the WHERE clause and then stripped the word back off
+    form did (it formatted the WHERE clause and then stripped the word back off
     the front).
     """
 
@@ -335,5 +335,5 @@ class ClickHouseRowCountQuery(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_row_count_query"

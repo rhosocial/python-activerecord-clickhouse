@@ -12,9 +12,9 @@ The implementation:
 - Executes SQL via backend.execute()
 - Parses results into typed dataclasses
 
-What this module renders, and what it refuses
+What this module formats, and what it refuses
 ---------------------------------------------
-Nine of these commands are ClickHouse statements and are rendered, each read
+Nine of these commands are ClickHouse statements and are formatted, each read
 back from the column names the 26.7.3.19 server actually sends:
 
 ======================  ========================================
@@ -367,7 +367,7 @@ class ClickHouseShowFunctionality:
     ):
         """Get column information for a table.
 
-        Renders ``SHOW [FULL] COLUMNS FROM [<schema>.]<table> [LIKE <pattern>]``
+        Formats ``SHOW [FULL] COLUMNS FROM [<schema>.]<table> [LIKE <pattern>]``
         and reads ClickHouse's own output columns. See
         ``https://clickhouse.com/docs/reference/statements/show``.
         """
@@ -383,7 +383,7 @@ class ClickHouseShowFunctionality:
     def indexes(self, table: str, schema: Optional[str] = None):
         """Get index information for a table.
 
-        Renders ``SHOW INDEX FROM [<schema>.]<table>`` and reads ClickHouse's own
+        Formats ``SHOW INDEX FROM [<schema>.]<table>`` and reads ClickHouse's own
         output columns — the primary key columns plus one row per data skipping
         index. See ``https://clickhouse.com/docs/reference/statements/show``.
         """
@@ -508,7 +508,7 @@ class ClickHouseShowFunctionality:
     def processlist(self, full: bool = False):
         """Show process list.
 
-        Renders ``SHOW PROCESSLIST``, which in ClickHouse is
+        Formats ``SHOW PROCESSLIST``, which in ClickHouse is
         ``SELECT * FROM system.processes``. ``full`` is accepted for interface
         symmetry and ignored: the statement has no ``FULL`` variant and already
         reports the full query text in ``query``.
@@ -549,7 +549,7 @@ class ClickHouseShowFunctionality:
     def engines(self):
         """Show storage engines.
 
-        Renders ``SHOW ENGINES``, which in ClickHouse is
+        Formats ``SHOW ENGINES``, which in ClickHouse is
         ``SELECT * FROM system.table_engines``; the result carries the engine name,
         the eight ``supports_*`` capability flags and the engine's own
         ``description`` / ``syntax`` / ``introduced_in`` documentation columns.
@@ -592,12 +592,12 @@ class ClickHouseShowFunctionality:
     def grants(self, user: Optional[str] = None, host: Optional[str] = None):
         """Show grants.
 
-        Renders ``SHOW GRANTS`` or ``SHOW GRANTS FOR <user>``. ClickHouse
+        Formats ``SHOW GRANTS`` or ``SHOW GRANTS FOR <user>``. ClickHouse
         identifies access entities by role name alone and has no ``user@host``
         form — ``SHOW GRANTS FOR root@localhost`` is
         ``Code: 511. DB::Exception: There is no role `root@localhost` in `user
         directories`. (UNKNOWN_ROLE)`` on 26.7.3.19 — so a supplied ``host`` is
-        not rendered.
+        not formatted.
 
         The statement returns a single column whose name follows the output
         format, so the parser reads the column's value rather than a named key.

@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_ttl.py
 """ClickHouse ALTER TABLE TTL support.
 
-Renders the table-level TTL actions:
+Formats the table-level TTL actions:
 
     ALTER TABLE [db.]name [ON CLUSTER cluster] MODIFY TTL <ttl_expression>
     ALTER TABLE [db.]name [ON CLUSTER cluster] REMOVE TTL
@@ -57,7 +57,7 @@ class ClickHouseTTLMixin:
     def format_clickhouse_modify_ttl_statement(
         self, expr: "ClickHouseModifyTTLStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... MODIFY TTL <expr>``."""
+        """Format ``ALTER TABLE ... MODIFY TTL <expr>``."""
         if not self.supports_modify_ttl():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MODIFY TTL")
         if not isinstance(expr.table, str) or not expr.table.strip():
@@ -79,7 +79,7 @@ class ClickHouseTTLMixin:
     def format_clickhouse_remove_ttl_statement(
         self, expr: "ClickHouseRemoveTTLStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... REMOVE TTL``."""
+        """Format ``ALTER TABLE ... REMOVE TTL``."""
         if not self.supports_remove_ttl():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE REMOVE TTL")
         if not isinstance(expr.table, str) or not expr.table.strip():
@@ -91,7 +91,7 @@ class ClickHouseTTLMixin:
     def format_clickhouse_materialize_ttl_statement(
         self, expr: "ClickHouseMaterializeTTLStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... MATERIALIZE TTL [IN PARTITION ID '<id>']``."""
+        """Format ``ALTER TABLE ... MATERIALIZE TTL [IN PARTITION ID '<id>']``."""
         if not self.supports_materialize_ttl():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE TTL")
         if not isinstance(expr.table, str) or not expr.table.strip():

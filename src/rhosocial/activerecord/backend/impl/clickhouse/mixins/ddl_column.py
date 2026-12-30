@@ -46,7 +46,7 @@ class ClickHouseDDLColumnMixin:
         constraint_name`` -- on the ALTER TABLE ... CONSTRAINT page:
         https://clickhouse.com/docs/sql-reference/statements/alter/constraint
 
-        ClickHouse 26.7.3.19 (official build), measured on the instance
+        ClickHouse 26.7.3.19 (official create), measured on the instance
         ``tests/config/clickhouse_scenarios.yaml`` names ``clickhouse_http``
         (``127.0.0.1:18682``, database ``test_db``)::
 
@@ -67,7 +67,7 @@ class ClickHouseDDLColumnMixin:
         ``DDLColumnMixin`` default of ``False``: that default is shared with the
         dummy dialect and is exactly the kind of value that can move silently.
 
-        Core renders the clause itself, as of its ``4875ea3b`` fix (before it,
+        Core formats the clause itself, as of its ``4875ea3b`` fix (before it,
         core read this probe but never spelled the two words, and this module
         carried an override to add them; that override is gone -- keeping it
         now splices a second ``IF EXISTS`` and produces
@@ -100,7 +100,7 @@ class ClickHouseDDLColumnMixin:
         constraints in different dialects:
 
         * a name alone -- or a declaration that repeats it -- is a **name**
-          address and renders ``DROP CONSTRAINT [IF EXISTS] <name>``. The
+          address and formats ``DROP CONSTRAINT [IF EXISTS] <name>``. The
           declaration adds no second address when its name equals
           ``constraint_name``; it merely confirms it.
         * a declaration alone is a **kind** address, and because
@@ -115,12 +115,12 @@ class ClickHouseDDLColumnMixin:
 
         Nothing here is spelled for the kind branch: ClickHouse has exactly one
         constraint-drop grammar, so a kind address is a gap this mixin must
-        state rather than a statement it can render. The ``"kind"`` check after
+        state rather than a statement it can format. The ``"kind"`` check after
         the resolver is therefore unreachable while the probe above stays
         ``False``, and it exists so an override that flips the probe fails
         loudly here instead of silently delegating a name form.
 
-        The name form is not re-spelled: it delegates to core, which renders
+        The name form is not re-spelled: it delegates to core, which formats
         ``DROP CONSTRAINT [IF EXISTS] <name>`` and gates ``IF EXISTS`` on
         ``supports_drop_constraint_if_exists`` (asserted in
         ``test_constraint_capabilities`` as the guard against splicing a
@@ -175,7 +175,7 @@ class ClickHouseDDLColumnMixin:
         ClickHouse places a new column with ``AFTER <name>`` (also ``FIRST``);
         no other backend has the clause, which is why it lives on the derived
         node and gets its own entry rather than being probed for on the core
-        action. ``after=None`` renders exactly what the core entry renders, so
+        action. ``after=None`` formats exactly what the core entry formats, so
         the clause is a position the caller asked for and nothing else.
 
         The name is a bare identifier, not a value: ``format_identifier`` quotes

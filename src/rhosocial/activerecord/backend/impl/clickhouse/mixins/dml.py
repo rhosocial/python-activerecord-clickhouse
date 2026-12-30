@@ -63,7 +63,7 @@ class ClickHouseDMLOperationMixin:
 
         Raises:
             TypeError: ``expr.into`` is not a Table. A View or an Index would
-                otherwise have its own name rendered as the inserted-into table's.
+                otherwise have its own name formatted as the inserted-into table's.
             UnsupportedFeatureError: ``REPLACE INTO``, ``INSERT IGNORE`` or a
                 conflict clause, none of which ClickHouse has.
         """
@@ -77,7 +77,7 @@ class ClickHouseDMLOperationMixin:
         # The core node spells these ``or_replace`` / ``or_ignore``; reading
         # the names the contract declares makes the two refusals below real
         # (they used to probe ``replace`` / ``ignore``, fields no InsertStatement
-        # carries, so an INSERT OR REPLACE silently rendered as a plain INSERT).
+        # carries, so an INSERT OR REPLACE silently formatted as a plain INSERT).
         if expr.or_replace:
             raise UnsupportedFeatureError(
                 self.name, "REPLACE INTO", suggestion="ClickHouse does not support REPLACE INTO."
@@ -119,7 +119,7 @@ class ClickHouseDMLOperationMixin:
             parts.append("DEFAULT VALUES")
         elif isinstance(expr.source, ValuesSource):
             # A cell is either an expression or a bare host value, and the
-            # core owns that decision in one place -- re-rendering the rows
+            # core owns that decision in one place -- re-formatting the rows
             # here (the old loop called ``val.to_sql()`` unconditionally, so
             # a bare scalar cell crashed) would fork it. ClickHouse's VALUES
             # spelling is the base's, so the whole branch is the delegation.
@@ -134,7 +134,7 @@ class ClickHouseDMLOperationMixin:
         sql = " ".join(parts)
 
         if expr.returning:
-            # The engine has no RETURNING clause, so rendering one would emit
+            # The engine has no RETURNING clause, so formatting one would emit
             # SQL it rejects. Probes answer False for the whole family; this
             # refuses by name instead of producing the invalid statement.
             self.check_feature_support(
@@ -153,11 +153,11 @@ class ClickHouseDMLOperationMixin:
         """Format UPDATE with the partition clause after the SET list.
 
         ClickHouse spells ``UPDATE t SET ... IN PARTITION ... WHERE ...``. The
-        shared renderer takes the position as an argument; this override is the
+        shared formatter takes the position as an argument; this override is the
         backend-specific answer to where.
 
         Args:
-            expr: The UpdateStatement to render.
+            expr: The UpdateStatement to format.
 
         Returns:
             A ``(sql, params)`` tuple of the statement text and its bind parameters.

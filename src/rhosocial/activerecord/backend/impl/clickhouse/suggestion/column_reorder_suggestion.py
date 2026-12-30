@@ -8,7 +8,7 @@ The request carries column names (``old_order`` / ``new_order`` /
 measured on 26.7.3.19), but it has no action that repositions an *existing*
 column from its name alone. Its full-type ``MODIFY COLUMN name type ... AFTER
 ...`` production is a different clause from the portable type-change action
-this backend renders, and ``ClickHouseModifyColumnMixin.format_modify_column_action``
+this backend formats, and ``ClickHouseModifyColumnMixin.format_modify_column_action``
 refuses ``first`` / ``after_column`` rather than guess at that spelling.
 
 There is therefore no expression node this backend can return for a real

@@ -12,7 +12,7 @@ There is no ``CHANGE COLUMN`` in ClickHouse: a rename and a type change cannot
 be combined in one action the way MySQL's ``CHANGE COLUMN`` does. ``FIRST`` /
 ``AFTER`` positioning belongs to ``ADD COLUMN`` (and to a separate, full-type
 branch of ``MODIFY COLUMN``), not to the portable type-change action this
-mixin renders. Rather than emit a clause whose meaning depends on that
+mixin formats. Rather than emit a clause whose meaning depends on that
 distinction, refuse those modifiers here.
 """
 
@@ -45,9 +45,9 @@ class ClickHouseModifyColumnMixin:
         return False
 
     def format_modify_column_action(self, expr: "ModifyColumn") -> Tuple[str, tuple]:
-        """Render a type change as ``MODIFY COLUMN <name> <type>``.
+        """Format a type change as ``MODIFY COLUMN <name> <type>``.
 
-        The column definition already carries the quoted name, so the rendered
+        The column definition already carries the quoted name, so the formatted
         form is exactly the ClickHouse ``MODIFY COLUMN name type`` spelling.
 
         Raises:

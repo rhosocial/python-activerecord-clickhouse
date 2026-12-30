@@ -11,7 +11,7 @@ have no generic equivalent:
 
 The ``expr`` values are ``BaseExpression`` instances so their dialect is
 propagated. These live on ``ClickHouseColumnDefinition`` (deriving the generic
-``ColumnDefinition``) and are rendered by the ClickHouse
+``ColumnDefinition``) and are formatted by the ClickHouse
 ``format_column_definition`` override; they are declared through
 ``ClickHouseColumnOptions`` (deriving the generic ``ColumnOptions``).
 """
@@ -99,7 +99,7 @@ class ClickHouseColumnOptions(ColumnOptions):
         self.ttl = ttl
 
     def column_definition_class(self):
-        """Build a ``ClickHouseColumnDefinition`` for these options."""
+        """Create a ``ClickHouseColumnDefinition`` for these options."""
         return ClickHouseColumnDefinition
 
     def apply_to(self, column) -> None:

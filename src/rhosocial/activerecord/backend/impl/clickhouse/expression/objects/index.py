@@ -4,7 +4,7 @@
 The inline form is ``INDEX <name> (<columns>) TYPE <type> GRANULARITY <n>``.
 The standalone ``ALTER TABLE ... ADD/DROP INDEX`` statements live in
 :mod:`..statements.index`; they deliberately carry their own body fields rather
-than reusing this inline-only rendering.
+than reusing this inline-only formatting.
 
 Official reference (data-skipping indexes):
 https://clickhouse.com/docs/sql-reference/statements/alter/skipping-index
@@ -23,7 +23,7 @@ __all__ = ["ClickHouseIndexDefinition"]
 class ClickHouseIndexDefinition(IndexDefinition):
     """A ClickHouse data-skipping index.
 
-    Rendered inline in CREATE TABLE as
+    Formatted inline in CREATE TABLE as
     ``INDEX <name> (<columns>) TYPE <type> GRANULARITY <n>``. Skip-index types
     (``minmax``, ``set``, ``bloom_filter``, ...) and granularity are structural
     ClickHouse concepts, hence a dedicated ``IndexDefinition`` subclass — which

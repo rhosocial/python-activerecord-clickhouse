@@ -25,15 +25,15 @@ class ClickHouseCTEMixin:
 
         The negative spelling, ``AS NOT MATERIALIZED``, is a syntax error on
         ClickHouse 26.7 (``Code: 62``, measured); :meth:`format_cte_clause`
-        refuses it by name rather than rendering it.
+        refuses it by name rather than formatting it.
         """
         return True
 
     def format_cte_clause(self, expr: "CTEClause") -> Tuple[str, tuple]:
         """Format a CTE definition, refusing the spelling ClickHouse lacks.
 
-        The states core renders are kept: neither hint renders nothing and
-        ``materialized`` renders ``AS MATERIALIZED`` (accepted by the server).
+        The states core formats are kept: neither hint formats nothing and
+        ``materialized`` formats ``AS MATERIALIZED`` (accepted by the server).
         ``not_materialized`` has no ClickHouse spelling and is refused by name.
 
         Raises:

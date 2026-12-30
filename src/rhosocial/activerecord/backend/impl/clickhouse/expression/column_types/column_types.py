@@ -2,7 +2,7 @@
 """ClickHouse's own column classes.
 
 A vector column on this server carries ``Array(Float32)`` or the QBit vector
-type. The distance functions are built into the engine, so this class gives a
+type. The distance functions are compiled into the engine, so this class gives a
 field the server's own distance operations. It uses the dialect's
 ``_engine_function`` rather than a generic ``FunctionCall``: ClickHouse spells
 these names in camelCase and case-folding them to ``L2DISTANCE`` makes the

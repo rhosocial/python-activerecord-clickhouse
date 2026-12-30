@@ -31,12 +31,12 @@ class ClickHouseMaterializeColumnStatement(BaseExpression):
     """``ALTER TABLE <table> MATERIALIZE COLUMN <column> [IN PARTITION ID '<id>']``.
 
     Args:
-        dialect: Dialect instance (may be ``None``; rendered later via
+        dialect: Dialect instance (may be ``None``; formatted later via
             ``to_sql(dialect)``).
         table: Target table name.
         column: Column name to materialize.
         partition_id: Optional ``system.parts.partition_id`` to limit the
-            mutation to one partition (rendered as ``PARTITION ID``).
+            mutation to one partition (formatted as ``PARTITION ID``).
         schema: Optional database name (ClickHouse catalog slot).
         on_cluster: Optional cluster name for ``ON CLUSTER``.
         if_exists: Accepted for round-trip carrying; the formatter refuses it
@@ -71,15 +71,15 @@ class ClickHouseMaterializeIndexStatement(BaseExpression):
     """``ALTER TABLE <table> MATERIALIZE INDEX [IF EXISTS] <name> [IN PARTITION ID '<id>']``.
 
     Args:
-        dialect: Dialect instance (may be ``None``; rendered later via
+        dialect: Dialect instance (may be ``None``; formatted later via
             ``to_sql(dialect)``).
         table: Target table name.
         name: Index name to materialize.
         partition_id: Optional ``system.parts.partition_id`` to limit the
-            mutation to one partition (rendered as ``PARTITION ID``).
+            mutation to one partition (formatted as ``PARTITION ID``).
         schema: Optional database name (ClickHouse catalog slot).
         on_cluster: Optional cluster name for ``ON CLUSTER``.
-        if_exists: Render ``IF EXISTS`` after ``MATERIALIZE INDEX``.
+        if_exists: Format ``IF EXISTS`` after ``MATERIALIZE INDEX``.
     """
 
     def __init__(

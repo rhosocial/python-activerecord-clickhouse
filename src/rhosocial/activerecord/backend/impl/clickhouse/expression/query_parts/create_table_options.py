@@ -6,18 +6,18 @@ inline table comment. Its docstring assigns the backend-specific creation
 options to each backend -- naming ``ENGINE`` among them -- so ClickHouse
 declares its own subclass rather than widening the generic one.
 
-ClickHouse's creation options do not all sit where the generic renderer puts
-them, so this node holds the data and the statement renderer places it:
+ClickHouse's creation options do not all sit where the generic formatter puts
+them, so this node holds the data and the statement formatter places it:
 
-* ``OR REPLACE`` -- between ``CREATE`` and ``TABLE``. Rendered by
+* ``OR REPLACE`` -- between ``CREATE`` and ``TABLE``. Formatted by
   :meth:`format_clickhouse_create_table_options`, which is where the generic
-  renderer's ``table_options.to_sql()`` call lands.
+  formatter's ``table_options.to_sql()`` call lands.
 * ``ON CLUSTER <name>`` -- after the table name, before the column list.
 * the storage clause run -- after the column list, before the comment.
 
 The last two are read off this node by
-``ClickHouseTableMixin.format_create_table_statement`` and rendered by their
-own entries, the way the core renderer already treats ``comment``.
+``ClickHouseTableMixin.format_create_table_statement`` and formatted by their
+own entries, the way the core formatter already treats ``comment``.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class ClickHouseCreateTableOptions(CreateTableOptions):
     Extends the generic node with the two things ClickHouse adds: the
     ``ON CLUSTER`` position and the storage clause run. A storage clause may
     appear at most once -- a repeated option raises :exc:`ValueError` here, at
-    construction, rather than being silently collapsed or rendered twice.
+    construction, rather than being silently collapsed or formatted twice.
     """
 
     def __init__(
@@ -82,5 +82,5 @@ class ClickHouseCreateTableOptions(CreateTableOptions):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_create_table_options"

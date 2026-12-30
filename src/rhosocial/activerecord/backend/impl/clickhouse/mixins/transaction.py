@@ -101,7 +101,7 @@ class ClickHouseTransactionMixin:
 
         The clause is refused before the blanket statement refusal so the
         error names the spelling that was asked for, never leaving a caller
-        to read a rendered statement with the clause silently dropped.
+        to read a formatted statement with the clause silently dropped.
         """
         from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
 

@@ -21,7 +21,7 @@ compound in a subquery, which the expression layer already expresses with
 ``Subquery``. So this mixin advertises no trailing clause of its own
 (``supports_set_operation_order_by`` / ``..._limit_offset`` stay ``False``),
 and an arm carrying its own trailing clause is refused with the arm named
-instead of being rendered as if the clause applied to the compound. Nothing
+instead of being formatted as if the clause applied to the compound. Nothing
 here guesses a server behaviour that has not been measured.
 """
 

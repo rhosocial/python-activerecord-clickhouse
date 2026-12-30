@@ -3,7 +3,7 @@
 
 Every ALTER operation is its own decision point: one request class, one
 protocol, one ``suggest_alter_<operation>`` method and one value class.  The
-helpers here build those values in one place so each mixin only states what
+helpers here create those values in one place so each mixin only states what
 ClickHouse can do for its operation -- the property reports, the failure
 policy and the non-transactional advisories are the same questions everywhere.
 """

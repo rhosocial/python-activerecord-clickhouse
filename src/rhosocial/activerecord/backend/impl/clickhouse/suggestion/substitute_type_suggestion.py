@@ -45,7 +45,7 @@ class ClickHouseSubstituteTypeSuggestionMixin:
         ClickHouse's data types are enumerated exhaustively in its manual, so a
         concept is only absent from this dialect for a real reason, not because
         the backend has not got round to it. Every substitute below is a
-        ``DataType`` subclass whose own ``name`` this dialect renders, so the
+        ``DataType`` subclass whose own ``name`` this dialect formats, so the
         advice in ``format_data_type``'s error message can be acted on.
 
         ``custom``
@@ -71,20 +71,20 @@ class ClickHouseSubstituteTypeSuggestionMixin:
             ClickHouse has no timezone-*suffixed* type. A timezone-aware instant
             is a ``DateTime64`` that carries the zone in its declaration
             (``DateTime64(3, 'UTC')``), which is why the substitute is the
-            class that knows how to render that form rather than a plain
+            class that knows how to format that form rather than a plain
             ``DateTime``. Note the class as it stands carries no timezone
-            parameter, so the rendered column will use the server default —
+            parameter, so the formatted column will use the server default —
             see the merge-evaluation report.
 
         ``timetz``
             ClickHouse has no time-only type at all, with or without a zone; the
             closest storage is a ``DateTime``, which is also what this dialect
-            renders for core's ``time`` (see :meth:`format_data_type_time`).
+            formats for core's ``time`` (see :meth:`format_data_type_time`).
 
         ``xml``
             ClickHouse's manual enumerates its types and XML is not among them.
             A document would be stored as a byte string. ``TextType`` is named
-            rather than ``ClickHouseStringType`` because the two render the same
+            rather than ``ClickHouseStringType`` because the two format the same
             ``String`` and the core class is the one that says what the value
             means.
 
@@ -99,12 +99,12 @@ class ClickHouseSubstituteTypeSuggestionMixin:
             take explicit integers, cannot be NULL and leave most operations
             undefined. See :class:`ClickHouseEnum8Type` for the full list of
             differences. A generic enum's labels and nothing else cannot be
-            rendered as either, so the substitute is the plain byte string.
+            formatted as either, so the substitute is the plain byte string.
 
         ``jsonb``
             ClickHouse has a native ``JSON`` type, but it arrived in 24.10 and
             ``JSONB`` — PostgreSQL's binary representation — has no counterpart;
-            the dialect renders ``json`` as ``String``, so ``jsonb`` is the same
+            the dialect formats ``json`` as ``String``, so ``jsonb`` is the same
             storage. Deliberately *not* ``ClickHouseJSONType``: suggesting a
             native type here would promise a feature whose version floor this
             dialect does not check.

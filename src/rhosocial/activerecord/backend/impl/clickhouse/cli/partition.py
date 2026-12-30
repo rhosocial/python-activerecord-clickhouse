@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/cli/partition.py
 """ClickHouse's adapter for the shared backend ``partition`` command.
 
-The vocabulary, request construction, rendering and exit codes live in
+The vocabulary, request construction, formatting and exit codes live in
 :mod:`rhosocial.activerecord.backend.cli.partition`; this module supplies the
 ClickHouse answers: connection flags from :mod:`.connection`, a
 ``ClickHouseBackend`` factory, a ``Table`` resolver and the partition-id
@@ -94,7 +94,7 @@ class ClickHousePartitionCliAdapter:
         retention suggestion consumes. ``NAME=VALUE`` is an inline boundary
         definition: ClickHouse has none, so it becomes the shared
         :class:`PartitionDefinitionExpression`, which this dialect refuses to
-        render by name rather than this adapter inventing a ClickHouse node
+        format by name rather than this adapter inventing a ClickHouse node
         for a concept the engine does not have.
         """
         word = text.strip()
@@ -108,7 +108,7 @@ class ClickHousePartitionCliAdapter:
         return PartitionDefinitionExpression(dialect, name.strip(), less_than=[raw.strip()])
 
     def make_subpartition(self, dialect: Any, text: str) -> None:
-        """ClickHouse partitions one level only, so there is nothing to build."""
+        """ClickHouse partitions one level only, so there is nothing to create."""
         raise _UsageError("ClickHouse does not declare subpartitions")
 
 
@@ -296,13 +296,13 @@ def create_parser(subparsers: Any) -> None:
 
 
 def _table_label(table: Table) -> str:
-    """Render a table reference as ``database.table``."""
+    """Format a table reference as ``database.table``."""
     parts = [table.catalog_name, table.schema_name, table.name]
     return ".".join(str(part) for part in parts if part)
 
 
 def _extension_expression(args: argparse.Namespace, dialect: Any, table: Table) -> Any:
-    """Build the expression node for one ClickHouse-only verb."""
+    """Create the expression node for one ClickHouse-only verb."""
     schema = table.catalog_name
     command = args.partition_command
     if command == "freeze":

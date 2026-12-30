@@ -34,12 +34,12 @@ class ClickHouseModifyTTLStatement(BaseExpression):
     """``ALTER TABLE <table> MODIFY TTL <ttl_expression>``.
 
     Args:
-        dialect: Dialect instance (may be ``None``; rendered later via
+        dialect: Dialect instance (may be ``None``; formatted later via
             ``to_sql(dialect)``).
         table: Target table name.
         ttl_expression: TTL expression node (e.g. ``ClickHouseTTLExpression`` or
-            any expression that renders the TTL clause payload). The node is
-            rendered by its own ``to_sql()``; DDL has no bind-parameter slot.
+            any expression that formats the TTL clause payload). The node is
+            formatted by its own ``to_sql()``; DDL has no bind-parameter slot.
         schema: Optional database name (ClickHouse catalog slot).
         on_cluster: Optional cluster name for ``ON CLUSTER``.
     """
@@ -68,7 +68,7 @@ class ClickHouseRemoveTTLStatement(BaseExpression):
     """``ALTER TABLE <table> REMOVE TTL``.
 
     Args:
-        dialect: Dialect instance (may be ``None``; rendered later via
+        dialect: Dialect instance (may be ``None``; formatted later via
             ``to_sql(dialect)``).
         table: Target table name.
         schema: Optional database name (ClickHouse catalog slot).
@@ -97,11 +97,11 @@ class ClickHouseMaterializeTTLStatement(BaseExpression):
     """``ALTER TABLE <table> MATERIALIZE TTL [IN PARTITION ID '<id>']``.
 
     Args:
-        dialect: Dialect instance (may be ``None``; rendered later via
+        dialect: Dialect instance (may be ``None``; formatted later via
             ``to_sql(dialect)``).
         table: Target table name.
         partition_id: Optional ``system.parts.partition_id`` to limit the
-            mutation to one partition (rendered as ``PARTITION ID``).
+            mutation to one partition (formatted as ``PARTITION ID``).
         schema: Optional database name (ClickHouse catalog slot).
         on_cluster: Optional cluster name for ``ON CLUSTER``.
     """

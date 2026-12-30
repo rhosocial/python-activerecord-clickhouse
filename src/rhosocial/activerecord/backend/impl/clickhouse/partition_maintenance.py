@@ -29,10 +29,10 @@ expression. The inventory that proves that absence lives as data in
 it rather than inventing a clause the server would reject.
 
 This is the maintenance layer the plan keeps outside the ``PartitionSupport``
-protocol: the protocol answers capability questions and renders ``PARTITION BY``
-clauses, not lifecycle. The verbs are not re-spelled here. Each helper builds
+protocol: the protocol answers capability questions and formats ``PARTITION BY``
+clauses, not lifecycle. The verbs are not re-spelled here. Each helper creates
 the expression node from ``expression/partition.py`` and executes the SQL that
-node renders, so the clause has exactly one home, and :meth:`list` returns the
+node formats, so the clause has exactly one home, and :meth:`list` returns the
 introspector's own :class:`ClickHousePartitionInfo` rows, whose
 ``partition_id`` is precisely the value the helpers take.
 
@@ -116,7 +116,7 @@ class ClickHousePartitionMaintenance:
     A service rather than a set of module functions so that it can carry the
     backend it acts on, and so the backend can expose one stable entry point
     (``backend.partition_maintenance``) without every call naming the backend
-    again. It holds only that reference and builds one statement per call; it
+    again. It holds only that reference and creates one statement per call; it
     keeps no partition plan and no cached partition list of its own.
 
     Attributes:
@@ -145,7 +145,7 @@ class ClickHousePartitionMaintenance:
         """Bind the service to a backend.
 
         Args:
-            backend: ClickHouse backend whose ``dialect`` renders the clauses
+            backend: ClickHouse backend whose ``dialect`` formats the clauses
                 and whose ``execute`` runs them. The backend is not connected
                 here; a connection is opened when a call first needs one.
         """
@@ -158,7 +158,7 @@ class ClickHousePartitionMaintenance:
 
     @property
     def dialect(self) -> "ClickHouseDialect":
-        """The backend's ClickHouse dialect, used to render each clause."""
+        """The backend's ClickHouse dialect, used to format each clause."""
         return self._backend.dialect
 
     def list(
@@ -519,7 +519,7 @@ class ClickHousePartitionMaintenance:
             table: Table to optimize.
             partition_id: The partition to optimize; ``None`` for the table.
             database: Database of *table*, when not the connected database.
-            final: Render ``FINAL`` (the default). Pass ``False`` for the
+            final: Format ``FINAL`` (the default). Pass ``False`` for the
                 plain, scheduled-merge form.
 
         Returns:
@@ -595,7 +595,7 @@ class ClickHousePartitionMaintenance:
     # ------------------------------------------------------------------ #
 
     def _run(self, statement) -> QueryResult:
-        """Render and execute one partition statement, then refresh the cache.
+        """Format and execute one partition statement, then refresh the cache.
 
         Invalidation happens only after the statement succeeds: a failed drop
         leaves the table as it was, so the cached listing is still correct and
@@ -612,6 +612,6 @@ class ClickHousePartitionMaintenance:
 
     @staticmethod
     def _require_table(table: str) -> None:
-        """Refuse an empty table name before a statement is rendered."""
+        """Refuse an empty table name before a statement is formatted."""
         if not isinstance(table, str) or not table.strip():
             raise ValueError("table must be a non-empty string")

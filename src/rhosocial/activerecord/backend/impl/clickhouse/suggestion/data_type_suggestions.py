@@ -2,7 +2,7 @@
 """ClickHouse's **suggested data types**: what a bare field is declared as here.
 
 The DDL half of the type answer, separate from :mod:`.types` (how a ``DataType``
-is rendered) and :mod:`.column_type` (what a column class can do). A field that
+is formatted) and :mod:`.column_type` (what a column class can do). A field that
 declares only a Python type gets one of these declarations.
 
 Four properties of this server shape the answers:
@@ -15,14 +15,14 @@ Four properties of this server shape the answers:
 * **text is one unbounded byte string.** ``String`` stores the bytes as given
   and has no declared width, so ``str``, ``bytes`` and ``bytearray`` all land
   on it. ``ClickHouseStringType`` is named rather than core ``TextType``
-  because the column really is ClickHouse's own word — the two render the
+  because the column really is ClickHouse's own word — the two format the
   identical ``String``, so this is a naming choice, not a different storage.
 * **arrays are native and always one dimension** (``Array(T)``). The four
   sequence entries share the container, and the element is ``String``: a bare
   annotation does not say what the elements are, so the shared default is the
   text one. A field that knows its element type declares it with ``UseSqlType``.
 * **microseconds are the timestamp default.** ``ClickHouseDateTime64Type(
-  precision=6)`` renders ``DateTime64(6)``; plain ``DateTime`` is whole
+  precision=6)`` formats ``DateTime64(6)``; plain ``DateTime`` is whole
   seconds and ``DateTime64(3)`` keeps only milliseconds, both of which would
   silently truncate Python's microseconds. The dialect answers
   ``supports_microsecond_timestamp() == True``, so a bare ``datetime`` field
@@ -33,10 +33,10 @@ The families this server cannot spell at all name a carrier rather than
 in 24.10 and this dialect does not check the server version for it, which is
 also why ``jsonb`` is substituted by a text type in ``.types``); an
 ``enum.Enum`` needs a label set (``Enum8``/``Enum16`` take explicit integers and
-cannot be ``NULL``, so a bare enum has nothing to render); there is no
+cannot be ``NULL``, so a bare enum has nothing to format); there is no
 ``INTERVAL`` type, so ``datetime.timedelta`` is the adapter's text form; there
 is no MAC type, so an ``AA:BB:CC:DD:EE:FF`` address spends a 17-character
-``VARCHAR`` (which renders ``String`` — the width is dropped); there are no
+``VARCHAR`` (which formats ``String`` — the width is dropped); there are no
 ``Range``/``Multirange`` types, so the neutral adapter's literal text
 round-trips; and ``Vector`` is text because ``QBit`` needs a dimension a bare
 annotation does not carry.
@@ -106,18 +106,18 @@ CLICKHOUSE_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
     # A bare ``Decimal`` must keep fractional digits: the core default
     # ``Decimal(10, 0)`` truncates every value to an integer and silently
     # loses money-like data such as ``Decimal("10.99")``. ``Decimal(10, 2)``
-    # renders through the same core concept but keeps two fractional digits.
+    # formats through the same core concept but keeps two fractional digits.
     decimal.Decimal: DecimalType(precision=10, scale=2),
     str: ClickHouseStringType(),
     bytes: ClickHouseStringType(),
     bytearray: ClickHouseStringType(),
     datetime.date: ClickHouseDateType(),
-    # ClickHouse has no time-of-day type; ``TimeType`` renders ``DateTime``
+    # ClickHouse has no time-of-day type; ``TimeType`` formats ``DateTime``
     # here, which is documented on ``format_data_type_time``.
     datetime.time: TimeType(),
     # ClickHouse has no TIMESTAMP WITH TIME ZONE type: an aware instant is
     # stored in the same DateTime64 column and the application keeps the value
-    # in UTC. Declaring a tz type this dialect cannot render would be a lie, so
+    # in UTC. Declaring a tz type this dialect cannot format would be a lie, so
     # the storage declaration is the honest, renderable one (see C1's
     # "semantics same, representation may differ" boundary).
     AwareDatetime: ClickHouseDateTime64Type(precision=6),
@@ -125,7 +125,7 @@ CLICKHOUSE_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
     # No INTERVAL type; the adapter's text form is the carrier.
     datetime.timedelta: TextType(),
     uuid.UUID: ClickHouseUUIDType(),
-    # A document: ``JsonType`` renders ``String`` on this dialect (see
+    # A document: ``JsonType`` formats ``String`` on this dialect (see
     # ``format_data_type_json`` for why the native JSON type is not chosen).
     dict: JsonType(),
     list: ClickHouseArrayType(element_type=_ARRAY_ELEMENT),
@@ -145,11 +145,11 @@ CLICKHOUSE_DATA_TYPE_SUGGESTIONS: Dict[Any, Optional[Any]] = {
     Range: TextType(),
     Multirange: TextType(),
     # No MAC type; the canonical ``AA:BB:CC:DD:EE:FF`` form is 17 characters,
-    # and ``VARCHAR`` renders ``String`` here (the width is dropped).
+    # and ``VARCHAR`` formats ``String`` here (the width is dropped).
     MacAddress: VarCharType(length=17),
     # Native IPv4/IPv6 types exist but are split by version; a single
     # IPAddress field can hold either, so the canonical text in String is the
-    # honest common carrier (VARCHAR renders String on this dialect).
+    # honest common carrier (VARCHAR formats String on this dialect).
     IPAddress: VarCharType(length=45),
 }
 

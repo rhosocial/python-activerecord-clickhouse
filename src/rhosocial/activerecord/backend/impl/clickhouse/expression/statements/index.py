@@ -45,7 +45,7 @@ class ClickHouseAddIndexStatement(BaseExpression):
     stores exactly what the caller passed, including a ``None`` dialect. The
     dialect formatter owns every spelling decision and refusal. ``expression``
     is an expression node (a ``Column`` for a bare column, a function call for
-    ``toDate(ts)``, ...), rendered through its own ``to_sql()``; it is not SQL
+    ``toDate(ts)``, ...), formatted through its own ``to_sql()``; it is not SQL
     text supplied by this class.
     """
 
@@ -78,14 +78,14 @@ class ClickHouseAddIndexStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this statement."""
+        """The dialect formatting method that formats this statement."""
         return "format_clickhouse_add_index_statement"
 
     @classmethod
     def from_index_definition(
         cls, dialect: Any, table: Any, declaration: Any
     ) -> Optional["ClickHouseAddIndexStatement"]:
-        """Build one ADD INDEX node from a portable index declaration.
+        """Create one ADD INDEX node from a portable index declaration.
 
         ClickHouse names an expression rather than a parenthesised column list.
         A single column becomes ``<name>``; a multi-column declaration is not
@@ -164,5 +164,5 @@ class ClickHouseDropIndexStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this statement."""
+        """The dialect formatting method that formats this statement."""
         return "format_clickhouse_drop_index_statement"

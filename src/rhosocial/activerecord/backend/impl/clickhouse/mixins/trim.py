@@ -5,7 +5,7 @@ ClickHouse parses the ANSI ``TRIM([LEADING|TRAILING|BOTH] [chars] FROM s)``
 form too, but only when the character set is spelled out --
 ``TRIM(BOTH FROM s)`` (no characters) is a syntax error measured on the public
 playground: ``Syntax error: failed at position ... Expected FROM``. The shared
-default renderer emits exactly that form for the whitespace case, so it is not
+default formatter emits exactly that form for the whitespace case, so it is not
 safe here. ClickHouse's own function form takes the characters optionally:
 
     BOTH     -> ``trimBoth(x[, chars])``   (alias ``trim``)
@@ -15,7 +15,7 @@ safe here. ClickHouse's own function form takes the characters optionally:
 so the mapping is a substitution of the function name plus the operand order
 (the target first, the optional character set second). The three names carry
 the direction the ANSI keyword carries, which is why no direction operand
-survives into the rendered SQL. Everything else about the node -- the operand
+survives into the formatted SQL. Everything else about the node -- the operand
 parameters in order and the optional alias -- is the default's.
 
 The functions arrived in v20.1.0 (``trimBoth`` / ``trimLeft`` / ``trimRight``);
@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 
 class ClickHouseTrimMixin:
-    """Mixin rendering the TRIM family as ClickHouse's trimBoth/Left/Right."""
+    """Mixin formatting the TRIM family as ClickHouse's trimBoth/Left/Right."""
     #: This module aggregates statement kinds; it answers no single question.
     __capability_kind__ = "container"
 

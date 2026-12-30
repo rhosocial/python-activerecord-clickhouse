@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 class ClickHouseExplainMixin:
     """ClickHouse EXPLAIN statement support.
 
-    ClickHouse renders ``EXPLAIN [ANALYZE] [FORMAT=<format>] <statement>``.
+    ClickHouse formats ``EXPLAIN [ANALYZE] [FORMAT=<format>] <statement>``.
     It has no ``VERBOSE`` / ``COSTS`` / ``BUFFERS`` / ``TIMING`` / ``SETTINGS``
     / ``WAL`` options, so those switches answer ``False``; only ``TEXT``,
     ``JSON`` and ``TREE`` are offered through the shared ``ExplainFormat``
@@ -78,7 +78,7 @@ class ClickHouseExplainMixin:
         return False
 
     def format_explain_statement(self, expr: "ExplainStatement") -> tuple:
-        """Build the ClickHouse EXPLAIN SQL string and return (sql, params).
+        """Create the ClickHouse EXPLAIN SQL string and return (sql, params).
 
         ClickHouse syntax variants this formatter emits:
         - ``EXPLAIN <stmt>`` (the default text plan)

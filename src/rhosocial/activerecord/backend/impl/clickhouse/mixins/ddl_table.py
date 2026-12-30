@@ -45,7 +45,7 @@ _LIGHTWEIGHT_MUTATION_SETTINGS = (
 class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     """ClickHouse table DDL implementation.
 
-    The storage clause renderers (``ENGINE``, ``ORDER BY``, ``SETTINGS`` and
+    The storage clause formatters (``ENGINE``, ``ORDER BY``, ``SETTINGS`` and
     their nodes) are the tail of ``CREATE TABLE``, so they live in
     :class:`ClickHouseTableEngineMixin` and this class inherits them: the
     table DDL protocol describes one surface, and the conformance suite pairs
@@ -54,7 +54,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     #: This module aggregates statement kinds; it answers no single question.
     __capability_kind__ = "container"
 
-    #: Rendered types an auto-generated primary key does not fit in.
+    #: Formatted types an auto-generated primary key does not fit in.
     #:
     #: The backend generates a 64-bit snowflake id for an auto-generated
     #: integer key (:mod:`.id_generator`), so a key column declared at 32 bits
@@ -74,7 +74,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         "UInt32": "UInt64",
     }
 
-    #: Rendered types that cannot sit inside ``Nullable``.
+    #: Formatted types that cannot sit inside ``Nullable``.
     #:
     #: ClickHouse answers ``Code: 43. Nested type Array(Int32) cannot be inside
     #: Nullable type`` for each of the container families; an array or map is
@@ -86,7 +86,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         """ClickHouse expresses a structure copy with ``AS <source>``, not ``LIKE``.
 
         The capability exists; only the keyword differs, so the probe still
-        answers ``True`` and the renderer in
+        answers ``True`` and the formatter in
         :meth:`format_create_table_like_statement` overrides the generic form.
         """
         return True
@@ -113,15 +113,15 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     def supports_table_comment(self) -> bool:
         """Whether inline ``COMMENT 'text'`` on ``CREATE TABLE`` is supported.
 
-        ClickHouse renders the table comment as an inline clause (and the
+        ClickHouse formats the table comment as an inline clause (and the
         column comment inside the column definition), so both capabilities
-        advertise True and the inline path is the rendering path.
+        advertise True and the inline path is the formatting path.
         """
         return True
 
     def supports_column_comment(self) -> bool:
         """Whether inline ``COMMENT 'text'`` in a column definition is
-        supported. ClickHouse renders it natively."""
+        supported. ClickHouse formats it natively."""
         return True
 
     def supports_storage_engine_option(self) -> bool:
@@ -139,7 +139,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         at ``other_db.users`` would create ``users`` in the connection's own
         database.
 
-        Two things this renderer supplies that the portable declaration cannot:
+        Two things this formatter supplies that the portable declaration cannot:
 
         * **A storage clause.** ClickHouse refuses a table without an engine
           (``Code: 62 ... Engine must be specified`` unless the server's
@@ -155,14 +155,14 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
           ``UPDATE`` / ``DELETE`` path needs (see
           :data:`_LIGHTWEIGHT_MUTATION_SETTINGS`).
         * **Capability-based omission of markers ClickHouse cannot honour.**
-          ``AUTO_INCREMENT`` is not formatted at all (core never renders the
+          ``AUTO_INCREMENT`` is not formatted at all (core never formats the
           flag; this backend generates the value client-side, see
           :mod:`id_generator`), and ``UNIQUE`` -- at either level -- is
           dropped when :meth:`supports_unique_constraint` is ``False``, which
           it is here. Uniqueness in ClickHouse is an engine characteristic
           that deduplicates at merge time and never rejects a write, so a
           ``UNIQUE`` clause is not a weaker guarantee but a syntax error;
-          rendering it would make every portable table declaration
+          formatting it would make every portable table declaration
           unrepresentable. The strict per-constraint formatters still refuse
           it when called directly, so a caller that asks for one clause gets
           the refusal.
@@ -170,7 +170,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         Raises:
             TypeError: ``CreateTableStatement.table`` is not a Table. Any other
                 object kind carries its own ``format_method``, so the dialect
-                would call that kind's formatter and render a well-formed
+                would call that kind's formatter and format a well-formed
                 ``CREATE TABLE`` whose name is a view, an index or a sequence.
         """
         if not isinstance(expr.table, Table):
@@ -241,9 +241,9 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         widen_integers = len(primary_key_columns) == 1
         column_parts = []
         for col_def in expr.columns:
-            # CREATE TABLE renders a *projection* of the portable column: the
+            # CREATE TABLE formats a *projection* of the portable column: the
             # ClickHouse-only omissions / widening / nullability are applied to
-            # a new node here, not carried as flags into a shared renderer. The
+            # a new node here, not carried as flags into a shared formatter. The
             # projected node is then formatted by ``format_column_definition``,
             # the one formatter for this node kind.
             projected = self._project_column_definition(
@@ -294,7 +294,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         return " ".join(parts), tuple(all_params)
 
     def _format_minimal_storage_clause(self, expr: "CreateTableStatement") -> str:
-        """Render the fallback storage clause for a portable declaration.
+        """Format the fallback storage clause for a portable declaration.
 
         Used only when the statement declares no ClickHouse storage options:
         such a statement names columns and a key but not an engine, and
@@ -336,10 +336,10 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         return columns
 
     def _format_table_storage_clauses(self, table_options: Any) -> Tuple[str, tuple]:
-        """Render the storage clause run a ClickHouse options node declares.
+        """Format the storage clause run a ClickHouse options node declares.
 
         The order is the grammar's, not the caller's: clauses are sorted by
-        :attr:`ClickHouseStorageOptionKind.rank` before rendering, so a caller
+        :attr:`ClickHouseStorageOptionKind.rank` before formatting, so a caller
         that declares them out of order still gets ClickHouse's order.
         """
         clauses = (
@@ -371,7 +371,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
 
         Raises:
             TypeError: ``CreateTableLikeStatement.table`` or ``.like_table`` is
-                not a Table. Either one would otherwise render its own name as
+                not a Table. Either one would otherwise format its own name as
                 the target or the copied table's.
             UnsupportedFeatureError: The form is not available.
         """
@@ -405,7 +405,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
 
         ClickHouse's CTAS always populates the new table and has no
         ``WITH [NO] DATA`` clause: each spelling is refused by name (measured:
-        Code 62) instead of being formatted, and the unspecified state renders
+        Code 62) instead of being formatted, and the unspecified state formats
         the plain statement through the generic formatter.
 
         Raises:
@@ -435,14 +435,14 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         ClickHouse's zero-copy clone is ``CLONE AS``: the one engine where the
         keyword is neither bare ``CLONE`` nor ``COPY``, and neither
         ``COPY GRANTS`` nor the time-travel suffixes the generic form carries.
-        The generic renderer is therefore overridden rather than reused.
+        The generic formatter is therefore overridden rather than reused.
 
         Reference:
         https://clickhouse.com/docs/sql-reference/statements/create/table#create-table-clone-as
 
         Raises:
             TypeError: ``CreateTableCloneStatement.table`` or ``.source_table``
-                is not a Table. Either one would otherwise render its own name
+                is not a Table. Either one would otherwise format its own name
                 as the target or the cloned table's.
             UnsupportedFeatureError: A clause ClickHouse's ``CLONE AS`` has no
                 form for, or the form is not available.
@@ -484,13 +484,13 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         return " ".join(parts), ()
 
     def format_column_definition(self, expr: "ColumnDefinition") -> Tuple[str, tuple]:
-        """The one renderer for ``ColumnDefinition`` -- no context flags.
+        """The one formatter for ``ColumnDefinition`` -- no context flags.
 
         Direct callers, node dispatch and the ``CREATE TABLE`` path all reach
         this method with a single node. ``CREATE TABLE`` does not pass flags:
         :meth:`_project_column_definition` applies the ClickHouse omissions /
         widening / nullability to a new node first, so whatever reaches here
-        already says exactly what to render.
+        already says exactly what to format.
 
         Accepts both the generic ``ColumnDefinition`` and the ClickHouse
         ``ClickHouseColumnDefinition``; the latter's ClickHouse-only attributes
@@ -500,7 +500,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
             TypeError: ``expr.data_type`` is not a DataType. The generic
                 constructor already refuses one, but a caller may assign a
                 ``str`` to the field afterwards and that would otherwise
-                render as a column of literal text.
+                format as a column of literal text.
         """
         if not isinstance(expr.data_type, DataType):
             raise TypeError(
@@ -556,15 +556,15 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         key_columns: Tuple[str, ...],
         widen_integers: bool,
     ) -> "ColumnDefinition":
-        """Project a portable column onto the one ``CREATE TABLE`` can render.
+        """Project a portable column onto the one ``CREATE TABLE`` can format.
 
-        This is the contextual step the renderer no longer carries. It returns
+        This is the contextual step the formatter no longer carries. It returns
         a **new node** (never SQL): a ``ColumnDefinition`` with the same name,
         comment, attributes and ClickHouse extras, but with constraints the
         engine cannot honour removed and an adjusted ``data_type``. No SQL is
-        stored on the node -- the widened / nullable type is built from the
+        stored on the node -- the widened / nullable type is created from the
         existing ClickHouse type classes, using the same formatted-type
-        decisions the renderer used when these flags lived on it:
+        decisions the formatter used when these flags lived on it:
 
         * ``UNIQUE`` is dropped (no engine enforces it at write time);
         * ``NOT NULL`` / ``NULL`` are dropped because nullability is spelled in
@@ -656,7 +656,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
 
         ``ORDER BY`` / ``PRIMARY KEY`` declared through
         ``ClickHouseCreateTableOptions`` may name columns the column list
-        renders as nullable; ClickHouse refuses a nullable sorting key
+        formats as nullable; ClickHouse refuses a nullable sorting key
         (``Code: 44 ... Sorting key contains nullable column``). A clause that
         names a column is proof the caller wants it in the key, so those
         columns are excluded from the portable nullability wrapping.
@@ -716,7 +716,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         * ``UNIQUE (col)`` is a ``SYNTAX_ERROR`` on 26.7.3.19 -- ``Code: 62.
           Syntax error: failed at position 50 ((): (col)). Expected one of: NULL,
           NOT, DEFAULT, MATERIALIZED, EPHEMERAL, ALIAS, AUTO_INCREMENT, TTL,
-          PRIMARY KEY, data type, identifier. (SYNTAX_ERROR)`` -- so rendering it
+          PRIMARY KEY, data type, identifier. (SYNTAX_ERROR)`` -- so formatting it
           would be an error the caller sees immediately.
         * ``FOREIGN KEY`` **without** a ``CONSTRAINT`` name is *accepted and
           silently discarded*, and that is why it refuses. Measured on
@@ -804,7 +804,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
             )
 
         # The production-level traits. ClickHouse has no spelling for either, so
-        # both refuse here rather than being dropped silently; rendering them
+        # both refuse here rather than being dropped silently; formatting them
         # explicitly is what keeps the override faithful to core's shape.
         if (
             expr.deferrable
@@ -822,7 +822,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     def format_index_definition(self, expr: "IndexDefinition") -> Tuple[str, tuple]:
         """Format an inline data-skipping INDEX definition (ClickHouse-specific).
 
-        Renders ``INDEX <name> (<columns>) TYPE <type> GRANULARITY <n>``; the
+        Formats ``INDEX <name> (<columns>) TYPE <type> GRANULARITY <n>``; the
         granularity is taken from :class:`ClickHouseIndexDefinition` and defaults
         to 1 for a plain ``IndexDefinition``.
         """
@@ -863,7 +863,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         Declared here, on the mixin that precedes core's ``TableMixin`` in the
         MRO: declared on ``ClickHouseConstraintMixin`` (which follows it) the
         answer would be shadowed by the generic ``True`` and the formatter
-        would render SQL the server rejects.
+        would format SQL the server rejects.
         """
         return False
 

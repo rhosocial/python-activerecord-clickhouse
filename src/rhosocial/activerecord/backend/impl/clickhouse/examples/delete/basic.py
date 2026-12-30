@@ -153,7 +153,7 @@ if __name__ == "__main__":
     # SECTION: Summary
     # ============================================================
     # Key points:
-    # 1. Use DeleteStatement to build DELETE query
+    # 1. Use DeleteStatement to create DELETE query
     # 2. Use ComparisonPredicate for WHERE conditions
     # 3. Omit where parameter to delete all rows
     # 4. affected_rows shows number of deleted rows

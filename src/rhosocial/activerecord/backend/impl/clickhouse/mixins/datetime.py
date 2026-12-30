@@ -53,12 +53,12 @@ class ClickHouseDateTimeMixin:
         is the millisecond; dividing that count by ``1000.0`` returns the
         fraction as a Float64 rather than an integer number of seconds. The
         sign comes from the argument order -- ``dateDiff(unit, start, end)``
-        is ``end - start`` -- so an ``end`` earlier than the start renders the
+        is ``end - start`` -- so an ``end`` earlier than the start formats the
         same SQL and subtracts to a negative value. A ``DateTime64(6)`` value
         is counted to the millisecond: its microseconds are truncated, which
         is the finest resolution this engine's ``dateDiff`` offers.
 
-        The rendered SQL writes ``start`` before ``end``, so its parameters
+        The formatted SQL writes ``start`` before ``end``, so its parameters
         are collected in that order as well -- bind order follows the SQL, not
         the node's argument order.
         """

@@ -97,10 +97,10 @@ class OLAPAdvice:
     fact is not a justification and does not change what the advice asks for.
 
     There is deliberately **no SQL field**. An advice names constructs --
-    types, engines, expression nodes the caller can already build -- and a
+    types, engines, expression nodes the caller can already create -- and a
     string of SQL would be exactly the caller-vouched text the framework
     refuses to carry. Everything an advice asks for is either a typed action
-    or a pointer to the node that renders it.
+    or a pointer to the node that formats it.
     """
 
     target: str

@@ -13,7 +13,7 @@ Only ClickHouse-native expressions are exported from this package:
                    ``UNFREEZE`` / ``CLEAR ... IN PARTITION`` / ``OPTIMIZE``).
                    ClickHouse has no declarative partitioning: it partitions a
                    MergeTree table with ``PARTITION BY <expr>`` inside
-                   ``CREATE TABLE``, rendered by the table-engine layer, and a
+                   ``CREATE TABLE``, formatted by the table-engine layer, and a
                    partition appears when a row lands in it.
 - ``rename_table`` 鈥?ClickHouse ``RENAME TABLE``.
 - ``types``      鈥?ClickHouse-native ``DataType`` subclasses for DDL.

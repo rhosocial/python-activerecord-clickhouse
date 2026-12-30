@@ -51,7 +51,7 @@ class ClickHousePartitionSelectionMixin(PartitionSelectionMixin):
         """Format ``IN PARTITION ID '<id>'``.
 
         Args:
-            expr: The selection to render; its names are partition ids.
+            expr: The selection to format; its names are partition ids.
 
         Returns:
             A ``(sql, params)`` tuple; the id is an inline literal, so no bind

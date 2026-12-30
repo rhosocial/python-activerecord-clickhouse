@@ -3,7 +3,7 @@
 
 ClickHouse is an analytical engine that enforces no unique constraint: no engine
 rejects a duplicate row, and the portable ``UNIQUE`` declaration is dropped when
-a table is rendered. Because a conflicting uniqueness cannot exist, an INSERT
+a table is formatted. Because a conflicting uniqueness cannot exist, an INSERT
 conflict cannot be answered at all -- there is no violation for a clause to
 react to, and no mechanism whose semantics would match what the caller asked
 for.

@@ -2,7 +2,7 @@
 """ClickHouse's suggested data-type answer: what a bare field is declared as.
 
 The DDL half of the type answer, separate from ``.types`` (how a ``DataType``
-is rendered) and ``.column_type_suggestion`` (what a column class can do). A
+is formatted) and ``.column_type_suggestion`` (what a column class can do). A
 field that declares only a Python type gets one of these declarations.
 
 The table itself is data and stays in :mod:`.data_type_suggestions` (its
@@ -43,7 +43,7 @@ class ClickHouseDataTypeSuggestionMixin(ClickHouseSpecificDataTypeSuggestionMixi
 
         Returning a copy is part of the protocol: a caller mutating the answer
         must not corrupt the table the next lookup reads. Every framework key
-        is answered with a declaration the dialect renders.
+        is answered with a declaration the dialect formats.
         """
         from .data_type_suggestions import CLICKHOUSE_DATA_TYPE_SUGGESTIONS
 

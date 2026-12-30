@@ -1,8 +1,8 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/index.py
-"""ClickHouse index support and rendering.
+"""ClickHouse index support and formatting.
 
 The capability switches describe the real skip-index lifecycle; the two
-``format_*`` methods at the bottom render its standalone ``ALTER TABLE``
+``format_*`` methods at the bottom format its standalone ``ALTER TABLE``
 spelling. All validation and every refusal live here, not in the nodes -- the
 nodes are parameter collectors so a round-trip artifact carries exactly what
 the caller supplied.
@@ -106,18 +106,18 @@ class ClickHouseIndexMixin:
     def format_clickhouse_add_index_statement(
         self, expr: "ClickHouseAddIndexStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... ADD INDEX [IF NOT EXISTS] ... TYPE ...``.
+        """Format ``ALTER TABLE ... ADD INDEX [IF NOT EXISTS] ... TYPE ...``.
 
-        The body is built from the node's expression node, type and granularity.
+        The body is created from the node's expression node, type and granularity.
         The inline ``ClickHouseIndexDefinition`` is deliberately not reused: it
-        renders ``INDEX name (cols)`` for ``CREATE TABLE`` and carries a column
+        formats ``INDEX name (cols)`` for ``CREATE TABLE`` and carries a column
         list rather than an arbitrary expression, so borrowing it would import
         an inline-CREATE-only assumption into ``ALTER TABLE``.
 
         Raises:
             TypeError: if ``expr`` is not a ``ClickHouseAddIndexStatement``, or
                 if the table or index name is missing/blank (a caller error;
-                a blank name cannot be rendered).
+                a blank name cannot be formatted).
             UnsupportedFeatureError: for a misplaced qualifier, a non-node
                 expression, an expression that would bind a parameter in a
                 DDL position, a missing/unsafe type, or an invalid granularity.
@@ -224,12 +224,12 @@ class ClickHouseIndexMixin:
     def format_clickhouse_drop_index_statement(
         self, expr: "ClickHouseDropIndexStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... DROP INDEX [IF EXISTS] <name>``.
+        """Format ``ALTER TABLE ... DROP INDEX [IF EXISTS] <name>``.
 
         Raises:
             TypeError: if ``expr`` is not a ``ClickHouseDropIndexStatement``, or
                 if the table or index name is missing/blank (a caller error;
-                a blank name cannot be rendered).
+                a blank name cannot be formatted).
             UnsupportedFeatureError: for a misplaced qualifier.
         """
         from ..expression.statements.index import ClickHouseDropIndexStatement
@@ -279,12 +279,12 @@ class ClickHouseIndexMixin:
         return " ".join(parts), ()
 
     # ------------------------------------------------------------------
-    # Helpers (not private *renderers*: the shared-formatter guard requires one
-    # private renderer per public format_* entry point)
+    # Helpers (not private *formatters*: the shared-formatter guard requires one
+    # private formatter per public format_* entry point)
     # ------------------------------------------------------------------
 
     def _index_table_sql(self, table: str, schema: Optional[str]) -> str:
-        """Render the table with the database in ClickHouse's catalog slot."""
+        """Format the table with the database in ClickHouse's catalog slot."""
         from rhosocial.activerecord.backend.expression.objects import Table
 
         table_sql, _params = self.format_table_object(

@@ -40,7 +40,7 @@ class ClickHouseStatusQueryMixin:
     #: This module aggregates statement kinds; it answers no single question.
     __capability_kind__ = "container"
 
-    # ========== Shared building blocks ==========
+    # ========== Shared expression components ==========
 
     def _system_source(self, name: str):
         """One ClickHouse ``system`` table as a ``FROM`` source."""
@@ -357,7 +357,7 @@ class ClickHouseStatusQueryMixin:
 
         The name is spelled the engine's own way, because the engine registers
         ``currentUser`` ``Case::Sensitive`` (see :meth:`_engine_function`); the
-        shared renderer's upper case would produce ``CURRENTUSER``, which
+        shared formatter's upper case would produce ``CURRENTUSER``, which
         resolves in neither the exact map nor the insensitive one -- the same
         wall ``MINORNULL`` hit.
         """
@@ -405,7 +405,7 @@ class ClickHouseStatusQueryMixin:
         """The server's own version string.
 
         ``version`` is spelled through :meth:`_engine_function` for the same
-        reason as ``currentUser`` one formatter above: the shared renderer's
+        reason as ``currentUser`` one formatter above: the shared formatter's
         upper case is right for the names ClickHouse registers
         ``Case::Insensitive`` and wrong for the rest, and this is the read the
         whole backend's version detection rests on -- so the name that reaches

@@ -109,7 +109,7 @@ class ClickHouseTableSupport(
 
         ClickHouse has no ``LIKE`` keyword; the capability advertised by
         :meth:`~...CreateTableLikeSupport.supports_create_table_like` is
-        rendered with ``AS <source>``.
+        formatted with ``AS <source>``.
         """
         ...
 

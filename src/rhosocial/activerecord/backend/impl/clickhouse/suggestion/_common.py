@@ -2,7 +2,7 @@
 """Shared helpers and the common base for ClickHouse's partition suggestions.
 
 Each partition-operation suggestion mixin reads the typed request's own fields
-and turns them into real expression nodes. The helpers that build a ``Table``
+and turns them into real expression nodes. The helpers that create a ``Table``
 or a ``PARTITION BY`` expression tuple are used by more than one mixin, so they
 live here on a single base class that every mixin inherits.
 """
@@ -37,7 +37,7 @@ def _valued(
     honoured: Any = (),
     reasons: Any = None,
 ) -> Any:
-    """Build one operation's satisfied, valued answer."""
+    """Create one operation's satisfied, valued answer."""
     return suggestion_class(
         status=SuggestionAnswerStatus.SATISFIED,
         state=SuggestionValueState.VALUED,
@@ -52,7 +52,7 @@ def _no_action(
     honoured: Any = (),
     reasons: Any = None,
 ) -> Any:
-    """Build a satisfied answer for which no statement is necessary."""
+    """Create a satisfied answer for which no statement is necessary."""
     return suggestion_class(
         status=SuggestionAnswerStatus.SATISFIED,
         state=SuggestionValueState.ABSENT,
@@ -67,7 +67,7 @@ def _refused(
     honoured: Any = (),
     reasons: Any = None,
 ) -> Any:
-    """Build an absent refusal whose alternatives are partition operations.
+    """Create an absent refusal whose alternatives are partition operations.
 
     Omitting ``alternatives`` means "ask for this operation again with the
     missing or corrected input". A mixin passes an explicit tuple when
@@ -92,7 +92,7 @@ class ClickHousePartitionSuggestionBase:
     """Typed-request helpers shared by ClickHouse's partition suggestion mixins."""
 
     def _suggestion_table(self, request: PartitionRequestBase) -> Optional[Table]:
-        """Build a ``Table`` from ``request.table`` when it names one."""
+        """Create a ``Table`` from ``request.table`` when it names one."""
         target = request.table
         if isinstance(target, Table):
             return target
@@ -113,7 +113,7 @@ class ClickHousePartitionSuggestionBase:
     def _suggestion_expressions(
         self, request: PartitionBuildRequest
     ) -> Optional[Tuple[BaseExpression, ...]]:
-        """Return the build's ``PARTITION BY`` expression nodes, if valid."""
+        """Return the create's ``PARTITION BY`` expression nodes, if valid."""
         raw = request.keys
         if isinstance(raw, BaseExpression):
             return (raw,)

@@ -32,7 +32,7 @@ shape and that the backend models: the three verbs above, plus
 ``OPTIMIZE TABLE ... [PARTITION] FINAL``. For the partition addressing forms
 the page documents (a ``system.parts.partition`` value, ``ALL``, a
 ``tuple(...)`` of key values, or ``PARTITION ID '<id>'``), every node here
-renders the ``PARTITION ID`` form, because it is the form that works whatever
+formats the ``PARTITION ID`` form, because it is the form that works whatever
 the partition key's type is.
 
 The rest of the ClickHouse inventory is on the page cited below (``DROP PART``,
@@ -54,7 +54,7 @@ answers that table name with ``Unknown table expression identifier
 'information_schema.PARTITIONS'``.
 
 Declaring ``PARTITION BY`` is not this module's job: it belongs to the storage
-clauses of the table engine, rendered from the ``storage_options`` mapping by
+clauses of the table engine, formatted from the ``storage_options`` mapping by
 ``ClickHouseTableEngineMixin.format_table_engine_clauses``.
 
 References (both fetched and HTTP-resolving):
@@ -98,12 +98,12 @@ class ClickHousePartitionIdExpression(BaseExpression):
     is listed in the "How to Set Partition Expression" section of the ALTER
     reference: a value from ``system.parts.partition``, the keyword ``ALL``, a
     ``tuple(...)`` of key values, or ``PARTITION ID '<id>'``. This backend
-    always renders the last of those, because the id form is the one that works
+    always formats the last of those, because the id form is the one that works
     whatever the partition key's type is (``DROP PARTITION 202601`` happens to
     parse for a numeric key, ``DROP PARTITION '202601'`` for a string one, but
     only ``PARTITION ID`` needs no per-key guessing).
 
-    Subclasses supply only the verb; the rendering is shared so the three
+    Subclasses supply only the verb; the formatting is shared so the three
     clauses cannot drift apart.
     """
 
@@ -146,7 +146,7 @@ class ClickHousePartitionIdExpression(BaseExpression):
         # Stored verbatim rather than as a Table object, so that the generic
         # ``get_params()`` emits exactly what the constructor accepted and the
         # round trip rebuilds the same instance. The dialect wraps these into a
-        # ``Table`` at render time, where the database lands in the catalog
+        # ``Table`` at format time, where the database lands in the catalog
         # slot -- the slot ClickHouse actually has.
         self.table = table
         self.schema = schema
@@ -220,7 +220,7 @@ class ClickHouseReplacePartitionStatement(BaseExpression):
     requires both tables to share the structure, partition key, order-by key,
     primary key and storage policy, and the target to carry at least the
     source's skipping indexes and projections. Those preconditions are the
-    server's to enforce; this node renders the statement, not a pre-flight
+    server's to enforce; this node formats the statement, not a pre-flight
     check.
 
     Official reference ("REPLACE PARTITION"):
@@ -274,8 +274,8 @@ class ClickHouseMovePartitionStatement(BaseExpression):
     ``TO DISK`` / ``TO VOLUME`` move a partition between storage devices;
     ``TO TABLE`` moves it into another table, deleting it from the source.
     The target of a disk/volume clause is a configured disk or volume name
-    (rendered as a quoted literal, as the reference spells it); the target of
-    a table clause is a table name (rendered as an identifier).
+    (formatted as a quoted literal, as the reference spells it); the target of
+    a table clause is a table name (formatted as an identifier).
 
     Official reference ("MOVE PARTITION|PART" and "MOVE PARTITION TO TABLE"):
     https://clickhouse.com/docs/sql-reference/statements/alter/partition
@@ -299,7 +299,7 @@ class ClickHouseMovePartitionStatement(BaseExpression):
             table: Source table name.
             partition_id: Value of ``system.parts.partition_id``.
             destination: ``DISK``, ``VOLUME`` or ``TABLE`` (case-insensitive
-                at render time).
+                at format time).
             target: The disk/volume name, or the destination table name.
             schema: Database of *table*, when not the connected database.
             target_schema: Database of *target* when *destination* is
@@ -375,7 +375,7 @@ class ClickHouseUnfreezePartitionStatement(BaseExpression):
     Unlike ``FREEZE``, ``WITH NAME`` is not optional in the reference grammar:
     ``UNFREEZE`` names which backup to remove, and there is no "next
     incremental number" to guess. The formatter refuses a missing name by name
-    rather than rendering a statement the server cannot parse.
+    rather than formatting a statement the server cannot parse.
 
     Official reference ("UNFREEZE PARTITION"):
     https://clickhouse.com/docs/sql-reference/statements/alter/partition
@@ -453,13 +453,13 @@ class ClickHouseClearInPartitionStatement(BaseExpression):
             dialect: ClickHouse dialect instance.
             table: Table to modify.
             kind: ``COLUMN``, ``INDEX`` or ``PROJECTION`` (case-insensitive at
-                render time).
+                format time).
             name: The column, index or projection name. An identifier, not a
                 value, so the formatter quotes it.
             partition_id: The partition to clear in. Optional for all kinds
                 (whole-table clear) when supported by ClickHouse.
             schema: Database of *table*, when not the connected database.
-            if_exists: Render ``IF EXISTS`` after ``CLEAR ...`` when supported.
+            if_exists: Format ``IF EXISTS`` after ``CLEAR ...`` when supported.
             on_cluster: Optional cluster name for ``ON CLUSTER``.
 
         No validation here; see ``format_clear_in_partition_statement``.
@@ -510,7 +510,7 @@ class ClickHouseOptimizePartitionStatement(BaseExpression):
             dialect: ClickHouse dialect instance.
             table: Table to optimize.
             partition_id: The partition to optimize, or ``None`` for the table.
-            final: Render the ``FINAL`` keyword. ``False`` renders a plain
+            final: Format the ``FINAL`` keyword. ``False`` formats a plain
                 ``OPTIMIZE TABLE``, which is also valid ClickHouse.
             schema: Database of *table*, when not the connected database.
             on_cluster: Optional cluster name for ``ON CLUSTER``.

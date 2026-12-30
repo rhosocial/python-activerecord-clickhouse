@@ -26,7 +26,7 @@ every ClickHouse spelling of it:
 So ``supports_json_table()`` is ``False`` and ``format_json_table_expression``
 raises ``UnsupportedFeatureError``, naming ``JSONExtract*`` as the ClickHouse
 route. The class below stays as that fail-fast switch rather than as a
-renderer.
+formatter.
 """
 
 from dataclasses import dataclass
@@ -152,5 +152,5 @@ class ClickHouseJSONTableExpression(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_json_table_expression"

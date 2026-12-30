@@ -3,7 +3,7 @@
 DDL named expression functions for ClickHouse migration examples.
 
 Each function receives a *dialect* and returns a DDL expression object.
-These are the building blocks used by NamedMigration up()/down() methods.
+These are the expression pieces used by NamedMigration up()/down() methods.
 
 """
 

@@ -149,6 +149,6 @@ if __name__ == "__main__":
     # 1. Use SetOperation with op='union' for UNION DISTINCT, op='union_all' for UNION ALL
     # 2. UNION removes duplicates, UNION ALL keeps all rows
     # 3. ClickHouse's grammar has no bare UNION: the dialect always spells the
-    #    ALL/DISTINCT modifier, so op='union' renders 'UNION DISTINCT'
+    #    ALL/DISTINCT modifier, so op='union' formats 'UNION DISTINCT'
     # 4. Ordering and row limiting of a compound query are statement-level
     #    clauses, not part of the SetOperation node

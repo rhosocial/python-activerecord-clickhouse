@@ -1,7 +1,7 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/ddl_materialize.py
 """ClickHouse ALTER TABLE MATERIALIZE support.
 
-Renders:
+Formats:
 
     ALTER TABLE [db.]name [ON CLUSTER cluster] MATERIALIZE COLUMN col
         [IN PARTITION ID '<partition_id>']
@@ -62,7 +62,7 @@ class ClickHouseMaterializeMixin:
     def format_clickhouse_materialize_column_statement(
         self, expr: "ClickHouseMaterializeColumnStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... MATERIALIZE COLUMN ...``."""
+        """Format ``ALTER TABLE ... MATERIALIZE COLUMN ...``."""
         if not self.supports_materialize_column():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE COLUMN")
         if expr.if_exists:
@@ -84,7 +84,7 @@ class ClickHouseMaterializeMixin:
     def format_clickhouse_materialize_index_statement(
         self, expr: "ClickHouseMaterializeIndexStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... MATERIALIZE INDEX [IF EXISTS] ...``."""
+        """Format ``ALTER TABLE ... MATERIALIZE INDEX [IF EXISTS] ...``."""
         if not self.supports_materialize_index():
             raise UnsupportedFeatureError(self.name, "ALTER TABLE MATERIALIZE INDEX")
         if not isinstance(expr.table, str) or not expr.table.strip():

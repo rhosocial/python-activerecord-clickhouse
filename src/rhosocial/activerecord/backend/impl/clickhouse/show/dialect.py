@@ -8,7 +8,7 @@ It implements the format_show_* methods that are called by the expression classe
 The mixin is added to ClickHouseDialect to provide SHOW command support.
 All methods follow the pattern:
 - Accept an expression parameter
-- Read the node's declared fields and render them
+- Read the node's declared fields and format them
 - Return (sql, params) tuple
 
 Nine of these are ClickHouse statements and produce SQL:
@@ -22,7 +22,7 @@ The rest of the MySQL ``SHOW`` set is ClickHouse's to not have; each raises
 here emits SQL this server would reject.
 
 Two places where ClickHouse's own grammar is narrower than MySQL's, and the
-rendering has to respect that rather than MySQL's shape:
+formatting has to respect that rather than MySQL's shape:
 
 * ``SHOW COLUMNS`` / ``SHOW INDEX`` take the database as part of the table
   reference (``SHOW COLUMNS FROM db.t``), never as a second ``FROM``. The
@@ -35,7 +35,7 @@ rendering has to respect that rather than MySQL's shape:
 * ``SHOW PROCESSLIST`` has no ``FULL`` variant (26.7.3.19:
   ``Code: 62 ... Expected one of: DATABASES, CLUSTERS, MERGES, FILESYSTEM
   CACHES, CLUSTER, CHANGED, SETTINGS, TEMPORARY, TABLES, DICTIONARIES, COLUMNS,
-  FIELDS``), so ``full=True`` cannot be rendered and is not rendered.
+  FIELDS``), so ``full=True`` cannot be formatted and is not formatted.
 """
 
 from typing import TYPE_CHECKING, Optional, Tuple
@@ -80,7 +80,7 @@ class ClickHouseShowDialectMixin:
     # ========== Shared helpers ==========
 
     def _qualified_table(self, table: str, schema: Optional[str] = None) -> str:
-        """Render ``table`` or ``db.table`` as one identifier reference.
+        """Format ``table`` or ``db.table`` as one identifier reference.
 
         ``SHOW COLUMNS`` and ``SHOW INDEX`` in ClickHouse take the database
         inside the table reference (``SHOW COLUMNS FROM db.t``); the two-``FROM``
@@ -104,7 +104,7 @@ class ClickHouseShowDialectMixin:
 
         The name goes through ``format_table_object``, so the ``schema`` slot
         -- a ClickHouse database -- becomes the object's ``catalog_name`` and is
-        rendered by the same code that renders every other qualified name.
+        formatted by the same code that formats every other qualified name.
         """
         from rhosocial.activerecord.backend.expression.objects import Table
 
@@ -149,7 +149,7 @@ class ClickHouseShowDialectMixin:
         ``FROM`` or ``IN`` after the keyword.
 
         ``EXTENDED`` is also accepted and documented but has no effect, so it is
-        not rendered.
+        not formatted.
         """
         parts = ["SHOW"]
         if expr.full:
@@ -372,7 +372,7 @@ class ClickHouseShowDialectMixin:
         26.7.3.19 is ``Code: 511. DB::Exception: There is no role
         `root@localhost` in `user directories`. (UNKNOWN_ROLE)``, because
         ClickHouse identifies access entities by role name alone. A supplied
-        ``host`` is therefore not rendered; ``FOR <user>`` is the whole
+        ``host`` is therefore not formatted; ``FOR <user>`` is the whole
         statement. ``SHOW GRANTS FOR CURRENT USER`` is also a ``SYNTAX_ERROR``
         here; omitting ``FOR`` is how the current user's grants are read.
         """

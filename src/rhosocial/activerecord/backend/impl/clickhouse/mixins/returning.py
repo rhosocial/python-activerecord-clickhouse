@@ -6,7 +6,7 @@ The generic ``ReturningMixin`` defaults three of its members to True --
 RETURNING clause at all, so those three advertised a clause the engine rejects,
 while the three statement-kind probes answered False and the INSERT formatter
 appended one anyway. Declaring the family here makes the answer and the reason
-live in one place; the formatter refuses by name instead of rendering invalid
+live in one place; the formatter refuses by name instead of formatting invalid
 SQL.
 """
 
@@ -33,11 +33,11 @@ class ClickHouseReturningMixin:
         return False
 
     def supports_returning_alias(self) -> bool:
-        """False: no RETURNING clause, so no alias form to render."""
+        """False: no RETURNING clause, so no alias form to format."""
         return False
 
     def supports_returning_wildcard(self) -> bool:
-        """False: no RETURNING clause, so no wildcard form to render."""
+        """False: no RETURNING clause, so no wildcard form to format."""
         return False
 
     def supports_returning_single_row(self) -> bool:

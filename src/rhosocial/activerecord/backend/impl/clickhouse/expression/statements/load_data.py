@@ -5,7 +5,7 @@ ClickHouse-specific LOAD DATA expression.
 This module provides ClickHouseLoadDataStatement for ClickHouse's LOAD DATA
 INFILE functionality. The statement itself is refused by the dialect's
 formatter (ClickHouse has no LOAD DATA), so the expression exists to carry the
-would-be statement's parameters as data -- and to say no when rendered.
+would-be statement's parameters as data -- and to say no when formatted.
 """
 
 from typing import Any, Dict, List, Optional, TYPE_CHECKING
@@ -122,5 +122,5 @@ class ClickHouseLoadDataStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_load_data_statement"

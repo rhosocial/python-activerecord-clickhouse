@@ -5,10 +5,10 @@ ClickHouse qualifies an object with exactly one namespace: the **database**.
 There is no inner schema layer, so this mixin answers the two catalog switches
 True and leaves ``supports_schema_qualification`` at its default ``False``. A
 schema object that carries a ``schema_name`` therefore raises rather than being
-rendered as a second namespace ClickHouse does not have.
+formatted as a second namespace ClickHouse does not have.
 
 Which level the database occupies used to be an accident. ``SchemaObject`` has
-three slots -- catalog, schema, name -- and core's renderer walked them in a
+three slots -- catalog, schema, name -- and core's formatter walked them in a
 fixed order with catalog first, so ClickHouse's one level lined up with the
 outer slot and worked. Nothing in that method said ClickHouse had one level;
 it said ClickHouse happened to fit the shape core assumed. Oracle is the
@@ -28,7 +28,7 @@ or of a storage-engine name:
   guess. ``VIEW_ENGINES`` names the closed set of engines that store a view,
   and both the table list and the view list read it.
 
-Rendering of the name itself is not here: that is the core's per-kind
+Formatting of the name itself is not here: that is the core's per-kind
 ``format_<kind>_object``, reached through the object's own ``to_sql()``.
 
 Where this mixin sits in ``ClickHouseDialect``'s base list is load-bearing.
@@ -36,7 +36,7 @@ Where this mixin sits in ``ClickHouseDialect``'s base list is load-bearing.
 defaults core's ``NamespaceMixin`` gives them, and ``format_qualified_name`` has
 to win over the two-slot shape core spells. C3 linearisation gives the *first*
 name in the list priority, so this mixin must stay ahead of ``NamespaceMixin``;
-moved after it, ``CREATE TABLE analytics.users`` renders as ``users`` and no
+moved after it, ``CREATE TABLE analytics.users`` formats as ``users`` and no
 test on earth catches it, because the statement is still well-formed.
 """
 
@@ -89,22 +89,22 @@ class ClickHouseNamespaceMixin:
         return True
 
     def supports_catalog_qualification(self) -> bool:
-        """The database is rendered when a name carries one (``db.table``)."""
+        """The database is formatted when a name carries one (``db.table``)."""
         return True
 
     def format_qualified_name(self, expr: "SchemaObject") -> Tuple[str, tuple]:
-        """Build *expr*'s qualified name: the database, then the name.
+        """Create *expr*'s qualified name: the database, then the name.
 
         ClickHouse has one namespace level and it is the database, which the
-        object carries in ``catalog_name``. There is no second level to render,
+        object carries in ``catalog_name``. There is no second level to format,
         and ``schema_name`` cannot reach here: :meth:`validate_namespace` -- the
         call every ``format_<kind>_object`` makes first -- refuses a name
-        carrying an inner schema, because rendering one would produce a name the
+        carrying an inner schema, because formatting one would produce a name the
         server cannot resolve.
 
         This overrides core's two-slot spelling, which walks catalog, then
         schema, then name. For ClickHouse the two agree on every name that
-        survives validation, so the rendered SQL is unchanged; what changes is
+        survives validation, so the formatted SQL is unchanged; what changes is
         that the shape is stated here instead of inherited. The override is what
         makes this mixin's position in ``ClickHouseDialect``'s base list matter
         for a second reason beyond the catalog switches.
@@ -269,7 +269,7 @@ class ClickHouseNamespaceMixin:
         The closed set travels as a bound list, exactly as it did when the
         fragment was text: the engines are values, and this backend's
         ``<engine> IN (%s, %s, ...)`` and ``NOT IN`` are what ``InPredicate``
-        and its negation render. Nothing here counts placeholders -- the
+        and its negation format. Nothing here counts placeholders -- the
         predicate's parameters are the ones it holds, and the enclosing
         statement concatenates them in projection order.
 

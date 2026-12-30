@@ -50,7 +50,7 @@ class ClickHouseSpatialLiteralExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_spatial_literal_expression"
 
 
@@ -78,7 +78,7 @@ class ClickHouseSTGeomFromTextExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_geom_from_text_expression"
 
 
@@ -106,7 +106,7 @@ class ClickHouseSTGeomFromWKBExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_geom_from_wkb_expression"
 
 
@@ -132,7 +132,7 @@ class ClickHouseSTAsTextExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_as_text_expression"
 
 
@@ -158,7 +158,7 @@ class ClickHouseSTAsGeoJSONExpression(AliasableMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_as_geo_json_expression"
 
 
@@ -186,7 +186,7 @@ class ClickHouseSTDistanceExpression(AliasableMixin, ComparisonMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_distance_expression"
 
 
@@ -214,7 +214,7 @@ class ClickHouseSTWithinExpression(AliasableMixin, ComparisonMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_within_expression"
 
 
@@ -242,7 +242,7 @@ class ClickHouseSTContainsExpression(AliasableMixin, ComparisonMixin, SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_st_contains_expression"
 
 
@@ -267,7 +267,7 @@ class ClickHouseCreateSpatialIndexStatement(SQLValue):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_create_spatial_index_statement"
 
 

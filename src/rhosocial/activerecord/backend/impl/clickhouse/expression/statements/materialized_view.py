@@ -69,7 +69,7 @@ __all__ = [
 class ClickHouseRefreshSchedule(BaseExpression):
     """The ``REFRESH`` clause of a refreshable materialized view.
 
-    A clause, and therefore an expression node: it renders (through
+    A clause, and therefore an expression node: it formats (through
     ``format_clickhouse_refresh_schedule``) and it travels -- an artifact
     carries it as a nested ``{kind, params}`` node, which is why it is a node
     rather than a dataclass. A dataclass parameter has no artifact form: the
@@ -78,7 +78,7 @@ class ClickHouseRefreshSchedule(BaseExpression):
     whole expression unserializable.
 
     Args:
-        dialect: the ClickHouse dialect instance the clause renders through.
+        dialect: the ClickHouse dialect instance the clause formats through.
         every: ``EVERY interval`` — a sequence of ``<number> <unit>`` parts.
         after: ``AFTER interval`` — fires relative to the previous completion.
         offset: ``OFFSET interval``, only valid together with ``every``.
@@ -98,7 +98,7 @@ class ClickHouseRefreshSchedule(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_clickhouse_refresh_schedule"
 
     def __init__(
@@ -272,7 +272,7 @@ class ClickHouseCreateMaterializedViewStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_create_materialized_view_statement"
 
 
@@ -311,7 +311,7 @@ class ClickHouseDropMaterializedViewStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_drop_materialized_view_statement"
 
 
@@ -356,7 +356,7 @@ class ClickHouseRefreshMaterializedViewStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_refresh_materialized_view_statement"
 
 
@@ -399,5 +399,5 @@ class ClickHouseModifyMaterializedViewRefreshStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this expression."""
+        """The dialect formatting method for this expression."""
         return "format_modify_materialized_view_refresh_statement"

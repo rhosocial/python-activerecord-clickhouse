@@ -22,12 +22,12 @@ no version floor and no setting to name a version for. Five measurements:
   settings. (UNKNOWN_SETTING)``. There is no ``optimizer_switch`` here to carry
   a ``hypergraph_optimizer`` flag.
 
-So the expression class below is a fail-fast switch, not a renderer:
+So the expression class below is a fail-fast switch, not a formatter:
 ``supports_optimizer_hint()`` and ``supports_hypergraph_optimizer()`` are both
 ``False`` and ``format_optimizer_hint_expression`` raises ``UnsupportedFeatureError``. The
 ClickHouse way to set something per statement is the ``SETTINGS`` clause on the
 statement itself (``https://clickhouse.com/docs/reference/statements/select``,
-"Settings in SELECT Query"), which this backend renders for the settings it
+"Settings in SELECT Query"), which this backend formats for the settings it
 actually models.
 """
 
@@ -71,10 +71,10 @@ class ClickHouseOptimizerHintExpression(BaseExpression):
     through the dialect. The server parses the comment and then ignores it (see
     the module docstring for the measurements, including the ``SET_VAR`` case
     that leaves ``max_block_size`` at its default), so a hint this backend
-    rendered would be a comment that does nothing — which is worse than a
+    formatted would be a comment that does nothing — which is worse than a
     refusal, because it looks like it worked.
 
-    Usage (of the switch, not of a renderer):
+    Usage (of the switch, not of a formatter):
         hint = ClickHouseOptimizerHintExpression(dialect, [
             SetVarHint("optimizer_switch", "hypergraph_optimizer=on")
         ])

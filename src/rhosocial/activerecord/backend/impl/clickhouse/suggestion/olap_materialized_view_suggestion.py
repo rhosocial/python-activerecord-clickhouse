@@ -13,7 +13,7 @@ __all__ = [
 
 @runtime_checkable
 class ClickHouseOLAPMaterializedViewSuggestionSupport(Protocol):
-    """The dialect answers "how should a pre-aggregation be built"."""
+    """The dialect answers "how should a pre-aggregation be created"."""
 
     def suggest_clickhouse_olap_materialized_view(
         self, request: OLAPAdviceRequest
@@ -24,7 +24,7 @@ class ClickHouseOLAPMaterializedViewSuggestionSupport(Protocol):
 class ClickHouseOLAPMaterializedViewSuggestionMixin:
     """Pre-aggregate into a view over a folding target table.
 
-    The trigger and the target are separate questions. This backend can render
+    The trigger and the target are separate questions. This backend can format
     both an insert-triggered view and a refreshable one (a scheduled refresh
     with an optional dependency order), and the refresh is its own statement,
     so a scheduled read model is expressible. What the advice adds is the

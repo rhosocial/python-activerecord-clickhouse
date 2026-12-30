@@ -5,7 +5,7 @@ ClickHouse spells several built-ins in camelCase (``groupUniqArray``,
 ``toTypeName``, ``currentUser``) and matches combinator suffixes against the
 name exactly as written. The generic function formatter upper-cases names, so
 these calls need a node that preserves the spelling instead of handing raw SQL
-text to the driver. The operands remain expression nodes: each renders itself
+text to the driver. The operands remain expression nodes: each formats itself
 and binds its own parameters.
 """
 

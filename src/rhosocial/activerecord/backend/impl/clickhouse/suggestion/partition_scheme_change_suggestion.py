@@ -18,10 +18,10 @@ is refused. ``freeze``, ``unfreeze`` and ``optimize`` leave the table's rows in
 place and are dispatched to existing nodes behind the dialect's own probe.
 
 Every emitted node is an independent statement (the backend never combines
-actions into one statement), and no SQL is built here -- constructors take only
+actions into one statement), and no SQL is formatted here -- constructors take only
 values and the dialect formats them. The five MySQL partition verbs the
 reference does not support -- REORGANIZE, EXCHANGE, COALESCE, REMOVE
-PARTITIONING and SUBPARTITION -- are refused by name before any node is built.
+PARTITIONING and SUBPARTITION -- are refused by name before any node is created.
 An unknown or malformed request is refused the same way; a missing parameter
 is never filled with a guess. A request whose old and new declarations are equal
 is ``satisfied/absent``: there is nothing to do.

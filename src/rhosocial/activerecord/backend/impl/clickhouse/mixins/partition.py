@@ -1,5 +1,5 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/partition.py
-"""ClickHouse table-partition capability and rendering.
+"""ClickHouse table-partition capability and formatting.
 
 ClickHouse partitioning is a property of the ``MergeTree`` family: a
 ``PARTITION BY <expr>`` clause on ``CREATE TABLE``, where the expression is
@@ -7,7 +7,7 @@ any expression over the table's columns (or a tuple of them). There is no
 strategy to pick, no ``VALUES`` boundary and no subpartitioning. Declaring the
 clause is done by the storage-clause formatter
 (:meth:`~.ddl_table_engine.ClickHouseTableEngineMixin.format_table_engine_clauses`,
-which renders ``PARTITION BY`` out of the ``storage_options`` mapping); what is
+which formats ``PARTITION BY`` out of the ``storage_options`` mapping); what is
 left for this mixin is the support switches and the three ``ALTER TABLE``
 maintenance clauses ClickHouse actually has, each addressed by **partition id**.
 
@@ -159,7 +159,7 @@ class ClickHousePartitionMixin:
         """``ALTER TABLE ... REPLACE PARTITION ID '<id>' FROM <table>`` — supported.
 
         The reference spells ``REPLACE PARTITION partition_expr FROM table1``;
-        the expression node renders the partition-id form of ``partition_expr``.
+        the expression node formats the partition-id form of ``partition_expr``.
         """
         return True
 
@@ -194,7 +194,7 @@ class ClickHousePartitionMixin:
     # ------------------------------------------------------------------
     # ClickHouse partitions are ranges of parts on disk, and the engine
     # derives them from the ``PARTITION BY`` expression; only the statements
-    # this backend can render answer True. Every other name is a definite
+    # this backend can format answer True. Every other name is a definite
     # False -- the statement does not exist -- rather than a gap in the
     # implementation.
 
@@ -276,7 +276,7 @@ class ClickHousePartitionMixin:
 
         ClickHouse has no inline partition definitions: a partition is not
         declared in the table's DDL, so there is nothing for a definition to
-        render.
+        format.
         """
         self._refuse_mysql_partition("inline partition definitions")
 
@@ -300,7 +300,7 @@ class ClickHousePartitionMixin:
     def format_drop_partition_statement(
         self, expr: "ClickHouseDropPartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... DROP PARTITION ID '<id>'``.
+        """Format ``ALTER TABLE ... DROP PARTITION ID '<id>'``.
 
         The id is an inline literal rather than a bind parameter because an
         ``ALTER`` clause is DDL-shaped: the partition id is chosen by the
@@ -332,7 +332,7 @@ class ClickHousePartitionMixin:
     def format_detach_partition_statement(
         self, expr: "ClickHouseDetachPartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... DETACH PARTITION ID '<id>'``.
+        """Format ``ALTER TABLE ... DETACH PARTITION ID '<id>'``.
 
         The id is an inline literal rather than a bind parameter because an
         ``ALTER`` clause is DDL-shaped: the partition id is chosen by the
@@ -364,7 +364,7 @@ class ClickHousePartitionMixin:
     def format_attach_partition_statement(
         self, expr: "ClickHouseAttachPartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... ATTACH PARTITION ID '<id>'``.
+        """Format ``ALTER TABLE ... ATTACH PARTITION ID '<id>'``.
 
         The id is an inline literal rather than a bind parameter because an
         ``ALTER`` clause is DDL-shaped: the partition id is chosen by the
@@ -400,7 +400,7 @@ class ClickHousePartitionMixin:
     def format_replace_partition_statement(
         self, expr: "ClickHouseReplacePartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... REPLACE PARTITION ID '<id>' FROM <table>``.
+        """Format ``ALTER TABLE ... REPLACE PARTITION ID '<id>' FROM <table>``.
 
         Official reference ("REPLACE PARTITION"):
         https://clickhouse.com/docs/sql-reference/statements/alter/partition
@@ -409,7 +409,7 @@ class ClickHousePartitionMixin:
             UnsupportedFeatureError: if the table, partition id or source
                 table is missing or not a non-empty string. The grammar has no
                 ``REPLACE PARTITION`` without a source, so there is no SQL to
-                render for that shape.
+                format for that shape.
         """
         detail = (
             "REPLACE PARTITION needs a target table, the partition id from "
@@ -430,11 +430,11 @@ class ClickHousePartitionMixin:
     def format_move_partition_statement(
         self, expr: "ClickHouseMovePartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... MOVE PARTITION ID '<id>' TO <target>``.
+        """Format ``ALTER TABLE ... MOVE PARTITION ID '<id>' TO <target>``.
 
         ``DISK`` and ``VOLUME`` name a configured storage device and are
-        rendered as quoted literals, as the reference spells them; ``TABLE``
-        names another table and is rendered as an identifier. Official
+        formatted as quoted literals, as the reference spells them; ``TABLE``
+        names another table and is formatted as an identifier. Official
         reference ("MOVE PARTITION|PART" and "MOVE PARTITION TO TABLE"):
         https://clickhouse.com/docs/sql-reference/statements/alter/partition
 
@@ -471,12 +471,12 @@ class ClickHousePartitionMixin:
     def format_freeze_partition_statement(
         self, expr: "ClickHouseFreezePartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... FREEZE [PARTITION ID '<id>'] [WITH NAME '<name>']``.
+        """Format ``ALTER TABLE ... FREEZE [PARTITION ID '<id>'] [WITH NAME '<name>']``.
 
         Both clauses are optional in the reference grammar: omitting
         ``PARTITION`` freezes every partition, omitting ``WITH NAME`` lets the
         server pick the next incremental number. A present-but-blank value is
-        refused, because it renders as an empty partition id or an empty backup
+        refused, because it formats as an empty partition id or an empty backup
         name rather than as "absent".
 
         Official reference ("FREEZE PARTITION"):
@@ -505,7 +505,7 @@ class ClickHousePartitionMixin:
     def format_unfreeze_partition_statement(
         self, expr: "ClickHouseUnfreezePartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... UNFREEZE [PARTITION ID '<id>'] WITH NAME '<name>'``.
+        """Format ``ALTER TABLE ... UNFREEZE [PARTITION ID '<id>'] WITH NAME '<name>'``.
 
         ``WITH NAME`` is mandatory here, unlike on ``FREEZE``: the reference
         grammar shows it without brackets, and ``UNFREEZE`` has no incremental
@@ -517,7 +517,7 @@ class ClickHousePartitionMixin:
         Raises:
             UnsupportedFeatureError: if the table is missing, the backup name
                 is missing/blank, or a supplied partition id is blank. The
-                missing name is refused by name rather than rendered as
+                missing name is refused by name rather than formatted as
                 ``UNFREEZE`` without ``WITH NAME``, which the server cannot
                 parse.
         """
@@ -541,7 +541,7 @@ class ClickHousePartitionMixin:
     def format_clear_in_partition_statement(
         self, expr: "ClickHouseClearInPartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``ALTER TABLE ... CLEAR {COLUMN|INDEX|PROJECTION} [IF EXISTS] <name> [IN PARTITION ID '<id>']``.
+        """Format ``ALTER TABLE ... CLEAR {COLUMN|INDEX|PROJECTION} [IF EXISTS] <name> [IN PARTITION ID '<id>']``.
 
         ``IN PARTITION`` is optional for all three kinds (whole-table clear is
         valid in ClickHouse). ``IF EXISTS`` is accepted when provided.
@@ -583,7 +583,7 @@ class ClickHousePartitionMixin:
     def format_optimize_partition_final_statement(
         self, expr: "ClickHouseOptimizePartitionStatement"
     ) -> Tuple[str, tuple]:
-        """Render ``OPTIMIZE TABLE ... [PARTITION ID '<id>'] [FINAL]``.
+        """Format ``OPTIMIZE TABLE ... [PARTITION ID '<id>'] [FINAL]``.
 
         A statement of its own, not an ``ALTER TABLE`` action. ``FINAL`` is
         omitted only when the caller asked for the plain form; the partition
@@ -595,7 +595,7 @@ class ClickHousePartitionMixin:
         Raises:
             UnsupportedFeatureError: if the table is missing, a supplied
                 partition id is blank, or ``final`` is not a bool. A non-bool
-                would be truthiness-rendered, which turns ``"no"`` into
+                would be truthiness-formatted, which turns ``"no"`` into
                 ``FINAL``; refusing is the only truthful answer.
         """
         detail = (
@@ -620,14 +620,14 @@ class ClickHousePartitionMixin:
     # ------------------------------------------------------------------
 
     def _partition_table_sql(self, table: str, schema: Optional[str]) -> str:
-        """Render a table name with the database in ClickHouse's catalog slot."""
+        """Format a table name with the database in ClickHouse's catalog slot."""
         from rhosocial.activerecord.backend.expression.objects import Table
 
         table_sql, _params = self.format_table_object(Table(self, table, catalog_name=schema))
         return table_sql
 
     def _partition_on_cluster(self, on_cluster: Any, feature: str, detail: str) -> str:
-        """Render an optional ON CLUSTER clause."""
+        """Format an optional ON CLUSTER clause."""
         if on_cluster is None:
             return ""
         if not isinstance(on_cluster, str) or not on_cluster.strip():
@@ -635,7 +635,7 @@ class ClickHousePartitionMixin:
         return f" ON CLUSTER {self.format_identifier(on_cluster)}"
 
     def _partition_expression(self, partition_id: str) -> str:
-        """Render the partition-id form of ``partition_expr``."""
+        """Format the partition-id form of ``partition_expr``."""
         return f"PARTITION ID {self.format_literal(partition_id)}"
 
     def _require_partition_target(self, expr, feature: str, detail: str) -> None:

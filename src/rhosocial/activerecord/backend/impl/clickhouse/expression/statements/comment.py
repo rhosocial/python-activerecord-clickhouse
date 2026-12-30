@@ -66,7 +66,7 @@ class ClickHouseModifyTableCommentStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this statement."""
+        """The dialect formatting method that formats this statement."""
         return "format_clickhouse_modify_table_comment_statement"
 
 
@@ -107,5 +107,5 @@ class ClickHouseModifyColumnCommentStatement(BaseExpression):
 
     @property
     def format_method(self) -> str:
-        """The dialect formatting method that renders this statement."""
+        """The dialect formatting method that formats this statement."""
         return "format_clickhouse_modify_column_comment_statement"

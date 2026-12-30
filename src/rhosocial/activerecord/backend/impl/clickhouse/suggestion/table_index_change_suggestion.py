@@ -6,11 +6,11 @@ data-skipping indexes; the official reference documents both, and the live
 execute test at ``feature/backend/execute/query/test_query_features.py`` runs
 them against 26.7.3.19. What used to be missing was an expression node for the
 spelling: the only index node was the inline ``ClickHouseIndexDefinition`` and
-core's ``AddIndexAction`` / ``DropIndexAction`` render MySQL's form. That gap is
+core's ``AddIndexAction`` / ``DropIndexAction`` format MySQL's form. That gap is
 closed by :class:`~..expression.statements.index.ClickHouseAddIndexStatement` and
 :class:`~..expression.statements.index.ClickHouseDropIndexStatement`.
 
-This mixin answers with a real chain when it can build it honestly:
+This mixin answers with a real chain when it can create it honestly:
 
 * a DROP needs only a name, which the frozen projection carries;
 * an ADD needs the index body (expression, type, granularity), which only a
@@ -54,7 +54,7 @@ _DEFAULT_TABLE_INDEX_CHANGE_REQUEST = TableIndexChangeRequest()
 
 #: Chains that would destroy or relocate table data are never emitted here.
 #: The two index statements only touch index metadata / index files, so a
-#: rendered chain containing any of these fragments is a defect in the wiring
+#: formatted chain containing any of these fragments is a defect in the wiring
 #: rather than a legitimate answer, and is refused defensively.
 _FORBIDDEN_SQL = (
     "DROP TABLE",
@@ -213,7 +213,7 @@ class ClickHouseTableIndexChangeSuggestionMixin:
             )
 
         # Gate on the capability switches this backend actually answers, so a
-        # caller who turns one off never receives a chain it cannot render.
+        # caller who turns one off never receives a chain it cannot format.
         if (removed or modified) and not self.supports_drop_index():  # type: ignore[attr-defined]
             return _refusal(
                 request,
@@ -289,7 +289,7 @@ class ClickHouseTableIndexChangeSuggestionMixin:
 
         # Defensive safety guard: a change to index definitions must never
         # grow into a table drop or a data-moving statement. A node that cannot
-        # render at all is an unaddressable answer, not an exception to raise.
+        # format at all is an unaddressable answer, not an exception to raise.
         for operation in operations:
             try:
                 sql = operation.to_sql()[0].upper()

@@ -28,7 +28,7 @@ class ClickHouseOLAPPartitionOrderSuggestionMixin:
     drives partition lifetime (this backend retires partitions by id --
     ``DROP``/``DETACH``-- and a time key gives retirement an obvious
     boundary), while the sorting key decides physical order, so a column that
-    every query filters on belongs in its prefix. The renderer emits the
+    every query filters on belongs in its prefix. The formatter emits the
     engine, ordering, partitioning, retention and settings parts from the
     declaration, which is why this advice names constructs rather than SQL.
     """

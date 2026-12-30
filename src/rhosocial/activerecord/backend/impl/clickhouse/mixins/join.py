@@ -34,7 +34,7 @@ class ClickHouseJoinMixin:
 
         The shared formatter asks the probe that sits on the join member before
         writing the phrase. This mixin walks a chain itself (to flatten it), so
-        the same question has to be asked here -- otherwise a chain could render
+        the same question has to be asked here -- otherwise a chain could format
         a join form the group's own probes refuse, which is a capability bypass.
 
         Args:
@@ -67,12 +67,12 @@ class ClickHouseJoinMixin:
     # ------------------------------------------------------------------
 
     def format_join_clause(self, expr: "JoinClause") -> Tuple[str, tuple]:
-        """Render a JOIN as ClickHouse's grammar requires it.
+        """Format a JOIN as ClickHouse's grammar requires it.
 
-        Two things differ from the shared rendering, both measured on
+        Two things differ from the shared formatting, both measured on
         26.7.38.18 and both unavoidable without them:
 
-        1. **A chain renders flat.** The shared formatter nests a chain --
+        1. **A chain formats flat.** The shared formatter nests a chain --
            ``(a JOIN b ON ...) JOIN c ON ...`` -- and in that shape the outer
            ``ON`` cannot see the aliases inside the parentheses:
            ``(a AS x JOIN b ON ...) JOIN c ON x.id = c.id`` fails with
@@ -82,15 +82,15 @@ class ClickHouseJoinMixin:
            flattened here.
         2. **A subquery side is named.** ClickHouse refuses a subquery in a
            JOIN without an alias (``Code: 206 ... no alias for subquery or
-           table function``), and the shared renderer wraps a query side in
+           table function``), and the shared formatter wraps a query side in
            parentheses without ever writing ``AS``. Each subquery side is
-           therefore wrapped in the existing ``Subquery`` node, which renders
+           therefore wrapped in the existing ``Subquery`` node, which formats
            ``(query) AS alias``.
 
         Both are applied to a **copy** of the clause, so the node the caller
-        holds is never mutated and rendering stays idempotent. Alias names are
+        holds is never mutated and formatting stays idempotent. Alias names are
         positional and deterministic (``_ch_join_sub_1``, ``_ch_join_sub_2``
-        ... in walk order), so one tree renders one SQL.
+        ... in walk order), so one tree formats one SQL.
 
         Everything else -- the join phrase, ``ON`` versus ``USING``,
         ``NATURAL``, and the alias for the joined relation as a whole --
@@ -152,7 +152,7 @@ class _ChainedJoin:
     """A join chain walked into its leftmost source and its ordered steps.
 
     The leftmost source is the one that owns the names every ``ON`` in the
-    chain refers to, so keeping it unnested is what makes the flat rendering
+    chain refers to, so keeping it unnested is what makes the flat formatting
     possible.
     """
 
@@ -187,8 +187,8 @@ class _ChainedJoin:
 class _JoinSideAliaser:
     """Names the subquery sources of a join, in walk order.
 
-    Instanced per render call so the counter is render-local: no state is
-    kept on the dialect, and two renders of two trees cannot see each
+    Instanced per format call so the counter is format-local: no state is
+    kept on the dialect, and two formats of two trees cannot see each
     other's numbers.
     """
 

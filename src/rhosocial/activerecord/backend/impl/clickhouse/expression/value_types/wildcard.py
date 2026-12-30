@@ -23,7 +23,7 @@ statement is reached through that flag --
 
     count(dialect, "*", is_distinct=True)  ->  COUNT(DISTINCT *)
 
--- and this node's own ``to_sql()`` renders the argument text, ``DISTINCT *``.
+-- and this node's own ``to_sql()`` formats the argument text, ``DISTINCT *``.
 The node names the capability; it does not carry the aggregate around it. The
 same core short-circuit is recorded against the PostgreSQL and Snowflake
 row-count wildcards, and changing it means changing core's shared formatter,
@@ -41,7 +41,7 @@ if TYPE_CHECKING:  # pragma: no cover
 class ClickHouseRowCountDistinctWildcard(RowCountWildcard):
     """``COUNT(DISTINCT *)`` -- the distinct combinations, not the rows.
 
-    Core's ``RowCountWildcard`` renders the bare ``*`` and is left alone; this
+    Core's ``RowCountWildcard`` formats the bare ``*`` and is left alone; this
     node adds the ``DISTINCT`` that only ClickHouse spells in this position.
 
     It takes no relation, exactly as core's does: ClickHouse writes the
