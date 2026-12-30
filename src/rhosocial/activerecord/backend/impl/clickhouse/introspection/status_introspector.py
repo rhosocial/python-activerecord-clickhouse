@@ -514,7 +514,7 @@ class ClickHouseStatusIntrospectorMixin:
         """
         return declared_type if declared_type in _TIME_UNITS else None
 
-    def _build_setting_items(
+    def _create_setting_items(
         self,
         rows: Iterable[Dict[str, Any]],
         inventory: Sequence[Tuple[str, StatusCategory]],
@@ -566,7 +566,7 @@ class ClickHouseStatusIntrospectorMixin:
         # 'DecreaseOnly' / 'Yes'. Only 'No' means the value is fixed.
         return str(row.get("changeable_without_restart") or "").strip().lower() == "no"
 
-    def _build_gauge_items(
+    def _create_gauge_items(
         self,
         rows: Iterable[Dict[str, Any]],
         inventory: Sequence[Tuple[str, StatusCategory]],
@@ -602,7 +602,7 @@ class ClickHouseStatusIntrospectorMixin:
             )
         return items
 
-    def _build_event_items(
+    def _create_event_items(
         self,
         rows: Iterable[Dict[str, Any]],
         inventory: Sequence[Tuple[str, StatusCategory]],
@@ -629,7 +629,7 @@ class ClickHouseStatusIntrospectorMixin:
             )
         return items
 
-    def _build_async_metric_items(
+    def _create_async_metric_items(
         self,
         rows: Iterable[Dict[str, Any]],
         inventory: Sequence[Tuple[str, StatusCategory]],
@@ -663,10 +663,10 @@ class ClickHouseStatusIntrospectorMixin:
             return items
         return [item for item in items if item.category == category]
 
-    def _render(self, node) -> Tuple[str, tuple]:
-        """Render a status query node to ``(sql, params)``.
+    def _statement_sql(self, node) -> Tuple[str, tuple]:
+        """The ``(sql, params)`` a status query node spells.
 
-        Every read below goes through the dialect this way: the node is built
+        Every read below goes through the dialect this way: the node is created
         from its parameters, the dialect writes the statement, and the
         introspector only executes it. There is no place left where a caller
         counts placeholders or concatenates a WHERE tail.
@@ -677,7 +677,7 @@ class ClickHouseStatusIntrospectorMixin:
     # Overview assembly
     # ------------------------------------------------------------------ #
 
-    def _build_server_overview(
+    def _create_server_overview(
         self,
         configuration: List[StatusItem],
         performance: List[StatusItem],
@@ -689,7 +689,7 @@ class ClickHouseStatusIntrospectorMixin:
         session: Optional[SessionInfo] = None,
         processes: Optional[List[ProcessInfo]] = None,
     ) -> ServerOverview:
-        """Build ServerOverview from collected data.
+        """Create ServerOverview from collected data.
 
         ``ServerOverview`` carries three MySQL-named slots that this backend
         never fills: ``innodb`` / ``binary_log`` / ``slow_query``. They are core
@@ -702,7 +702,7 @@ class ClickHouseStatusIntrospectorMixin:
         """
         replication_summary = None
         try:
-            sql, params = self._render(ClickHouseReplicaListQuery(self._backend.dialect, limit=20))
+            sql, params = self._statement_sql(ClickHouseReplicaListQuery(self._backend.dialect, limit=20))
             result = self._backend.execute(sql, params)
             replication_summary = result.data
         except Exception:
@@ -755,7 +755,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
 
         version = self._get_version_string()
 
-        return self._build_server_overview(
+        return self._create_server_overview(
             configuration=configuration,
             performance=performance,
             connections=connections,
@@ -776,7 +776,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         cannot mistake a guess for a server-reported version.
         """
         try:
-            sql, params = self._render(ClickHouseVersionQuery(self._backend.dialect))
+            sql, params = self._statement_sql(ClickHouseVersionQuery(self._backend.dialect))
             result = self._backend.execute(sql, params)
             if result.data and result.data[0]:
                 return str(next(iter(result.data[0].values())))
@@ -811,22 +811,22 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         items: List[StatusItem] = []
         dialect = self._backend.dialect
 
-        settings_sql, settings_params = self._render(
+        settings_sql, settings_params = self._statement_sql(
             ClickHouseSettingsQuery(dialect, [name for name, _ in CLICKHOUSE_CONFIG_SETTINGS])
         )
         settings_rows = self._rows(settings_sql, settings_params)
         items.extend(
-            self._build_setting_items(
+            self._create_setting_items(
                 settings_rows, CLICKHOUSE_CONFIG_SETTINGS, "system.settings", "readonly"
             )
         )
 
-        server_sql, server_params = self._render(
+        server_sql, server_params = self._statement_sql(
             ClickHouseServerSettingsQuery(dialect, [name for name, _ in CLICKHOUSE_SERVER_SETTINGS])
         )
         server_rows = self._rows(server_sql, server_params)
         items.extend(
-            self._build_setting_items(
+            self._create_setting_items(
                 server_rows,
                 CLICKHOUSE_SERVER_SETTINGS,
                 "system.server_settings",
@@ -859,30 +859,30 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         items: List[StatusItem] = []
         dialect = self._backend.dialect
 
-        gauge_sql, gauge_params = self._render(
+        gauge_sql, gauge_params = self._statement_sql(
             ClickHouseMetricsQuery(dialect, [name for name, _ in CLICKHOUSE_GAUGE_METRICS])
         )
         gauge_rows = self._rows(gauge_sql, gauge_params)
         items.extend(
-            self._build_gauge_items(gauge_rows, CLICKHOUSE_GAUGE_METRICS, "system.metrics")
+            self._create_gauge_items(gauge_rows, CLICKHOUSE_GAUGE_METRICS, "system.metrics")
         )
 
-        event_sql, event_params = self._render(
+        event_sql, event_params = self._statement_sql(
             ClickHouseEventsQuery(dialect, [name for name, _ in CLICKHOUSE_COUNTER_EVENTS])
         )
         event_rows = self._rows(event_sql, event_params)
         items.extend(
-            self._build_event_items(event_rows, CLICKHOUSE_COUNTER_EVENTS, "system.events")
+            self._create_event_items(event_rows, CLICKHOUSE_COUNTER_EVENTS, "system.events")
         )
 
-        async_sql, async_params = self._render(
+        async_sql, async_params = self._statement_sql(
             ClickHouseAsynchronousMetricsQuery(
                 dialect, [name for name, _ in CLICKHOUSE_ASYNC_METRICS]
             )
         )
         async_rows = self._rows(async_sql, async_params)
         items.extend(
-            self._build_async_metric_items(
+            self._create_async_metric_items(
                 async_rows, CLICKHOUSE_ASYNC_METRICS, "system.asynchronous_metrics"
             )
         )
@@ -899,13 +899,13 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         single ``Threads_connected`` to report.
         """
         dialect = self._backend.dialect
-        gauge_sql, gauge_params = self._render(
+        gauge_sql, gauge_params = self._statement_sql(
             ClickHouseConnectionGaugesQuery(dialect, list(OPEN_CONNECTION_METRICS))
         )
         gauge_rows = self._rows(gauge_sql, gauge_params)
         gauges = {row.get("metric"): row.get("value") for row in gauge_rows}
 
-        server_sql, server_params = self._render(
+        server_sql, server_params = self._statement_sql(
             ClickHouseServerSettingQuery(dialect, "max_connections")
         )
         server_rows = self._rows(server_sql, server_params)
@@ -939,7 +939,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         """Get storage information from ``system.tables`` / ``system.disks``."""
         total_size = None
         try:
-            sql, params = self._render(
+            sql, params = self._statement_sql(
                 ClickHouseDatabaseTotalSizeQuery(
                     self._backend.dialect, self._backend.config.database
                 )
@@ -950,7 +950,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         except Exception:
             pass
 
-        disk_sql, disk_params = self._render(ClickHouseDiskListQuery(self._backend.dialect))
+        disk_sql, disk_params = self._statement_sql(ClickHouseDiskListQuery(self._backend.dialect))
         disks = self._rows(disk_sql, disk_params)
         default_disk = next((d for d in disks if d.get("name") == "default"), None)
 
@@ -988,7 +988,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         view_counts: Dict[str, int] = {}
 
         try:
-            sql, params = self._render(ClickHouseTableCountQuery(self._backend.dialect, db_names))
+            sql, params = self._statement_sql(ClickHouseTableCountQuery(self._backend.dialect, db_names))
             result = self._backend.execute(sql, params)
             if result and result.data:
                 for row in result.data:
@@ -1023,12 +1023,12 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
         """
         users = []
 
-        user_sql, user_params = self._render(ClickHouseUserListQuery(self._backend.dialect))
+        user_sql, user_params = self._statement_sql(ClickHouseUserListQuery(self._backend.dialect))
         user_rows = self._rows(user_sql, user_params)
         if not user_rows:
             return users
 
-        grant_sql, grant_params = self._render(ClickHouseGrantListQuery(self._backend.dialect))
+        grant_sql, grant_params = self._statement_sql(ClickHouseGrantListQuery(self._backend.dialect))
         grant_rows = self._rows(grant_sql, grant_params)
         grants_by_user: Dict[str, List[str]] = {}
         for row in grant_rows:
@@ -1037,7 +1037,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
             if name and access_type:
                 grants_by_user.setdefault(name, []).append(str(access_type))
 
-        role_sql, role_params = self._render(ClickHouseRoleGrantListQuery(self._backend.dialect))
+        role_sql, role_params = self._statement_sql(ClickHouseRoleGrantListQuery(self._backend.dialect))
         role_rows = self._rows(role_sql, role_params)
         roles_by_user: Dict[str, List[str]] = {}
         for row in role_rows:
@@ -1076,7 +1076,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
 
         # Get current user
         try:
-            sql, params = self._render(ClickHouseCurrentUserQuery(self._backend.dialect))
+            sql, params = self._statement_sql(ClickHouseCurrentUserQuery(self._backend.dialect))
             result = self._backend.execute(sql, params)
             if result and result.data:
                 current_user = next(iter(result.data[0].values()))
@@ -1099,7 +1099,7 @@ class ClickHouseStatusIntrospector(ClickHouseStatusIntrospectorMixin, AbstractSt
     def list_processes(self) -> List[ProcessInfo]:
         """List current running processes/queries via ``system.processes``."""
         processes = []
-        sql, params = self._render(ClickHouseProcessListQuery(self._backend.dialect))
+        sql, params = self._statement_sql(ClickHouseProcessListQuery(self._backend.dialect))
         rows = self._rows(sql, params)
         for row in rows:
             processes.append(
@@ -1154,7 +1154,7 @@ class AsyncClickHouseStatusIntrospector(
 
         version = await self._get_version_string()
 
-        return self._build_server_overview(
+        return self._create_server_overview(
             configuration=configuration,
             performance=performance,
             connections=connections,
@@ -1169,7 +1169,7 @@ class AsyncClickHouseStatusIntrospector(
     async def _get_version_string(self) -> str:
         """Get ClickHouse version string — see the sync twin for the fallback rule."""
         try:
-            sql, params = self._render(ClickHouseVersionQuery(self._backend.dialect))
+            sql, params = self._statement_sql(ClickHouseVersionQuery(self._backend.dialect))
             result = await self._backend.execute(sql, params)
             if result.data and result.data[0]:
                 return str(next(iter(result.data[0].values())))
@@ -1203,22 +1203,22 @@ class AsyncClickHouseStatusIntrospector(
         items: List[StatusItem] = []
         dialect = self._backend.dialect
 
-        settings_sql, settings_params = self._render(
+        settings_sql, settings_params = self._statement_sql(
             ClickHouseSettingsQuery(dialect, [name for name, _ in CLICKHOUSE_CONFIG_SETTINGS])
         )
         settings_rows = await self._rows(settings_sql, settings_params)
         items.extend(
-            self._build_setting_items(
+            self._create_setting_items(
                 settings_rows, CLICKHOUSE_CONFIG_SETTINGS, "system.settings", "readonly"
             )
         )
 
-        server_sql, server_params = self._render(
+        server_sql, server_params = self._statement_sql(
             ClickHouseServerSettingsQuery(dialect, [name for name, _ in CLICKHOUSE_SERVER_SETTINGS])
         )
         server_rows = await self._rows(server_sql, server_params)
         items.extend(
-            self._build_setting_items(
+            self._create_setting_items(
                 server_rows,
                 CLICKHOUSE_SERVER_SETTINGS,
                 "system.server_settings",
@@ -1244,30 +1244,30 @@ class AsyncClickHouseStatusIntrospector(
         items: List[StatusItem] = []
         dialect = self._backend.dialect
 
-        gauge_sql, gauge_params = self._render(
+        gauge_sql, gauge_params = self._statement_sql(
             ClickHouseMetricsQuery(dialect, [name for name, _ in CLICKHOUSE_GAUGE_METRICS])
         )
         gauge_rows = await self._rows(gauge_sql, gauge_params)
         items.extend(
-            self._build_gauge_items(gauge_rows, CLICKHOUSE_GAUGE_METRICS, "system.metrics")
+            self._create_gauge_items(gauge_rows, CLICKHOUSE_GAUGE_METRICS, "system.metrics")
         )
 
-        event_sql, event_params = self._render(
+        event_sql, event_params = self._statement_sql(
             ClickHouseEventsQuery(dialect, [name for name, _ in CLICKHOUSE_COUNTER_EVENTS])
         )
         event_rows = await self._rows(event_sql, event_params)
         items.extend(
-            self._build_event_items(event_rows, CLICKHOUSE_COUNTER_EVENTS, "system.events")
+            self._create_event_items(event_rows, CLICKHOUSE_COUNTER_EVENTS, "system.events")
         )
 
-        async_sql, async_params = self._render(
+        async_sql, async_params = self._statement_sql(
             ClickHouseAsynchronousMetricsQuery(
                 dialect, [name for name, _ in CLICKHOUSE_ASYNC_METRICS]
             )
         )
         async_rows = await self._rows(async_sql, async_params)
         items.extend(
-            self._build_async_metric_items(
+            self._create_async_metric_items(
                 async_rows, CLICKHOUSE_ASYNC_METRICS, "system.asynchronous_metrics"
             )
         )
@@ -1284,13 +1284,13 @@ class AsyncClickHouseStatusIntrospector(
         single ``Threads_connected`` to report.
         """
         dialect = self._backend.dialect
-        gauge_sql, gauge_params = self._render(
+        gauge_sql, gauge_params = self._statement_sql(
             ClickHouseConnectionGaugesQuery(dialect, list(OPEN_CONNECTION_METRICS))
         )
         gauge_rows = await self._rows(gauge_sql, gauge_params)
         gauges = {row.get("metric"): row.get("value") for row in gauge_rows}
 
-        server_sql, server_params = self._render(
+        server_sql, server_params = self._statement_sql(
             ClickHouseServerSettingQuery(dialect, "max_connections")
         )
         server_rows = await self._rows(server_sql, server_params)
@@ -1324,7 +1324,7 @@ class AsyncClickHouseStatusIntrospector(
         """Get storage information from ``system.tables`` / ``system.disks``."""
         total_size = None
         try:
-            sql, params = self._render(
+            sql, params = self._statement_sql(
                 ClickHouseDatabaseTotalSizeQuery(
                     self._backend.dialect, self._backend.config.database
                 )
@@ -1335,7 +1335,7 @@ class AsyncClickHouseStatusIntrospector(
         except Exception:
             pass
 
-        disk_sql, disk_params = self._render(ClickHouseDiskListQuery(self._backend.dialect))
+        disk_sql, disk_params = self._statement_sql(ClickHouseDiskListQuery(self._backend.dialect))
         disks = await self._rows(disk_sql, disk_params)
         default_disk = next((d for d in disks if d.get("name") == "default"), None)
 
@@ -1367,7 +1367,7 @@ class AsyncClickHouseStatusIntrospector(
         view_counts: Dict[str, int] = {}
 
         try:
-            sql, params = self._render(ClickHouseTableCountQuery(self._backend.dialect, db_names))
+            sql, params = self._statement_sql(ClickHouseTableCountQuery(self._backend.dialect, db_names))
             result = await self._backend.execute(sql, params)
             if result and result.data:
                 for row in result.data:
@@ -1402,12 +1402,12 @@ class AsyncClickHouseStatusIntrospector(
         """
         users = []
 
-        user_sql, user_params = self._render(ClickHouseUserListQuery(self._backend.dialect))
+        user_sql, user_params = self._statement_sql(ClickHouseUserListQuery(self._backend.dialect))
         user_rows = await self._rows(user_sql, user_params)
         if not user_rows:
             return users
 
-        grant_sql, grant_params = self._render(ClickHouseGrantListQuery(self._backend.dialect))
+        grant_sql, grant_params = self._statement_sql(ClickHouseGrantListQuery(self._backend.dialect))
         grant_rows = await self._rows(grant_sql, grant_params)
         grants_by_user: Dict[str, List[str]] = {}
         for row in grant_rows:
@@ -1416,7 +1416,7 @@ class AsyncClickHouseStatusIntrospector(
             if name and access_type:
                 grants_by_user.setdefault(name, []).append(str(access_type))
 
-        role_sql, role_params = self._render(ClickHouseRoleGrantListQuery(self._backend.dialect))
+        role_sql, role_params = self._statement_sql(ClickHouseRoleGrantListQuery(self._backend.dialect))
         role_rows = await self._rows(role_sql, role_params)
         roles_by_user: Dict[str, List[str]] = {}
         for row in role_rows:
@@ -1455,7 +1455,7 @@ class AsyncClickHouseStatusIntrospector(
 
         # Get current user
         try:
-            sql, params = self._render(ClickHouseCurrentUserQuery(self._backend.dialect))
+            sql, params = self._statement_sql(ClickHouseCurrentUserQuery(self._backend.dialect))
             result = await self._backend.execute(sql, params)
             if result and result.data:
                 current_user = next(iter(result.data[0].values()))
@@ -1478,7 +1478,7 @@ class AsyncClickHouseStatusIntrospector(
     async def list_processes(self) -> List[ProcessInfo]:
         """List current running processes/queries via ``system.processes``."""
         processes = []
-        sql, params = self._render(ClickHouseProcessListQuery(self._backend.dialect))
+        sql, params = self._statement_sql(ClickHouseProcessListQuery(self._backend.dialect))
         rows = await self._rows(sql, params)
         for row in rows:
             processes.append(

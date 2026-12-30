@@ -1,6 +1,6 @@
 # src/rhosocial/activerecord/backend/impl/clickhouse/mixins/transaction.py
 import logging
-from typing import Dict, Optional, Tuple
+from typing import Optional, Tuple
 
 from rhosocial.activerecord.backend.transaction import IsolationLevel, TransactionManagerBase
 
@@ -9,13 +9,6 @@ class ClickHouseTransactionMixin:
     """ClickHouse transaction common functionality."""
     #: No group-level master gate: each member probe answers its own question.
     __capability_gate__ = False
-
-    _ISOLATION_LEVELS: Dict[IsolationLevel, str] = {
-        IsolationLevel.READ_UNCOMMITTED: "READ UNCOMMITTED",
-        IsolationLevel.READ_COMMITTED: "READ COMMITTED",
-        IsolationLevel.REPEATABLE_READ: "REPEATABLE READ",
-        IsolationLevel.SERIALIZABLE: "SERIALIZABLE",
-    }
 
     @property
     def isolation_level(self) -> Optional[IsolationLevel]:
@@ -50,15 +43,6 @@ class ClickHouseTransactionMixin:
 
         self._isolation_level = level
         self.log(logging.DEBUG, f"Isolation level set to {level}")
-
-    def _build_set_isolation_sql(self, level: IsolationLevel) -> Tuple[str, tuple]:
-        """Build SET TRANSACTION ISOLATION LEVEL SQL statement."""
-        from rhosocial.activerecord.backend.transaction import IsolationLevelError
-
-        level_str = self._ISOLATION_LEVELS.get(level)
-        if not level_str:
-            raise IsolationLevelError(f"Unsupported isolation level: {level}")
-        return f"SET TRANSACTION ISOLATION LEVEL {level_str}", ()
 
     def supports_transaction_mode(self) -> bool:
         """ClickHouse does not support transactions."""

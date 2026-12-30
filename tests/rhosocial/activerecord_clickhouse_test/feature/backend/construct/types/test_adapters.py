@@ -294,14 +294,3 @@ class TestTransactionMixin:
         from rhosocial.activerecord.backend.transaction import IsolationLevelError
         with pytest.raises(IsolationLevelError):
             tx_mixin.isolation_level = "INVALID"
-
-    def test_build_set_isolation_sql(self, tx_mixin):
-        from rhosocial.activerecord.backend.transaction import IsolationLevel
-        sql, params = tx_mixin._build_set_isolation_sql(IsolationLevel.SERIALIZABLE)
-        assert "SERIALIZABLE" in sql
-        assert params == ()
-
-    def test_build_set_isolation_sql_invalid(self, tx_mixin):
-        from rhosocial.activerecord.backend.transaction import IsolationLevelError
-        with pytest.raises(IsolationLevelError):
-            tx_mixin._build_set_isolation_sql("INVALID")

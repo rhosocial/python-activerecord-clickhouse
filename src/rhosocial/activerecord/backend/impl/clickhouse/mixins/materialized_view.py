@@ -8,7 +8,7 @@ Anything the generic expressions carry that ClickHouse cannot express is
 rejected with ``UnsupportedFeatureError`` instead of being silently dropped.
 
 Every name here -- the view, the ``TO`` target, each ``DEPENDS ON`` upstream --
-is rendered by the object's own ``to_sql()``, which reaches the matching
+is formatted by the object's own ``to_sql()``, which reaches the matching
 ``format_<kind>_object``. There is deliberately no second ``_qualified()``
 helper: clicking the shared renderer is what keeps the database a name carries
 from being dropped between the statement that wrote it and the statement that
@@ -363,8 +363,8 @@ class ClickHouseMaterializedViewMixin:
             deps = ", ".join(upstream.to_sql()[0] for upstream in schedule.depends_on)
             parts.append(f"DEPENDS ON {deps}")
         if schedule.settings:
-            rendered = ", ".join(f"{key} = {value}" for key, value in schedule.settings.items())
-            parts.append(f"SETTINGS {rendered}")
+            formatted = ", ".join(f"{key} = {value}" for key, value in schedule.settings.items())
+            parts.append(f"SETTINGS {formatted}")
         if schedule.append:
             parts.append("APPEND INCREMENTAL" if schedule.incremental else "APPEND")
         return " ".join(parts)

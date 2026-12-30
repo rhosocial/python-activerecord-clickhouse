@@ -74,8 +74,8 @@ if __name__ == "__main__":
         ClickHouseAddColumnAction,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot_before = builder.build()
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot_before = creator.build()
 
     # Add `age` column between `name` and `email` — shifts email to position 4
     add_col = ClickHouseAddColumnAction(dialect, ColumnDefinition(dialect, "age", ClickHouseUInt32Type(dialect)),
@@ -84,7 +84,7 @@ if __name__ == "__main__":
     sql, params = alter_expr.to_sql()
     backend.execute(sql, params)
 
-    snapshot_after = builder.build()
+    snapshot_after = creator.build()
 
     differ = ClickHouseSchemaDiffer()
     diff = differ.compare(snapshot_before, snapshot_after)

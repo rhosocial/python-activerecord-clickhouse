@@ -92,12 +92,12 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         if not expr.parameters:
             return expr.engine, ()
         params: List[Any] = []
-        rendered: List[str] = []
+        formatted: List[str] = []
         for parameter in expr.parameters:
             parameter_sql, parameter_params = parameter.to_sql()
-            rendered.append(parameter_sql)
+            formatted.append(parameter_sql)
             params.extend(parameter_params)
-        return f"{expr.engine}({', '.join(rendered)})", tuple(params)
+        return f"{expr.engine}({', '.join(formatted)})", tuple(params)
 
     def format_clickhouse_setting(self, expr: "ClickHouseSetting") -> Tuple[str, tuple]:
         """Render one ``name = value`` pair of a ``SETTINGS`` clause.
@@ -135,7 +135,7 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         """Render multiple TTL rules joined by commas.
 
         This supports ClickHouse multi-rule TTL payloads without guessing the
-        internal syntax of each rule; each rule is rendered by its own node.
+        internal syntax of each rule; each rule is formatted by its own node.
         """
         if not self.supports_ttl_clause():
             raise UnsupportedFeatureError(self.name, "TTL clause")
@@ -143,16 +143,16 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
         if not isinstance(rules, (list, tuple)) or not rules:
             raise TypeError("TTL rules require at least one rule expression")
         params: List[Any] = []
-        rendered: List[str] = []
+        formatted: List[str] = []
         for item in rules:
             if not isinstance(item, BaseExpression):
                 raise TypeError(
                     f"TTL rules must be expression nodes, got {type(item).__name__}"
                 )
             item_sql, item_params = item.to_sql()
-            rendered.append(item_sql)
+            formatted.append(item_sql)
             params.extend(item_params)
-        return ", ".join(rendered), tuple(params)
+        return ", ".join(formatted), tuple(params)
 
     def format_clickhouse_table_storage_option(
         self, expr: "ClickHouseTableStorageOption"
@@ -175,12 +175,12 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
 
         if option is ClickHouseStorageOptionKind.SETTINGS:
             params: List[Any] = []
-            rendered: List[str] = []
+            formatted: List[str] = []
             for item in expr.value:
                 item_sql, item_params = self.format_clickhouse_setting(item)
-                rendered.append(item_sql)
+                formatted.append(item_sql)
                 params.extend(item_params)
-            return f"SETTINGS {', '.join(rendered)}", tuple(params)
+            return f"SETTINGS {', '.join(formatted)}", tuple(params)
 
         if option in ClickHouseTableStorageOption.EXPRESSION_MEMBERS:
             value_sql, value_params = expr.value.to_sql()
@@ -188,12 +188,12 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
 
         # Remaining members: PRIMARY KEY / PARTITION BY / ORDER BY.
         params = []
-        rendered = []
+        formatted = []
         for item in expr.value:
             item_sql, item_params = item.to_sql()
-            rendered.append(item_sql)
+            formatted.append(item_sql)
             params.extend(item_params)
-        body = rendered[0] if len(rendered) == 1 else f"({', '.join(rendered)})"
+        body = formatted[0] if len(formatted) == 1 else f"({', '.join(formatted)})"
         return f"{option.keyword} {body}", tuple(params)
 
     def format_clickhouse_create_table_options(
@@ -215,26 +215,13 @@ class ClickHouseTableEngineMixin(ClickHouseTableEngineSupport):
 
 
 class ClickHouseQueryClauseMixin(ClickHouseTableEngineSupport):
-    """ClickHouse query clause rendering (FINAL, ARRAY JOIN, SAMPLE).
+    """ClickHouse query clause formatting (FINAL, SAMPLE).
 
-    These helpers render ClickHouse-specific clauses that can be injected into
-    SELECT queries.
+    ARRAY JOIN has no node here: the clause list a statement carries is
+    formatted by the statement formatter itself, so no fragment helper is
+    declared beside it.
     """
 
     def _refuse_final_modifier(self) -> Tuple[str, tuple]:
         """Return the FINAL modifier."""
         return "FINAL", ()
-
-    def build_array_join_clause(
-        self, array_exprs: List[str], is_left: bool = False
-    ) -> Tuple[str, tuple]:
-        """Format an ARRAY JOIN clause.
-
-        Args:
-            array_exprs: Array expressions or column names to join.
-            is_left: If True, use ``LEFT ARRAY JOIN``.
-        """
-        if not array_exprs:
-            return "", ()
-        join_kw = "LEFT ARRAY JOIN" if is_left else "ARRAY JOIN"
-        return f"{join_kw} {', '.join(array_exprs)}", ()

@@ -74,18 +74,18 @@ class ClickHouseArrayAdapter(SQLTypeAdapter):
     ClickHouse array literals use single-quoted string elements
     (``['a', 'b']``); the JSON-style double quoting produced by
     ``json.dumps`` is rejected by the server when binding parameters for
-    ``Array(T)`` columns. Nested lists are rendered recursively.
+    ``Array(T)`` columns. Nested lists are encoded recursively.
     """
 
     @property
     def supported_types(self) -> Dict[Type, List[Any]]:
         return {list: [str], tuple: [str]}
 
-    def _render(self, value: Any) -> str:
+    def _encode(self, value: Any) -> str:
         if value is None:
             return "NULL"
         if isinstance(value, (list, tuple)):
-            return "[" + ", ".join(self._render(v) for v in value) + "]"
+            return "[" + ", ".join(self._encode(v) for v in value) + "]"
         if isinstance(value, bool):
             return "true" if value else "false"
         if isinstance(value, str):
@@ -109,7 +109,7 @@ class ClickHouseArrayAdapter(SQLTypeAdapter):
     ) -> Any:
         if value is None:
             return None
-        return self._render(value)
+        return self._encode(value)
 
     def from_database(
         self, value: Any, target_type: Type, options: Optional[Dict[str, Any]] = None, **kwargs

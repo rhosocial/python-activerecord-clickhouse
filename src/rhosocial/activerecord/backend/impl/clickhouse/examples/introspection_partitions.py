@@ -51,7 +51,7 @@ def _enum_value(value):
     return value.value if isinstance(value, Enum) else value
 
 
-def build_config() -> ClickHouseConnectionConfig:
+def create_config() -> ClickHouseConnectionConfig:
     """Connection settings from the environment variables the tests use."""
     return ClickHouseConnectionConfig(
         host=os.getenv("CLICKHOUSE_HOST", "localhost"),
@@ -164,7 +164,7 @@ def print_engine(info) -> None:
 
 
 def main() -> None:
-    config = build_config()
+    config = create_config()
     backend = connect(config)
     try:
         print(f"Connected to {config.host}:{config.port}, database {config.database}")

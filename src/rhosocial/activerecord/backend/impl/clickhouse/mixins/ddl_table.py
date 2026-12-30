@@ -133,7 +133,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
     def format_create_table_statement(self, expr: "CreateTableStatement") -> Tuple[str, tuple]:
         """Format CREATE TABLE statement for ClickHouse.
 
-        The target is read from ``expr.table`` as a schema object and rendered by
+        The target is read from ``expr.table`` as a schema object and formatted by
         ``format_table_object``. Reading a bare name instead would take the name
         only and drop whatever database the object carried, so a statement aimed
         at ``other_db.users`` would create ``users`` in the connection's own
@@ -155,7 +155,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
           ``UPDATE`` / ``DELETE`` path needs (see
           :data:`_LIGHTWEIGHT_MUTATION_SETTINGS`).
         * **Capability-based omission of markers ClickHouse cannot honour.**
-          ``AUTO_INCREMENT`` is not rendered at all (core never renders the
+          ``AUTO_INCREMENT`` is not formatted at all (core never renders the
           flag; this backend generates the value client-side, see
           :mod:`id_generator`), and ``UNIQUE`` -- at either level -- is
           dropped when :meth:`supports_unique_constraint` is ``False``, which
@@ -244,7 +244,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
             # CREATE TABLE renders a *projection* of the portable column: the
             # ClickHouse-only omissions / widening / nullability are applied to
             # a new node here, not carried as flags into a shared renderer. The
-            # projected node is then rendered by ``format_column_definition``,
+            # projected node is then formatted by ``format_column_definition``,
             # the one formatter for this node kind.
             projected = self._project_column_definition(
                 col_def,
@@ -350,12 +350,12 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         if not clauses:
             return "", ()
         params: List[Any] = []
-        rendered: List[str] = []
+        formatted: List[str] = []
         for clause in sorted(clauses, key=lambda item: item.option.rank):
             clause_sql, clause_params = clause.to_sql()
-            rendered.append(clause_sql)
+            formatted.append(clause_sql)
             params.extend(clause_params)
-        return " ".join(rendered), tuple(params)
+        return " ".join(formatted), tuple(params)
 
     def format_create_table_like_statement(
         self, expr: "CreateTableLikeStatement"
@@ -405,7 +405,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
 
         ClickHouse's CTAS always populates the new table and has no
         ``WITH [NO] DATA`` clause: each spelling is refused by name (measured:
-        Code 62) instead of being rendered, and the unspecified state renders
+        Code 62) instead of being formatted, and the unspecified state renders
         the plain statement through the generic formatter.
 
         Raises:
@@ -494,7 +494,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
 
         Accepts both the generic ``ColumnDefinition`` and the ClickHouse
         ``ClickHouseColumnDefinition``; the latter's ClickHouse-only attributes
-        (``codec`` / ``materialized`` / ``alias`` / ``ttl``) are rendered here.
+        (``codec`` / ``materialized`` / ``alias`` / ``ttl``) are formatted here.
 
         Raises:
             TypeError: ``expr.data_type`` is not a DataType. The generic
@@ -563,7 +563,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         comment, attributes and ClickHouse extras, but with constraints the
         engine cannot honour removed and an adjusted ``data_type``. No SQL is
         stored on the node -- the widened / nullable type is built from the
-        existing ClickHouse type classes, using the same rendered-type
+        existing ClickHouse type classes, using the same formatted-type
         decisions the renderer used when these flags lived on it:
 
         * ``UNIQUE`` is dropped (no engine enforces it at write time);
@@ -708,7 +708,7 @@ class ClickHouseTableMixin(ClickHouseTableEngineMixin):
         SQL-standard set this used to dispatch on: ``CONSTRAINT name CHECK
         <expr>`` and ``CONSTRAINT name ASSUME <expr>``
         (https://clickhouse.com/docs/reference/statements/create/table#constraints).
-        Only ``PRIMARY KEY`` is rendered from the standard set.
+        Only ``PRIMARY KEY`` is formatted from the standard set.
 
         ``UNIQUE``, ``FOREIGN KEY`` and ``EXCLUDE`` refuse rather than emit, and
         the reasons are not symmetric:

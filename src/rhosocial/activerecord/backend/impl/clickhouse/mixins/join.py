@@ -166,23 +166,22 @@ class _ChainedJoin:
         if isinstance(clause.left_table, JoinClause):
             self._collect(clause.left_table)
         else:
-            self.sources.append(self.aliases.fix(clause.left_table))
-            self.left_sql = self._render(self.sources[0])
+            left = self.aliases.fix(clause.left_table)
+            self.sources.append(left)
+            self.left_sql = left.to_sql()[0]
+        right = self.aliases.fix(clause.right_table)
+        if right is not clause.right_table:
+            # Only a source that had to be named is tracked separately; a
+            # source the caller named itself is already in the chain by name.
+            self.sources.append(right)
         self.steps.append(
             _JoinStep(
                 join_type=clause.join_type,
-                right_sql=self._render(clause.right_table),
+                right_sql=right.to_sql()[0],
                 condition=clause.condition,
                 using=clause.using,
             )
         )
-
-    def _render(self, source) -> str:
-        fixed = self.aliases.fix(source)
-        if fixed is not source:
-            self.sources.append(fixed)
-        sql, _ = fixed.to_sql()
-        return sql
 
 
 class _JoinSideAliaser:

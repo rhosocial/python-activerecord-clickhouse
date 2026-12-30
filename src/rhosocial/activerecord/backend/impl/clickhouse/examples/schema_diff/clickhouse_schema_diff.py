@@ -106,8 +106,8 @@ if __name__ == "__main__":
         ModifyColumnAction,
     )
 
-    builder = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
-    snapshot_before = builder.build()
+    creator = SyncSchemaSnapshotBuilder(backend.introspector, dialect)
+    snapshot_before = creator.build()
 
     # Add a new column with a default value
     add_status = AddColumnAction(
@@ -136,7 +136,7 @@ if __name__ == "__main__":
     print(f"ALTER (modify type): {sql}")
     backend.execute(sql, params)
 
-    snapshot_after = builder.build()
+    snapshot_after = creator.build()
 
     differ = ClickHouseSchemaDiffer()
     diff = differ.compare(snapshot_before, snapshot_after)

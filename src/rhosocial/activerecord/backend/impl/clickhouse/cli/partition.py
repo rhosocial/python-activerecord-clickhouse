@@ -333,7 +333,7 @@ def _extension_expression(args: argparse.Namespace, dialect: Any, table: Table) 
     raise _UsageError(f"unknown partition command {command!r}")
 
 
-def _render_extension(
+def _print_extension(
     args: argparse.Namespace,
     backend: Any,
     table: Table,
@@ -380,7 +380,7 @@ def _run_extension(args: argparse.Namespace, out: Optional[TextIO] = None) -> in
     try:
         table = ADAPTER.resolve_table(backend, args)
         expression = _extension_expression(args, backend.dialect, table)
-        return _render_extension(args, backend, table, expression, out)
+        return _print_extension(args, backend, table, expression, out)
     finally:
         backend.disconnect()
 

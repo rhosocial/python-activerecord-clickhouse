@@ -615,7 +615,7 @@ class TestOverview:
 
         source_names = [n for n in dir(mod) if "InnoDB" in n or "BinaryLog" in n or "SlowQuery" in n]
         assert source_names == []
-        assert "innodb" not in mod.ClickHouseStatusIntrospectorMixin._build_server_overview.__code__.co_varnames
+        assert "innodb" not in mod.ClickHouseStatusIntrospectorMixin._create_server_overview.__code__.co_varnames
 
     def test_to_dict_is_json_ready(self, status):
         import json

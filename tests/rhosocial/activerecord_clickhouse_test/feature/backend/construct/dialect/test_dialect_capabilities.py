@@ -12,6 +12,7 @@ import pytest
 
 from rhosocial.activerecord.backend.impl.clickhouse.dialect import ClickHouseDialect
 from rhosocial.activerecord.backend.dialect.exceptions import UnsupportedFeatureError
+from rhosocial.activerecord.backend.expression.query_parts import LimitOffsetClause
 
 
 @pytest.fixture
@@ -143,14 +144,23 @@ class TestSQLGeneration:
         assert dialect.get_parameter_placeholder() == "%s"
 
     def test_limit_offset(self, dialect):
-        sql, params = dialect.build_limit_offset(limit=10, offset=5)
+        sql, params = dialect.format_limit_offset_clause(
+            LimitOffsetClause(dialect, limit=10, offset=5)
+        )
         assert sql == "LIMIT %s OFFSET %s"
-        assert params == [10, 5]
+        assert params == (10, 5)
 
     def test_limit_only(self, dialect):
-        sql, params = dialect.build_limit_offset(limit=10)
+        sql, params = dialect.format_limit_offset_clause(
+            LimitOffsetClause(dialect, limit=10)
+        )
         assert sql == "LIMIT %s"
-        assert params == [10]
+        assert params == (10,)
+
+    def test_offset_only_is_refused_before_formatting(self, dialect):
+        """ClickHouse refuses OFFSET without LIMIT; the node never carries one."""
+        with pytest.raises(ValueError):
+            LimitOffsetClause(dialect, offset=5)
 
     def test_storage_options_slot_is_refused_by_name(self, dialect):
         """The generic ``WITH (...)`` slot has no ClickHouse spelling.
