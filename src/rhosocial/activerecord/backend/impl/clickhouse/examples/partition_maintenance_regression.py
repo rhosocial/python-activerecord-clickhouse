@@ -288,7 +288,7 @@ def _run(backend, dialect, steps: Iterable[Step], apply: bool, database: str) ->
 def _describe_statement(statement: Any) -> str:
     """Describe one planned statement for a reader, or say who materialises it."""
     if statement is None:
-        return "<statement created by the derivation layer>"
+        return "<statement created by the caller>"
     try:
         sql, params = statement.to_sql()
     except Exception as error:  # noqa: BLE001 -- a plan step is reported, not hidden
