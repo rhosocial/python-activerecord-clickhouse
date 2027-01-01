@@ -25,8 +25,14 @@ class ClickHouseDQLMixin:
         return False
 
     def supports_nulls_first_last(self) -> bool:
-        """ClickHouse does not support explicit NULLS FIRST/LAST ordering."""
-        return False
+        """ClickHouse supports explicit NULLS FIRST/LAST ordering."""
+        return True
+
+    def default_nulls_order(self, direction):
+        """ClickHouse places NULLs last for both ASC and DESC by default."""
+        from rhosocial.activerecord.backend.expression.query_parts.query_parts import NullsOrder
+
+        return NullsOrder.LAST
 
     def format_column(self, expr: "Column") -> Tuple[str, tuple]:
         """Format column reference for ClickHouse.
